@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -220,26 +221,12 @@ private suspend fun MainViewModel.loadMangaChaptersInternal(mangaId: Int, title:
         ?: detail?.title?.takeIf { it.isNotBlank() }
         ?: title
 
-    // --- 1. Fetch MangaDex aggregate for count metadata (NOT for the chapter list) ---
-    var mdLatestChapter: Int? = null
-    var mdVolumeCount: Int? = null
-    val mangaDexId = mangaDexManager?.findMangaByAniListId(resolvedTitle, mangaId)
-    _mangaDexId.value = mangaDexId
-    if (mangaDexId != null) {
-        val aggregate = mangaDexManager?.fetchAggregate(mangaDexId)
-        if (aggregate != null) {
-            // Get the highest chapter number from the aggregate (not the count of entries,
-            // which can be wrong due to volumes/others grouping)
-            val maxChapter = aggregate.volumes?.values?.flatMap { vol ->
-                vol.chapters?.values?.mapNotNull { it.chapter?.toFloatOrNull()?.toInt() } ?: emptyList()
-            }?.maxOrNull()
-            mdLatestChapter = maxChapter
-            mdVolumeCount = aggregate.volumes?.size
-            mangaTrackManager?.updateMangaDexId(mangaId, mangaDexId)
-        }
-    }
-
-    // --- 2. Fetch extension chapter list (atsu.moe) â€” the actual source of truth ---
+    // --- 1 + 2 run in PARALLEL: MangaDex aggregate (count metadata) and the extension
+    // chapter list (source of truth) used to run SEQUENTIALLY — two full network
+    // round-trips before any chapter could be shown. The MangaDex id/aggregate only
+    // feeds the fallback count and volume metadata, so it never needs to gate the
+    // extension query. Concurrent execution cuts the list's wall-clock time to max()
+    // of the two calls instead of their sum.
     val titlesToTry = listOfNotNull(
         resolvedTitle,
         detail?.titleEnglish?.takeIf { it.isNotBlank() },
@@ -247,21 +234,62 @@ private suspend fun MainViewModel.loadMangaChaptersInternal(mangaId: Int, title:
         title
     ).distinct()
 
+    var mdLatestChapter: Int? = null
+    var mdVolumeCount: Int? = null
     var extChapters: List<ExtensionChapter>? = null
     var extTotalChapters = 0
     var matchedTitle: String? = null
-    for (t in titlesToTry) {
-        val extResult = fetchExtensionChapterList(t)
-        val resultChapters = extResult?.first
-        val resultTotal = extResult?.second ?: 0
-        // Keep the highest totalChapters seen across attempts â€” a later failed/null result
-        // must not wipe the count reported by an earlier successful query.
-        if (resultTotal > extTotalChapters) extTotalChapters = resultTotal
-        if (resultChapters != null && resultChapters.isNotEmpty()) {
-            extChapters = resultChapters
-            matchedTitle = t
-            break
+    coroutineScope {
+        val mdDeferred = async(Dispatchers.IO) {
+            // --- 1. Fetch MangaDex aggregate for count metadata (NOT for the chapter list) ---
+            var latestChapter: Int? = null
+            var volumeCount: Int? = null
+            val mangaDexId = mangaDexManager?.findMangaByAniListId(resolvedTitle, mangaId)
+            if (activeMangaDetailId != mangaId) return@async null to null
+            _mangaDexId.value = mangaDexId
+            if (mangaDexId != null) {
+                val aggregate = mangaDexManager?.fetchAggregate(mangaDexId)
+                if (aggregate != null) {
+                    // Get the highest chapter number from the aggregate (not the count of entries,
+                    // which can be wrong due to volumes/others grouping)
+                    latestChapter = aggregate.volumes?.values?.flatMap { vol ->
+                        vol.chapters?.values?.mapNotNull { it.chapter?.toFloatOrNull()?.toInt() } ?: emptyList()
+                    }?.maxOrNull()
+                    volumeCount = aggregate.volumes?.size
+                    mangaTrackManager?.updateMangaDexId(mangaId, mangaDexId)
+                }
+            }
+            latestChapter to volumeCount
         }
+
+        val extDeferred = async {
+            // --- 2. Fetch extension chapter list (atsu.moe) â€” the actual source of truth ---
+            var bestChapters: List<ExtensionChapter>? = null
+            var bestTotal = 0
+            var bestTitle: String? = null
+            for (t in titlesToTry) {
+                val extResult = fetchExtensionChapterList(t)
+                val resultChapters = extResult?.first
+                val resultTotal = extResult?.second ?: 0
+                // Keep the highest totalChapters seen across attempts â€” a later failed/null result
+                // must not wipe the count reported by an earlier successful query.
+                if (resultTotal > bestTotal) bestTotal = resultTotal
+                if (resultChapters != null && resultChapters.isNotEmpty()) {
+                    bestChapters = resultChapters
+                    bestTitle = t
+                    break
+                }
+            }
+            Triple(bestChapters, bestTotal, bestTitle)
+        }
+
+        val (mdLatest, mdVolumes) = mdDeferred.await()
+        mdLatestChapter = mdLatest
+        mdVolumeCount = mdVolumes
+        val (chaptersFound, totalChapters, titleMatched) = extDeferred.await()
+        extChapters = chaptersFound
+        extTotalChapters = totalChapters
+        matchedTitle = titleMatched
     }
 
     if (extChapters != null && extChapters.isNotEmpty()) {

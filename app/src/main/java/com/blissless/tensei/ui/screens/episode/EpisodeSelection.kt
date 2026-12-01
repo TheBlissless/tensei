@@ -362,7 +362,10 @@ fun RichEpisodeScreen(
         }
     }
 
-    // Fetch TMDB episodes when screen opens
+    // TMDB episode fetch + extension prefetch run in PARALLEL: the extension prefetch
+    // starts as soon as selectedExtensionPkg syncs (its own effect below) while this
+    // TMDB fetch is still in flight, so the two multi-second network calls overlap
+    // instead of serializing. (The TMDB fetch itself is unchanged.)
     fun hasRealTmdbData(episodes: List<TmdbEpisode>): Boolean =
         episodes.isNotEmpty() && episodes.any { !it.title.startsWith("Episode ") }
 

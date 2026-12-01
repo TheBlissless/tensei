@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +25,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -78,6 +76,14 @@ private const val ANIM_DURATION_MS = 220
 /** Sentinel: a value used in the gesture loop when we have no usable focal point. */
 private val NO_FOCAL = Offset.Zero
 
+/**
+ * A double-tap zoom request issued by the paged reader's pager-level tap
+ * detector. `id` makes repeated requests distinct (the same page can be
+ * double-tapped twice); `position` is the tap point in the page's layout
+ * coordinates that the zoom anchors on.
+ */
+data class DoubleTapZoomRequest(val id: Int, val position: Offset)
+
 @Composable
 fun MihonZoomableImage(
     imageUrl: String,
@@ -96,12 +102,11 @@ fun MihonZoomableImage(
      */
     onSingleTap: ((Offset) -> Unit)? = null,
     /**
-     * When true the single tap fires the moment the finger lifts, without waiting
-     * out the double-tap timeout. Used by the paged (horizontal) reader, where the
-     * double-tap-to-zoom is handled at the pager level and a delayed page turn felt
-     * laggy (and quick consecutive taps fell into the double-tap window and got
-     * eaten). When false the classic detectTapGestures behaviour is used, which
-     * keeps the image-level double-tap-to-zoom working for the vertical reader.
+     * When true (paged reader), tap/double-tap handling is disabled at the image
+     * level entirely — the HorizontalPager's own detectTapGestures owns taps and
+     * double-tap zoom (the Mihon flow). When false (vertical scroll reader), the
+     * classic detectTapGestures behaviour is used, which keeps the image-level
+     * double-tap-to-zoom working for the vertical reader.
      */
     instantTap: Boolean = false,
     /**
@@ -119,12 +124,13 @@ fun MihonZoomableImage(
      */
     onZoomChanged: ((zoomed: Boolean) -> Unit)? = null,
     /**
-     * External double-tap zoom trigger. Incrementing this value from outside
-     * triggers the same zoom toggle animation as an actual double-tap. Used by
-     * PagedMangaReader where the HorizontalPager's scroll handling intercepts
-     * touch events before MihonZoomableImage's detectTapGestures can see them.
+     * External double-tap zoom request from the paged reader's pager-level tap
+     * detector. Carries a monotonically increasing id (so the same page can
+     * receive repeated requests) and the tap position to anchor the zoom on —
+     * Mihon zooms into the point that was double-tapped. The image toggles:
+     * 1x -> 2x anchored on the position; zoomed -> back to 1x.
      */
-    doubleTapTrigger: Int = 0,
+    doubleTapRequest: DoubleTapZoomRequest? = null,
     /**
      * Request headers to attach to the image fetch (User-Agent + source Referer
      * from the manga extension). Many image CDNs 403 without the source's exact
@@ -136,6 +142,11 @@ fun MihonZoomableImage(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // Tracks the actual laid-out size of the composable, used to compute pan
+    // clamps and the Coil decode target. Updated via onSizeChanged below. Stays
+    // Size.Zero until the first layout pass completes.
+    var layoutSize by remember { mutableStateOf(Size.Zero) }
 
     // Build the ImageRequest with the DISK cache disabled and the MEMORY cache
     // enabled.
@@ -153,9 +164,19 @@ fun MihonZoomableImage(
     // We deliberately DON'T crossfade here: the existing reader UX expects
     // pages to appear instantly when scrolled into view, and a crossfade on
     // every load would make scrolling feel laggy.
-    val imageRequest = remember(imageUrl, headers) {
+    //
+    // The request is (re)built once layout is measured. Setting an explicit
+    // size() makes Coil decode the page at (roughly) viewport size instead of
+    // decoding the full-resolution bitmap and letting the GPU downscale it —
+    // manga pages are frequently 1600-3000px tall and full-size decodes are
+    // the single biggest source of jank when flipping/scrolling pages. The
+    // 1.5x multiplier keeps the decoded sample crisp through the pinch-zoom
+    // range (up to 5x) without going back to full size. Keyed on (url, headers,
+    // measured size) so a viewport change (rotation) rebuilds it.
+    var imageRequest by remember { mutableStateOf<ImageRequest?>(null) }
+    LaunchedEffect(imageUrl, headers, layoutSize) {
         val reqHeaders = headers
-        ImageRequest.Builder(context)
+        val builder = ImageRequest.Builder(context)
             .data(imageUrl)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.DISABLED)
@@ -172,7 +193,13 @@ fun MihonZoomableImage(
                     }
                 }
             }
-            .build()
+        if (layoutSize.width > 0f && layoutSize.height > 0f) {
+            builder.size(
+                (layoutSize.width * 1.5f).toInt().coerceAtLeast(1),
+                (layoutSize.height * 1.5f).toInt().coerceAtLeast(1)
+            )
+        }
+        imageRequest = builder.build()
     }
 
     // Scale and offset are stored as plain mutableStateOf rather than Animatable.
@@ -199,11 +226,6 @@ fun MihonZoomableImage(
         animatedJob?.cancel()
         animatedJob = null
     }
-
-    // Tracks the actual laid-out size of the composable, used to compute pan
-    // clamps. Updated via onSizeChanged below. Stays Size.Zero until the first
-    // layout pass completes.
-    var layoutSize by remember { mutableStateOf(Size.Zero) }
 
     // Tracks whether the most recent single-finger gesture was primarily
     // vertical. Used to prevent fast top-to-bottom swipes from being
@@ -277,17 +299,18 @@ fun MihonZoomableImage(
         offsetY = 0f
     }
 
-    // External double-tap zoom trigger: toggles between 1x and DOUBLE_TAP_ZOOM
-    // centred on the middle of the viewport.
-    LaunchedEffect(doubleTapTrigger) {
-        if (doubleTapTrigger == 0) return@LaunchedEffect
+    // External double-tap zoom request (paged reader): toggles between 1x and
+    // DOUBLE_TAP_ZOOM anchored on the double-tapped POSITION (Mihon zooms into
+    // the point that was tapped). Zoomed in -> back to 1x.
+    LaunchedEffect(doubleTapRequest) {
+        val request = doubleTapRequest ?: return@LaunchedEffect
         if (!isReady()) return@LaunchedEffect
         cancelRunningAnimation()
         animatedJob = scope.launch {
             val s0 = scale
             val ox0 = offsetX
             val oy0 = offsetY
-            val centre = Offset(layoutSize.width / 2f, layoutSize.height / 2f)
+            val anchor = request.position
             val s1: Float
             val ox1: Float
             val oy1: Float
@@ -295,7 +318,9 @@ fun MihonZoomableImage(
                 s1 = MIN_ZOOM; ox1 = 0f; oy1 = 0f
             } else {
                 s1 = DOUBLE_TAP_ZOOM
-                val target = focalAdjust(centre, s0, s1, Offset(ox0, oy0))
+                // Anchor the focal adjustment on the tap position so the tapped
+                // point stays under the finger's spot as the zoom animates in.
+                val target = focalAdjust(anchor, s0, s1, Offset(ox0, oy0))
                 val (cx, cy) = clampOffset(target.x, target.y, s1)
                 ox1 = cx; oy1 = cy
             }
@@ -316,21 +341,11 @@ fun MihonZoomableImage(
             .onSizeChanged { intSize ->
                 layoutSize = intSize.toSize()
             }
-            // Tap detector. In instant-tap mode (paged reader) the tap fires on lift in
-            // the Final pass — no double-tap timeout, so page turns are immediate, and
-            // anything that consumed the gesture in an earlier pass (pager scroll, the
-            // pager-level double-tap detector consuming the second tap of a double-tap)
-            // automatically suppresses it. Otherwise the classic detector is used so
-            // double-tap-to-zoom still works (vertical scroll reader).
+            // Tap detector — installed ONLY for the vertical scroll reader
+            // (!instantTap). The paged (horizontal) reader handles all taps at
+            // the pager level, so nothing is registered here.
             .pointerInput(instantTap) {
-                if (instantTap) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-                        if (down.isConsumed) return@awaitEachGesture
-                        val up = waitForUpOrCancellation(pass = PointerEventPass.Final) ?: return@awaitEachGesture
-                        onSingleTap?.invoke(up.position)
-                    }
-                } else {
+                if (!instantTap) {
                     detectTapGestures(
                         onTap = { tap ->
                             if (!lastGestureWasVertical) {
@@ -441,6 +456,9 @@ fun MihonZoomableImage(
                 } else Modifier
             )
     ) {
+        // imageRequest stays null until the first LaunchedEffect pass builds it (the
+        // effect runs after the first frame); a null model simply renders nothing,
+        // which matches the pre-measurement state.
         AsyncImage(
             model = imageRequest,
             contentDescription = contentDescription,

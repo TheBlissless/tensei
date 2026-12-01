@@ -210,22 +210,46 @@ class MainViewModel : ViewModel() {
             val source = sw.source
             Log.i(tag, "matched source: ${source.name} (lang=${source.lang})")
 
+            // Search both title variants CONCURRENTLY (English + romaji used to be
+            // queried one after the other — two sequential network round-trips before
+            // the episode list fetch even started). Each search is independent, so
+            // racing them halves the wait when the first term doesn't match.
             val searchTerms = listOfNotNull(anime.titleEnglish, anime.title).distinct()
             var matchedSAnime: SAnime? = null
-            for (query in searchTerms) {
+            if (searchTerms.size > 1) {
+                coroutineScope {
+                    val deferred = searchTerms.map { query ->
+                        async {
+                            try {
+                                source.getSearchAnime(1, query, AnimeFilterList())
+                            } catch (e: Exception) {
+                                Log.e("preFetchExt", "getSearchAnime(\"$query\") threw", e)
+                                ErrorHandler.ignore(TAG, "operation failed (best-effort)", e)
+                                null
+                            }
+                        }
+                    }
+                    for (i in deferred.indices) {
+                        val page = deferred[i].await() ?: continue
+                        matchedSAnime = page.animes.firstOrNull { a ->
+                            a.title.contains(anime.title, ignoreCase = true) ||
+                            (anime.titleEnglish != null && a.title.contains(anime.titleEnglish, ignoreCase = true))
+                        } ?: page.animes.firstOrNull()
+                        if (matchedSAnime != null) {
+                            Log.i("preFetchExt", "matched anime: \"${matchedSAnime!!.title}\" url=${matchedSAnime!!.url}")
+                            break
+                        }
+                    }
+                }
+            } else if (searchTerms.size == 1) {
                 try {
-                    val page = source.getSearchAnime(1, query, AnimeFilterList())
-                    page.animes.take(5).forEachIndexed { i, a ->  }
+                    val page = source.getSearchAnime(1, searchTerms[0], AnimeFilterList())
                     matchedSAnime = page.animes.firstOrNull { a ->
                         a.title.contains(anime.title, ignoreCase = true) ||
                         (anime.titleEnglish != null && a.title.contains(anime.titleEnglish, ignoreCase = true))
                     } ?: page.animes.firstOrNull()
-                    if (matchedSAnime != null) {
-                        Log.i(tag, "matched anime: \"${matchedSAnime.title}\" url=${matchedSAnime.url}")
-                        break
-                    }
                 } catch (e: Exception) {
-                    Log.e(tag, "getSearchAnime(\"$query\") threw", e)
+                    Log.e("preFetchExt", "getSearchAnime(\"${searchTerms[0]}\") threw", e)
                     ErrorHandler.ignore(TAG, "operation failed (best-effort)", e)
                 }
             }

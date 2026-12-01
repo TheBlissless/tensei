@@ -244,7 +244,12 @@ class GraphQLClient(
     }
 
     /**
-     * Execute the actual HTTP request
+     * Execute the actual HTTP request.
+     *
+     * Keep-alive: the connection is left reusable (full body drained, no
+     * `disconnect()` on the success path) so the JVM's internal keep-alive
+     * pool can hand the next GraphQL request a warm TCP+TLS connection
+     * instead of redoing the handshake on every call.
      */
     private suspend fun <T> executeHttpRequest(request: QueuedRequest<T>): HttpResponse {
         return withContext(Dispatchers.IO) {
@@ -255,6 +260,9 @@ class GraphQLClient(
                 connection.requestMethod = "POST"
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Accept", "application/json")
+                // Explicit keep-alive lets the platform pool the socket for subsequent
+                // requests instead of tearing it down after each call.
+                connection.setRequestProperty("Connection", "keep-alive")
 
                 // Add auth if required
                 if (request.requiresAuth && request.authToken != null) {
@@ -269,18 +277,22 @@ class GraphQLClient(
                 connection.readTimeout = config.defaultTimeout
                 connection.doOutput = true
 
-                // Build request body
+                // Build request body (fixed-length streaming keeps the connection reusable
+                // — chunked mode would force connection close after the response)
                 val body = buildRequestBody(request.query, request.variables)
+                connection.setFixedLengthStreamingMode(body.size)
                 connection.outputStream.use { it.write(body.toByteArray()) }
 
                 when (val responseCode = connection.responseCode) {
                     429 -> {
                         val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
+                        // Drain the error body so the socket can be pooled for the retry.
+                        val errBody = connection.errorStream?.bufferedReader()?.readText()
                         HttpResponse(
                             isRateLimited = true,
                             retryAfter = retryAfter,
                             error = GraphQLError(
-                                message = "Rate limited",
+                                message = "Rate limited${errBody?.take(120)?.let { ": $it" } ?: ""}",
                                 code = 429,
                                 isRateLimit = true,
                                 retryAfter = retryAfter
@@ -309,7 +321,16 @@ class GraphQLClient(
                     error = GraphQLError(message = e.message ?: "Network error")
                 )
             } finally {
-                connection.disconnect()
+                // Only disconnect when the connection is not reusable (an error code,
+                // or no code at all — e.g. an exception before connecting). On success
+                // the fully-drained connection returns to the JVM keep-alive pool for
+                // the next request, so the next GraphQL call skips the TCP+TLS
+                // handshake. Reading responseCode here is guarded so the finally
+                // block can never mask the original exception.
+                val code = runCatching { connection.responseCode }.getOrDefault(-1)
+                if (code == -1 || code >= 400) {
+                    runCatching { connection.disconnect() }
+                }
             }
         }
     }

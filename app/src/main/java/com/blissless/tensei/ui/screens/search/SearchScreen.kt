@@ -131,6 +131,8 @@ import com.blissless.tensei.viewmodel.mangaCurrentlyReading
 import com.blissless.tensei.viewmodel.mangaPlanningToRead
 import com.blissless.tensei.viewmodel.searchMangaAdvanced
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -364,6 +366,11 @@ fun SearchScreen(
     /**
      * Run an initial search (page 1) for whichever type(s) are active.
      * Replaces existing results for each fetched type.
+     *
+     * In "both" mode the anime and manga queries run CONCURRENTLY — the GraphQL
+     * client already multiplexes up to 5 concurrent requests, so running the two
+     * searches in parallel halves the wait instead of paying two sequential
+     * round-trips.
      */
     fun performSearch() {
         searchJob?.cancel()
@@ -374,51 +381,95 @@ fun SearchScreen(
             val genreList = filters.genres.toList().ifEmpty { null }
             val tagList = filters.tags.toList().ifEmpty { null }
 
-            // ── Anime fetch ──────────────────────────────────────────────
-            if (searchType == "anime" || searchType == "both") {
-                val newResults = viewModel.searchAnimeAdvanced(
-                    search = filters.query.ifBlank { null },
-                    genres = genreList,
-                    tags = tagList,
-                    format = filters.format,
-                    status = filters.status,
-                    seasonYear = seasonYearVal,
-                    sort = filters.sort,
-                    isAdult = null,
-                    page = 1,
-                    perPage = 30
-                )
-                results = newResults
-                hasMoreAnime = newResults.size >= 30
-                currentAnimePage = 1
+            if (searchType == "both") {
+                // ── Anime + manga fetches in PARALLEL ───────────────────
+                coroutineScope {
+                    val animeDeferred = async {
+                        viewModel.searchAnimeAdvanced(
+                            search = filters.query.ifBlank { null },
+                            genres = genreList,
+                            tags = tagList,
+                            format = filters.format,
+                            status = filters.status,
+                            seasonYear = seasonYearVal,
+                            sort = filters.sort,
+                            isAdult = null,
+                            page = 1,
+                            perPage = 30
+                        )
+                    }
+                    // Plain text search with the default sort prefers SEARCH_MATCH for
+                    // relevance; an explicit sort is always honored.
+                    val effectiveMangaSort = if (
+                        filters.query.isNotBlank() && filters.sort == "POPULARITY_DESC"
+                    ) "SEARCH_MATCH" else filters.sort
+                    val mangaDeferred = async {
+                        viewModel.searchMangaAdvanced(
+                            search = filters.query.ifBlank { null },
+                            genres = genreList ?: emptyList(),
+                            format = filters.format,
+                            status = filters.status,
+                            sort = effectiveMangaSort,
+                            page = 1,
+                            perPage = 30
+                        )
+                    }
+                    val newResults = animeDeferred.await()
+                    val newMangaResults = mangaDeferred.await()
+                    results = newResults
+                    hasMoreAnime = newResults.size >= 30
+                    currentAnimePage = 1
+                    mangaResults = newMangaResults
+                    hasMoreManga = newMangaResults.size >= 30
+                    currentMangaPage = 1
+                }
             } else {
-                results = emptyList()
-                hasMoreAnime = false
-            }
+                // ── Anime fetch ──────────────────────────────────────────
+                if (searchType == "anime") {
+                    val newResults = viewModel.searchAnimeAdvanced(
+                        search = filters.query.ifBlank { null },
+                        genres = genreList,
+                        tags = tagList,
+                        format = filters.format,
+                        status = filters.status,
+                        seasonYear = seasonYearVal,
+                        sort = filters.sort,
+                        isAdult = null,
+                        page = 1,
+                        perPage = 30
+                    )
+                    results = newResults
+                    hasMoreAnime = newResults.size >= 30
+                    currentAnimePage = 1
+                } else {
+                    results = emptyList()
+                    hasMoreAnime = false
+                }
 
-            // ── Manga fetch ─────────────────────────────────────────────
-            if (searchType == "manga" || searchType == "both") {
-                // Plain text search with the default sort prefers SEARCH_MATCH for
-                // relevance; an explicit sort is always honored.
-                val effectiveMangaSort = if (
-                    filters.query.isNotBlank() && filters.sort == "POPULARITY_DESC"
-                ) "SEARCH_MATCH" else filters.sort
+                // ── Manga fetch ─────────────────────────────────────────
+                if (searchType == "manga") {
+                    // Plain text search with the default sort prefers SEARCH_MATCH for
+                    // relevance; an explicit sort is always honored.
+                    val effectiveMangaSort = if (
+                        filters.query.isNotBlank() && filters.sort == "POPULARITY_DESC"
+                    ) "SEARCH_MATCH" else filters.sort
 
-                val newMangaResults = viewModel.searchMangaAdvanced(
-                    search = filters.query.ifBlank { null },
-                    genres = genreList ?: emptyList(),
-                    format = filters.format,
-                    status = filters.status,
-                    sort = effectiveMangaSort,
-                    page = 1,
-                    perPage = 30
-                )
-                mangaResults = newMangaResults
-                hasMoreManga = newMangaResults.size >= 30
-                currentMangaPage = 1
-            } else {
-                mangaResults = emptyList()
-                hasMoreManga = false
+                    val newMangaResults = viewModel.searchMangaAdvanced(
+                        search = filters.query.ifBlank { null },
+                        genres = genreList ?: emptyList(),
+                        format = filters.format,
+                        status = filters.status,
+                        sort = effectiveMangaSort,
+                        page = 1,
+                        perPage = 30
+                    )
+                    mangaResults = newMangaResults
+                    hasMoreManga = newMangaResults.size >= 30
+                    currentMangaPage = 1
+                } else {
+                    mangaResults = emptyList()
+                    hasMoreManga = false
+                }
             }
 
             hasMore = when (searchType) {

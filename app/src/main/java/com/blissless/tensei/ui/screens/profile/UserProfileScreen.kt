@@ -207,10 +207,13 @@ fun UserProfileScreen(
 
         try {
             viewModel.loadAniListFavoritesFromStorage()
-            // Refresh the Viewer profile (name/avatar/banner/bio/joined/stats) and
-            // ensure _userId is populated BEFORE the child fetches that depend on it —
-            // otherwise fetchUserStats / fetchUserActivity / fetchAniListFavorites
-            // return early with null userId and those tabs stay empty.
+            // Refresh the Viewer profile (name/avatar/banner/bio/joined/stats) and ensure
+            // _userId is populated BEFORE the child fetches that depend on it — otherwise
+            // fetchUserStats / fetchUserActivity / fetchAniListFavorites return early with
+            // null userId and those tabs stay empty. `fetchUser()` is suspend: awaiting it
+            // right here means the parallel child fetches below genuinely have the id
+            // (previously the fire-and-forget call raced the children, and whichever
+            // child lost the race loaded nothing until the screen was re-opened).
             viewModel.fetchUser()
 
             coroutineScope {

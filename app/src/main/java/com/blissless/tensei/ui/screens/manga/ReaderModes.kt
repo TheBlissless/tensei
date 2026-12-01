@@ -26,9 +26,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -105,7 +103,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Headers
 
 // The two reader implementations (continuous vertical scroll and paged)
@@ -369,46 +366,78 @@ internal fun PagedMangaReader(
     // is disabled so the user can pan without flipping pages.
     var currentPageZoomed by remember { mutableStateOf(false) }
 
-    // Per-page double-tap zoom trigger. Incremented when a double-tap is
-    // detected at the pager level (before HorizontalPager consumes the event).
-    // MihonZoomableImage watches this and toggles zoom accordingly.
-    val doubleTapTriggers = remember { mutableStateMapOf<Int, Int>() }
+    // Per-page double-tap zoom request (DoubleTapZoomRequest is declared in
+    // MihonZoomableImage.kt). Written by the pager-level tap detector when a
+    // double tap completes; a monotonically increasing id lets the same page
+    // receive repeated requests, and the position is the tap point the zoom
+    // anchors on — Mihon zooms into the point you double-tapped.
+    var doubleTapRequestId by remember { mutableStateOf(0) }
+    var doubleTapRequest by remember { mutableStateOf<DoubleTapZoomRequest?>(null) }
+
+    // The single-tap page-turn that detectTapGestures confirmed after waiting out
+    // the double-tap timeout. Executed in a coroutine because scrollToPage is
+    // suspend; snapping instead of animating so a confirmed turn swaps the page
+    // immediately (Mihon turns without a slide animation on tap).
+    fun turnPage(isPrevZone: Boolean) {
+        scope.launch {
+            when {
+                isPrevZone && pagerState.currentPage > 0 ->
+                    pagerState.scrollToPage(pagerState.currentPage - 1)
+                !isPrevZone && pagerState.currentPage < chapterImages.lastIndex ->
+                    pagerState.scrollToPage(pagerState.currentPage + 1)
+                !isPrevZone && pagerState.currentPage == chapterImages.lastIndex ->
+                    onNextChapter()
+                isPrevZone && pagerState.currentPage == 0 ->
+                    onPrevChapter()
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             reverseLayout = isRtl,
             userScrollEnabled = !currentPageZoomed,
+            // Prefetch the pages adjacent to the current one so page turns are
+            // instant instead of starting the network fetch only when the page
+            // becomes visible. 1 = current page ± 1, the same window Mihon keeps.
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                // Double-tap zoom detection at the pager level (runs before
-                // HorizontalPager's own gesture handling). Only a quick second tap
-                // in the MIDDLE zone counts as a double-tap: rapid side-zone tapping
-                // is page flipping and every one of those taps must turn a page, not
-                // get swallowed as a zoom trigger. The second-down wait is bounded
-                // (instead of waiting forever for the next down) and the pointerInput
-                // is unkeyed, so a page change mid-gesture can no longer drop touches.
-                .pointerInput(Unit) {
-                    // Resolved on the PointerInputScope receiver (always available here)
-                    // rather than inside the gesture scope.
-                    val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
-                    awaitEachGesture {
-                        val down1 = awaitFirstDown(requireUnconsumed = false)
-                        val up1 = waitForUpOrCancellation() ?: return@awaitEachGesture
-                        val middleZone = up1.position.x > size.width * 0.3f && up1.position.x < size.width * 0.7f
-                        val down2 = withTimeoutOrNull(doubleTapTimeoutMs) {
-                            awaitFirstDown(requireUnconsumed = false)
-                        } ?: return@awaitEachGesture
-                        val quick = down2.uptimeMillis - up1.uptimeMillis <= doubleTapTimeoutMs
-                        if (middleZone && quick) {
-                            val page = pagerState.currentPage
-                            doubleTapTriggers[page] = (doubleTapTriggers[page] ?: 0) + 1
-                            // Consume the second down so the image's instant tap
-                            // detector (Final pass) doesn't also fire a single tap.
-                            down2.consume()
+                // ── Mihon-style tap handling, at the pager level ─────────────────────
+                // detectTapGestures with BOTH onTap and onDoubleTap gives Mihon's exact
+                // disambiguation semantics:
+                //   - A single tap is only CONFIRMED once the double-tap timeout passes
+                //     with no second tap — so there is always a short delay before a
+                //     tap advances/hides the UI, exactly like Mihon's "it has a short
+                //     delay before swiping to next/prev page to ensure no problems with
+                //     double tap or single tap".
+                //   - onDoubleTap fires when the SECOND tap is released — "the zoom from
+                //     double tap happens after letting go after the second tap".
+                // Zones: the middle 40% column (full height, top to bottom) toggles the
+                // reader chrome; the left/right thirds turn pages (flipped in RTL mode).
+                .pointerInput(isRtl, chapterImages.size) {
+                    detectTapGestures(
+                        onDoubleTap = { tap ->
+                            // Anchor the zoom on the double-tapped point (page-local
+                            // coordinates: the pager forwards the event at the position
+                            // relative to the CURRENT page's bounds).
+                            doubleTapRequestId += 1
+                            doubleTapRequest = DoubleTapZoomRequest(doubleTapRequestId, tap)
+                        },
+                        onTap = { tap ->
+                            val width = size.width.toFloat()
+                            if (width <= 0f) return@detectTapGestures
+                            val isMiddleZone = tap.x > width * 0.3f && tap.x < width * 0.7f
+                            if (isMiddleZone) {
+                                onToggleControls()
+                            } else {
+                                val isPrevZone = if (isRtl) tap.x > width * 0.7f else tap.x < width * 0.3f
+                                turnPage(isPrevZone)
+                            }
                         }
-                    }
+                    )
                 }
         ) { pageIndex ->
             // Reset the zoom flag when the user lands on a new page: the new
@@ -429,39 +458,8 @@ internal fun PagedMangaReader(
                 fillWidth = false,
                 headers = headers,
                 instantTap = true,
-                doubleTapTrigger = doubleTapTriggers[pageIndex] ?: 0,
-                onSingleTap = { tap ->
-                    if (isZoomed) return@MihonZoomableImage
-
-                    val width = pageLayoutSize.width
-                    if (width <= 0f) return@MihonZoomableImage
-
-                    // Middle zone (~40%) toggles the chrome; left/right zones
-                    // flip pages (handling chapter boundaries at the edges).
-                    val isMiddleZone = tap.x > width * 0.3f && tap.x < width * 0.7f
-                    if (isMiddleZone) {
-                        onToggleControls()
-                        return@MihonZoomableImage
-                    }
-
-                    val isPrevZone = if (isRtl) tap.x > width * 0.7f else tap.x < width * 0.3f
-
-                    scope.launch {
-                        // Instant snap (scrollToPage, no animation): a tap-driven turn
-                        // must swap the page the moment the finger lifts. Swipes keep
-                        // the pager's own physics.
-                        when {
-                            isPrevZone && pagerState.currentPage > 0 ->
-                                pagerState.scrollToPage(pagerState.currentPage - 1)
-                            !isPrevZone && pagerState.currentPage < chapterImages.lastIndex ->
-                                pagerState.scrollToPage(pagerState.currentPage + 1)
-                            !isPrevZone && pagerState.currentPage == chapterImages.lastIndex ->
-                                onNextChapter()
-                            isPrevZone && pagerState.currentPage == 0 ->
-                                onPrevChapter()
-                        }
-                    }
-                },
+                doubleTapRequest = if (pagerState.currentPage == pageIndex) doubleTapRequest else null,
+                onSingleTap = null, // taps are handled at the pager level
                 onZoomChanged = { zoomed -> isZoomed = zoomed }
             )
         }
