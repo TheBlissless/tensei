@@ -373,6 +373,15 @@ internal fun PagedMangaReader(
     // anchors on — Mihon zooms into the point you double-tapped.
     var doubleTapRequestId by remember { mutableStateOf(0) }
     var doubleTapRequest by remember { mutableStateOf<DoubleTapZoomRequest?>(null) }
+    var panRequestId by remember { mutableStateOf(0) }
+    var panRequest by remember { mutableStateOf<PanRequest?>(null) }
+    // A double-tap request belongs only to the page it was issued on. Without
+    // this reset, every newly-arrived page inherits the last request and
+    // auto-zooms (the "zoom once → every page zooms" bug).
+    LaunchedEffect(pagerState.currentPage) {
+        doubleTapRequest = null
+        panRequest = null
+    }
 
     // The single-tap page-turn that detectTapGestures confirmed after waiting out
     // the double-tap timeout. Executed in a coroutine because scrollToPage is
@@ -382,9 +391,15 @@ internal fun PagedMangaReader(
         scope.launch {
             when {
                 isPrevZone && pagerState.currentPage > 0 ->
-                    pagerState.scrollToPage(pagerState.currentPage - 1)
+                    pagerState.animateScrollToPage(
+                        page = pagerState.currentPage - 1,
+                        animationSpec = tween(durationMillis = 300),
+                    )
                 !isPrevZone && pagerState.currentPage < chapterImages.lastIndex ->
-                    pagerState.scrollToPage(pagerState.currentPage + 1)
+                    pagerState.animateScrollToPage(
+                        page = pagerState.currentPage + 1,
+                        animationSpec = tween(durationMillis = 300),
+                    )
                 !isPrevZone && pagerState.currentPage == chapterImages.lastIndex ->
                     onNextChapter()
                 isPrevZone && pagerState.currentPage == 0 ->
@@ -430,13 +445,16 @@ internal fun PagedMangaReader(
                             val width = size.width.toFloat()
                             if (width <= 0f) return@detectTapGestures
                             val isMiddleZone = tap.x > width * 0.3f && tap.x < width * 0.7f
-                            if (isMiddleZone) {
-                                onToggleControls()
-                            } else {
-                                val isPrevZone = if (isRtl) tap.x > width * 0.7f else tap.x < width * 0.3f
-                                turnPage(isPrevZone)
+                            val isPrevZone = if (isRtl) tap.x > width * 0.7f else tap.x < width * 0.3f
+                            when {
+                                isMiddleZone -> onToggleControls()
+                                currentPageZoomed -> {
+                                    panRequestId += 1
+                                    panRequest = PanRequest(panRequestId, tap)
+                                }
+                                else -> turnPage(isPrevZone)
                             }
-                        }
+                        },
                     )
                 }
         ) { pageIndex ->
@@ -459,6 +477,7 @@ internal fun PagedMangaReader(
                 headers = headers,
                 instantTap = true,
                 doubleTapRequest = if (pagerState.currentPage == pageIndex) doubleTapRequest else null,
+                panRequest = if (pagerState.currentPage == pageIndex) panRequest else null,
                 onSingleTap = null, // taps are handled at the pager level
                 onZoomChanged = { zoomed -> isZoomed = zoomed }
             )

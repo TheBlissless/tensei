@@ -83,6 +83,13 @@ private val NO_FOCAL = Offset.Zero
  * coordinates that the zoom anchors on.
  */
 data class DoubleTapZoomRequest(val id: Int, val position: Offset)
+/**
+ * A single-tap pan request from the paged reader's pager-level tap detector,
+ * issued while the current page is zoomed in. [position] is the tap point in
+ * the image's layout coordinates; the image smoothly translates its offset
+ * so that point moves to the viewport centre (clamped to the pan bounds).
+ */
+data class PanRequest(val id: Int, val position: Offset)
 
 @Composable
 fun MihonZoomableImage(
@@ -131,6 +138,7 @@ fun MihonZoomableImage(
      * 1x -> 2x anchored on the position; zoomed -> back to 1x.
      */
     doubleTapRequest: DoubleTapZoomRequest? = null,
+    panRequest: PanRequest? = null,
     /**
      * Request headers to attach to the image fetch (User-Agent + source Referer
      * from the manga extension). Many image CDNs 403 without the source's exact
@@ -331,6 +339,30 @@ fun MihonZoomableImage(
                 scale = s0 + (s1 - s0) * p
                 offsetX = ox0 + (ox1 - ox0) * p
                 offsetY = oy0 + (oy1 - oy0) * p
+            }
+        }
+    }
+
+    // Single-tap pan (paged reader, zoomed in): translate the offset so the
+    // tapped point moves to the viewport centre. Translation only — scale is
+    // unchanged. Clamped to the same pan bounds drag uses.
+    LaunchedEffect(panRequest) {
+        val request = panRequest ?: return@LaunchedEffect
+        if (!isReady() || scale <= 1.01f) return@LaunchedEffect
+        cancelRunningAnimation()
+        animatedJob = scope.launch {
+            val center = Offset(layoutSize.width / 2f, layoutSize.height / 2f)
+            val ox0 = offsetX
+            val oy0 = offsetY
+            val targetX = ox0 + (center.x - request.position.x)
+            val targetY = oy0 + (center.y - request.position.y)
+            val (cx, cy) = clampOffset(targetX, targetY, scale)
+            animate(
+                initialValue = 0f, targetValue = 1f,
+                animationSpec = tween(ANIM_DURATION_MS)
+            ) { p, _ ->
+                offsetX = ox0 + (cx - ox0) * p
+                offsetY = oy0 + (cy - oy0) * p
             }
         }
     }
