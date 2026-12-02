@@ -375,12 +375,16 @@ internal fun PagedMangaReader(
     var doubleTapRequest by remember { mutableStateOf<DoubleTapZoomRequest?>(null) }
     var panRequestId by remember { mutableStateOf(0) }
     var panRequest by remember { mutableStateOf<PanRequest?>(null) }
+    var doubleTapRequestPage by remember { mutableStateOf(-1) }
+    var panRequestPage by remember { mutableStateOf(-1) }
     // A double-tap request belongs only to the page it was issued on. Without
     // this reset, every newly-arrived page inherits the last request and
     // auto-zooms (the "zoom once → every page zooms" bug).
     LaunchedEffect(pagerState.currentPage) {
         doubleTapRequest = null
+        doubleTapRequestPage = -1
         panRequest = null
+        panRequestPage = -1
     }
 
     // The single-tap page-turn that detectTapGestures confirmed after waiting out
@@ -388,6 +392,11 @@ internal fun PagedMangaReader(
     // suspend; snapping instead of animating so a confirmed turn swaps the page
     // immediately (Mihon turns without a slide animation on tap).
     fun turnPage(isPrevZone: Boolean) {
+        // Tap turns never carry a zoom request into the next page.
+        doubleTapRequest = null
+        doubleTapRequestPage = -1
+        panRequest = null
+        panRequestPage = -1
         scope.launch {
             when {
                 isPrevZone && pagerState.currentPage > 0 ->
@@ -439,6 +448,7 @@ internal fun PagedMangaReader(
                             // coordinates: the pager forwards the event at the position
                             // relative to the CURRENT page's bounds).
                             doubleTapRequestId += 1
+                            doubleTapRequestPage = pagerState.currentPage
                             doubleTapRequest = DoubleTapZoomRequest(doubleTapRequestId, tap)
                         },
                         onTap = { tap ->
@@ -450,6 +460,7 @@ internal fun PagedMangaReader(
                                 isMiddleZone -> onToggleControls()
                                 currentPageZoomed -> {
                                     panRequestId += 1
+                                    panRequestPage = pagerState.currentPage
                                     panRequest = PanRequest(panRequestId, tap)
                                 }
                                 else -> turnPage(isPrevZone)
@@ -476,10 +487,14 @@ internal fun PagedMangaReader(
                 fillWidth = false,
                 headers = headers,
                 instantTap = true,
-                doubleTapRequest = if (pagerState.currentPage == pageIndex) doubleTapRequest else null,
-                panRequest = if (pagerState.currentPage == pageIndex) panRequest else null,
+                doubleTapRequest = if (pageIndex == doubleTapRequestPage) doubleTapRequest else null,
+                panRequest = if (pageIndex == panRequestPage) panRequest else null,
                 onSingleTap = null, // taps are handled at the pager level
-                onZoomChanged = { zoomed -> isZoomed = zoomed }
+                onZoomChanged = { zoomed ->
+                    if (pagerState.currentPage == pageIndex) {
+                        isZoomed = zoomed
+                    }
+                }
             )
         }
     }
