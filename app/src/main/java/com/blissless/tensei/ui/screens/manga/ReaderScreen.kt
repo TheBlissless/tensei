@@ -180,6 +180,14 @@ fun MangaReaderScreen(
     // failure succeeds on-device (transient cold-start failure); this makes
     // that invisible to the user instead of showing the error view.
     var autoRetriedChapterId by remember { mutableStateOf<String?>(null) }
+    // Auto-retry attempt counter. Reset per chapter in selectChapter, incremented
+    // by each failure, capped at 3. Progressive delays give the extension time to
+    // cold-start before giving up.
+    var autoRetryAttempt by remember { mutableIntStateOf(0) }
+    // True while the auto-retry is running. Suppresses the error view during
+    // the 400 ms delay + retry so the user never sees a flash. Cleared when
+    // the load resolves (success OR failure) in the chapterImages effect.
+    var autoRetryInProgress by remember { mutableStateOf(false) }
     var cachedNextChapterForButton by remember { mutableStateOf<MangaChapter?>(null) }
     LaunchedEffect(showNextChapterButton, currentChapterIndex) {
         if (showNextChapterButton) {
@@ -311,6 +319,7 @@ fun MangaReaderScreen(
 
     LaunchedEffect(chapterImages, chapterImagesError) {
         if (chapterImages != null || chapterImagesError != null) {
+            autoRetryInProgress = false
             displayedImages = chapterImages
             displayedImagesError = chapterImagesError
             displayedChapterIndex = currentChapterIndex
@@ -339,14 +348,33 @@ fun MangaReaderScreen(
 
     LaunchedEffect(chapterImagesError, currentChapter) {
         val chapter = currentChapter ?: return@LaunchedEffect
-        val error = chapterImagesError ?: return@LaunchedEffect
+        if (chapterImagesError == null) return@LaunchedEffect
         if (cancelledChapterId == chapter.chapterId) return@LaunchedEffect
-        if (autoRetriedChapterId == chapter.chapterId) return@LaunchedEffect
-        autoRetriedChapterId = chapter.chapterId
-        delay(400)
-        // Inline of retryChapterLoad() — the local function is declared
-        // further down and would be a forward reference if called here.
+
+        // Fresh chapter → reset the counter.
+        if (autoRetriedChapterId != chapter.chapterId) {
+            autoRetriedChapterId = chapter.chapterId
+            autoRetryAttempt = 0
+        }
+
+        // Give up after 3 attempts; show the real error then.
+        if (autoRetryAttempt >= 3) {
+            autoRetryInProgress = false
+            return@LaunchedEffect
+        }
+
+        autoRetryAttempt++
+        // Clear the error BEFORE the delay, not after. Without this, during
+        // retry 3's 6-second wait the state still says `attempt = 3` AND
+        // `displayedImagesError = non-null` (from retry 2's failure), so the
+        // error view renders for the whole wait.
         displayedImagesError = null
+        val delayMs = when (autoRetryAttempt) {
+            1 -> 1200L
+            2 -> 3000L
+            else -> 6000L
+        }
+        delay(delayMs)
         cancelledChapterId = null
         viewModel.loadChapterImages(
             chapter.chapterId,
@@ -477,8 +505,10 @@ fun MangaReaderScreen(
         pendingChapterLoad = true
         pendingChapterIndex = index
         // showControls = false
-        autoRetriedChapterId = null
         cancelledChapterId = null
+        autoRetriedChapterId = null
+        autoRetryAttempt = 0
+        autoRetryInProgress = false
         displayedImagesError = null
     }
 
@@ -519,7 +549,8 @@ fun MangaReaderScreen(
     fun retryChapterLoad() {
         displayedImagesError = null
         cancelledChapterId = null
-        // Don't clear autoRetriedChapterId — the auto-retry shouldn't loop.
+        autoRetriedChapterId = null
+        autoRetryAttempt = 0
         currentChapter?.let { chapter ->
             viewModel.loadChapterImages(chapter.chapterId, useDataSaver, manga.title, chapter.title, manga.id)
         }
@@ -545,18 +576,19 @@ fun MangaReaderScreen(
         view.findDialogWindow()?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
     }
 
-    // While an auto-retry is pending, suppress the error state so the user
-    // never sees the failed screen flash before the retry kicks in. Once the
-    // retry has also failed (autoRetriedChapterId matches the chapter), the
-    // real error is shown. A genuine pre-retry failure therefore looks like
-    // a slightly longer loading state instead of an error flash.
+    // Suppress the error view while retries are still pending. The check is
+    // purely `autoRetryAttempt >= 3` — a plain counter the retry effect
+    // increments synchronously before its delay, so there is no cross-effect
+    // timing gap and no frame can render with "error + not-yet-suppressed".
+    // Attempt 0/1/2 → retries pending → loading view. Attempt 3 → all
+    // retries exhausted → real error.
     val effectiveDisplayedError = when {
         displayedImagesError == null -> null
-        autoRetriedChapterId == currentChapter?.chapterId -> displayedImagesError
+        autoRetryAttempt >= 3 -> displayedImagesError
         else -> null
     }
     val isLoadingAny = (chapters.isEmpty() && (isLoadingChapters || !hasLoadedChapters)) ||
-            (!showChapterList && displayedImages == null && displayedImagesError == null)
+            (!showChapterList && displayedImages == null && effectiveDisplayedError == null)
 
     Box(
         modifier = Modifier.fillMaxSize().background(
