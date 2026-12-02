@@ -279,9 +279,9 @@ class GraphQLClient(
 
                 // Build request body (fixed-length streaming keeps the connection reusable
                 // — chunked mode would force connection close after the response)
-                val body = buildRequestBody(request.query, request.variables)
-                connection.setFixedLengthStreamingMode(body.size)
-                connection.outputStream.use { it.write(body.toByteArray()) }
+                val bodyBytes = buildRequestBody(request.query, request.variables).toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(bodyBytes.size)
+                connection.outputStream.use { it.write(bodyBytes) }
 
                 when (val responseCode = connection.responseCode) {
                     429 -> {
