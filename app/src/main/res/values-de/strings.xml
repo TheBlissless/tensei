@@ -280,4 +280,12 @@
     <string name="home_offline">Keine Internetverbindung</string>
     <string name="home_anilist_unavailable">AniList ist derzeit nicht verfügbar</string>
     <string name="home_tap_profile">Zum Profil tippen</string>
+    <string name="reader_chrome_close">Reader schließen</string>
+    <string name="reader_chrome_chapter_list">Kapitelliste</string>
+    <string name="reader_chrome_prev_chapter">Vorheriges Kapitel</string>
+    <string name="reader_chrome_next_chapter">Nächstes Kapitel</string>
+    <string name="reader_chrome_page_of">Seite %1$d von %2$d</string>
+    <string name="reader_chrome_settings">Reader-Einstellungen</string>
+    <string name="reader_sheet_reading">Lesen</string>
+    <string name="reader_sheet_display">Anzeige</string>
 </resources>

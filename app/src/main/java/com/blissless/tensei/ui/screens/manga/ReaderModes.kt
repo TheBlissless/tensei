@@ -312,6 +312,13 @@ internal fun PagedMangaReader(
     headers: Headers? = null,
     initialPage: Int,
     restorePage: Int = -1,
+    // ── Page-slider jump plumbing (ReaderChrome) ──────────────────────────
+    // Every drag step from ReaderChrome's page slider bumps jumpRequestId
+    // and sets jumpPageIndex (0-based). The effect below reacts by
+    // animating the pager to the new page.
+    jumpRequestId: Int = 0,
+    jumpPageIndex: Int = -1,
+    onTargetPage: (Int) -> Unit = {},
     onToggleControls: () -> Unit,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
@@ -350,6 +357,32 @@ internal fun PagedMangaReader(
     LaunchedEffect(restorePage, chapterImages.size) {
         if (restorePage in 0 until chapterImages.size && restorePage != pagerState.currentPage) {
             pagerState.scrollToPage(restorePage)
+        }
+    }
+
+    // Reports the pager's TARGET page (the destination of the current
+    // animation/swipe), not the settled page. This fires the moment
+    // animateScrollToPage is called, so a chapter switch happening
+    // mid-animation still saves the page the user was heading to, not the
+    // page they were leaving.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.targetPage }
+            .distinctUntilChanged()
+            .collect { page -> onTargetPage(page) }
+    }
+
+    // Page-slider jump from ReaderChrome: every bump of jumpRequestId scrubs
+    // the pager to jumpPageIndex with a 250 ms tween, so dragging the slider
+    // glides through pages instead of snapping.
+    LaunchedEffect(jumpRequestId) {
+        if (jumpRequestId > 0 &&
+            jumpPageIndex in 0 until chapterImages.size &&
+            jumpPageIndex != pagerState.currentPage
+        ) {
+            pagerState.animateScrollToPage(
+                page = jumpPageIndex,
+                animationSpec = tween(durationMillis = 250),
+            )
         }
     }
 

@@ -1,0 +1,541 @@
+package com.blissless.tensei.ui.screens.manga
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blissless.tensei.R
+
+/** Which reader bottom sheet is open (or none). */
+enum class ReaderSheet { READING, DISPLAY }
+
+@Composable
+internal fun ReaderChrome(
+    visible: Boolean,
+    pageIndicatorEnabled: Boolean,
+    mangaTitle: String,
+    chapterTitle: String?,
+    currentPage: Int,
+    totalPages: Int,
+    readerMode: ReaderMode,
+    lockRotation: Boolean,
+    fullscreen: Boolean,
+    openSheet: ReaderSheet?,
+    onOpenSheet: (ReaderSheet?) -> Unit,
+    onClose: () -> Unit,
+    onPageChange: (Int) -> Unit,
+    onPreviousChapter: () -> Unit,
+    onNextChapter: () -> Unit,
+    enabledPrevious: Boolean,
+    enabledNext: Boolean,
+    onReaderModeChange: (ReaderMode) -> Unit,
+    onLockRotationToggle: () -> Unit,
+    onFullscreenToggle: () -> Unit,
+    onPageIndicatorToggle: () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // ── Top bar (below cutout / status bar) ────────────────────────────
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it },
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                Color.Transparent,
+                            )
+                        )
+                    )
+                    // safeDrawing includes the display cutout (camera hole),
+                    // the status bar, and horizontal insets — so the back
+                    // button and title sit safely below the punch-hole.
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        )
+                    )
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    // Translucent pill behind the titles so the manga name
+                    // stays legible in vertical mode (and everywhere else)
+                    // even over a busy page behind the gradient.
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = mangaTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!chapterTitle.isNullOrBlank()) {
+                                Text(
+                                    text = chapterTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    // Symmetric spacer keeps the title centered.
+                    Spacer(modifier = Modifier.size(48.dp))
+                }
+            }
+        }
+
+        // ── Bottom area: page badge + pill ─────────────────────────────────
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Floating page badge (independent of chrome visibility).
+            AnimatedVisibility(
+                visible = pageIndicatorEnabled && totalPages > 0,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                ) {
+                    Text(
+                        text = "$currentPage / $totalPages",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Pill (visible with chrome).
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 6.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        // Row 1 — prev / slider / next
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ChromeIconButton(
+                                icon = Icons.Filled.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.reader_previous_chapter),
+                                enabled = enabledPrevious,
+                                onClick = onPreviousChapter,
+                            )
+                            Slider(
+                                value = currentPage.toFloat(),
+                                onValueChange = { onPageChange(it.toInt()) },
+                                valueRange = 1f..totalPages.coerceAtLeast(1).toFloat(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            ChromeIconButton(
+                                icon = Icons.Filled.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.reader_next_chapter),
+                                enabled = enabledNext,
+                                onClick = onNextChapter,
+                            )
+                        }
+                        // Row 2 — two buttons that open the sheets
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onOpenSheet(ReaderSheet.READING) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Icon(Icons.Filled.Tune, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.reader_sheet_reading))
+                            }
+                            FilledTonalButton(
+                                onClick = { onOpenSheet(ReaderSheet.DISPLAY) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Icon(Icons.Filled.Settings, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.reader_sheet_display))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Sheet scrim ────────────────────────────────────────────────────
+        AnimatedVisibility(
+            visible = openSheet != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onOpenSheet(null) },
+                    ),
+            )
+        }
+
+        // ── Sheet panel ────────────────────────────────────────────────────
+        AnimatedVisibility(
+            visible = openSheet != null,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { /* consume taps inside panel */ },
+                    ),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 8.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    // Drag handle
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(40.dp)
+                            .height(4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(2.dp),
+                            )
+                    )
+                    when (openSheet) {
+                        ReaderSheet.READING -> ReadingSheetContent(
+                            readerMode = readerMode,
+                            onReaderModeChange = onReaderModeChange,
+                            onPreviousChapter = onPreviousChapter,
+                            onNextChapter = onNextChapter,
+                            enabledPrevious = enabledPrevious,
+                            enabledNext = enabledNext,
+                        )
+                        ReaderSheet.DISPLAY -> DisplaySheetContent(
+                            lockRotation = lockRotation,
+                            fullscreen = fullscreen,
+                            pageIndicatorEnabled = pageIndicatorEnabled,
+                            onLockRotationToggle = onLockRotationToggle,
+                            onFullscreenToggle = onFullscreenToggle,
+                            onPageIndicatorToggle = onPageIndicatorToggle,
+                        )
+                        null -> {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingSheetContent(
+    readerMode: ReaderMode,
+    onReaderModeChange: (ReaderMode) -> Unit,
+    onPreviousChapter: () -> Unit,
+    onNextChapter: () -> Unit,
+    enabledPrevious: Boolean,
+    enabledNext: Boolean,
+) {
+    Text(
+        text = stringResource(R.string.reader_sheet_reading),
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    // Reading-mode segmented control (large, three equal buttons)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ReadingModeChip(
+            label = stringResource(R.string.reader_mode_vertical),
+            icon = null,
+            selected = readerMode == ReaderMode.VERTICAL_SCROLL,
+            onClick = { onReaderModeChange(ReaderMode.VERTICAL_SCROLL) },
+            modifier = Modifier.weight(1f),
+        )
+        ReadingModeChip(
+            label = stringResource(R.string.reader_mode_ltr),
+            icon = null,
+            selected = readerMode == ReaderMode.LEFT_TO_RIGHT,
+            onClick = { onReaderModeChange(ReaderMode.LEFT_TO_RIGHT) },
+            modifier = Modifier.weight(1f),
+        )
+        ReadingModeChip(
+            label = stringResource(R.string.reader_mode_rtl),
+            icon = null,
+            selected = readerMode == ReaderMode.RIGHT_TO_LEFT,
+            onClick = { onReaderModeChange(ReaderMode.RIGHT_TO_LEFT) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+    // Chapter navigation
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilledTonalButton(
+            onClick = onPreviousChapter,
+            enabled = enabledPrevious,
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Filled.KeyboardArrowLeft, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.reader_previous_chapter))
+        }
+        FilledTonalButton(
+            onClick = onNextChapter,
+            enabled = enabledNext,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(stringResource(R.string.reader_next_chapter))
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun DisplaySheetContent(
+    lockRotation: Boolean,
+    fullscreen: Boolean,
+    pageIndicatorEnabled: Boolean,
+    onLockRotationToggle: () -> Unit,
+    onFullscreenToggle: () -> Unit,
+    onPageIndicatorToggle: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.reader_sheet_display),
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    ToggleRow(
+        icon = if (lockRotation) Icons.Filled.Lock else Icons.Filled.LockOpen,
+        label = stringResource(R.string.reader_toggle_rotation_lock),
+        checked = lockRotation,
+        onCheckedChange = { onLockRotationToggle() },
+    )
+    ToggleRow(
+        icon = if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+        label = stringResource(R.string.reader_toggle_fullscreen),
+        checked = fullscreen,
+        onCheckedChange = { onFullscreenToggle() },
+    )
+    ToggleRow(
+        icon = Icons.AutoMirrored.Filled.Article,
+        label = stringResource(R.string.reader_toggle_page_indicator),
+        checked = pageIndicatorEnabled,
+        onCheckedChange = { onPageIndicatorToggle() },
+    )
+}
+
+@Composable
+private fun ToggleRow(
+    icon: ImageVector,
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ReadingModeChip(
+    label: String,
+    icon: ImageVector?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = content, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChromeIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    enabled: Boolean = true,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                active -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
