@@ -379,6 +379,7 @@ internal fun PagedMangaReader(
             jumpPageIndex in 0 until chapterImages.size &&
             jumpPageIndex != pagerState.currentPage
         ) {
+            onTargetPage(jumpPageIndex)   // ← ADD this line
             pagerState.animateScrollToPage(
                 page = jumpPageIndex,
                 animationSpec = tween(durationMillis = 250),
@@ -425,28 +426,33 @@ internal fun PagedMangaReader(
     // suspend; snapping instead of animating so a confirmed turn swaps the page
     // immediately (Mihon turns without a slide animation on tap).
     fun turnPage(isPrevZone: Boolean) {
-        // Tap turns never carry a zoom request into the next page.
         doubleTapRequest = null
         doubleTapRequestPage = -1
         panRequest = null
         panRequestPage = -1
-        scope.launch {
-            when {
-                isPrevZone && pagerState.currentPage > 0 ->
-                    pagerState.animateScrollToPage(
-                        page = pagerState.currentPage - 1,
-                        animationSpec = tween(durationMillis = 300),
-                    )
-                !isPrevZone && pagerState.currentPage < chapterImages.lastIndex ->
-                    pagerState.animateScrollToPage(
-                        page = pagerState.currentPage + 1,
-                        animationSpec = tween(durationMillis = 300),
-                    )
-                !isPrevZone && pagerState.currentPage == chapterImages.lastIndex ->
-                    onNextChapter()
-                isPrevZone && pagerState.currentPage == 0 ->
-                    onPrevChapter()
+
+        val target = when {
+            isPrevZone && pagerState.currentPage > 0 -> pagerState.currentPage - 1
+            !isPrevZone && pagerState.currentPage < chapterImages.lastIndex -> pagerState.currentPage + 1
+            !isPrevZone && pagerState.currentPage == chapterImages.lastIndex -> {
+                onNextChapter(); return
             }
+            isPrevZone && pagerState.currentPage == 0 -> {
+                onPrevChapter(); return
+            }
+            else -> return
+        }
+
+        // Synchronous update — the snapshotFlow collector is async, so a
+        // chapter switch happening before the next frame would otherwise
+        // save the page being LEFT, not the page being moved to.
+        onTargetPage(target)
+
+        scope.launch {
+            pagerState.animateScrollToPage(
+                page = target,
+                animationSpec = tween(durationMillis = 300),
+            )
         }
     }
 

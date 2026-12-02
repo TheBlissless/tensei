@@ -176,6 +176,10 @@ fun MangaReaderScreen(
     var jumpRequestId by remember { mutableIntStateOf(0) }
     var jumpPageIndex by remember { mutableIntStateOf(-1) }
     var showNextChapterButton by remember { mutableStateOf(false) }
+    // Auto-retry the image load ONCE per chapter on failure. Retry on first
+    // failure succeeds on-device (transient cold-start failure); this makes
+    // that invisible to the user instead of showing the error view.
+    var autoRetriedChapterId by remember { mutableStateOf<String?>(null) }
     var cachedNextChapterForButton by remember { mutableStateOf<MangaChapter?>(null) }
     LaunchedEffect(showNextChapterButton, currentChapterIndex) {
         if (showNextChapterButton) {
@@ -290,8 +294,7 @@ fun MangaReaderScreen(
     // Reading (once for the intended initial chapter, once after the redirect
     // picks the actual chapter), and the first load can race the second into
     // an error state — the "fails first time, retry works" bug.
-    LaunchedEffect(currentChapter, showChapterList, pendingChapterLoad, entryRedirectDone) {
-        if (!entryRedirectDone) return@LaunchedEffect
+    LaunchedEffect(currentChapter, showChapterList, pendingChapterLoad) {
         if (!showChapterList || pendingChapterLoad) {
             currentChapter?.let { chapter ->
                 if (cancelledChapterId == chapter.chapterId) return@let
@@ -332,6 +335,26 @@ fun MangaReaderScreen(
                 }
             }
         }
+    }
+
+    LaunchedEffect(chapterImagesError, currentChapter) {
+        val chapter = currentChapter ?: return@LaunchedEffect
+        val error = chapterImagesError ?: return@LaunchedEffect
+        if (cancelledChapterId == chapter.chapterId) return@LaunchedEffect
+        if (autoRetriedChapterId == chapter.chapterId) return@LaunchedEffect
+        autoRetriedChapterId = chapter.chapterId
+        delay(400)
+        // Inline of retryChapterLoad() — the local function is declared
+        // further down and would be a forward reference if called here.
+        displayedImagesError = null
+        cancelledChapterId = null
+        viewModel.loadChapterImages(
+            chapter.chapterId,
+            useDataSaver,
+            manga.title,
+            chapter.title,
+            manga.id,
+        )
     }
 
     LaunchedEffect(displayedImages, displayedImagesError, displayedChapterIndex, pendingChapterLoad, pendingChapterIndex) {
@@ -453,7 +476,8 @@ fun MangaReaderScreen(
         }
         pendingChapterLoad = true
         pendingChapterIndex = index
-        showControls = false
+        // showControls = false
+        autoRetriedChapterId = null
         cancelledChapterId = null
         displayedImagesError = null
     }
@@ -495,6 +519,7 @@ fun MangaReaderScreen(
     fun retryChapterLoad() {
         displayedImagesError = null
         cancelledChapterId = null
+        // Don't clear autoRetriedChapterId — the auto-retry shouldn't loop.
         currentChapter?.let { chapter ->
             viewModel.loadChapterImages(chapter.chapterId, useDataSaver, manga.title, chapter.title, manga.id)
         }
@@ -520,6 +545,16 @@ fun MangaReaderScreen(
         view.findDialogWindow()?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
     }
 
+    // While an auto-retry is pending, suppress the error state so the user
+    // never sees the failed screen flash before the retry kicks in. Once the
+    // retry has also failed (autoRetriedChapterId matches the chapter), the
+    // real error is shown. A genuine pre-retry failure therefore looks like
+    // a slightly longer loading state instead of an error flash.
+    val effectiveDisplayedError = when {
+        displayedImagesError == null -> null
+        autoRetriedChapterId == currentChapter?.chapterId -> displayedImagesError
+        else -> null
+    }
     val isLoadingAny = (chapters.isEmpty() && (isLoadingChapters || !hasLoadedChapters)) ||
             (!showChapterList && displayedImages == null && displayedImagesError == null)
 
@@ -580,7 +615,7 @@ fun MangaReaderScreen(
                 key(currentChapter?.chapterId) {
                     VerticalScrollReader(
                         chapterImages = displayedImages ?: emptyList(),
-                        chapterImagesError = displayedImagesError,
+                        chapterImagesError = effectiveDisplayedError,
                         chapter = currentChapter,
                         headers = chapterImageHeaders,
                         totalChapters = chapters.size,
@@ -628,7 +663,7 @@ fun MangaReaderScreen(
                 key(currentChapter?.chapterId) {
                     PagedMangaReader(
                         chapterImages = displayedImages ?: emptyList(),
-                        chapterImagesError = displayedImagesError,
+                        chapterImagesError = effectiveDisplayedError,
                         mode = readerMode,
                         headers = chapterImageHeaders,
                         initialPage = currentPageIndex.coerceIn(0, ((displayedImages?.size ?: 1) - 1).coerceAtLeast(0)),
