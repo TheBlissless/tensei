@@ -357,6 +357,10 @@ class MainViewModel : ViewModel() {
         get() = userPreferences.getLastExploreRefreshTime()
         set(value) = userPreferences.setLastExploreRefreshTime(value)
 
+    internal var lastMangaExploreRefreshTime: Long
+        get() = userPreferences.getLastMangaExploreRefreshTime()
+        set(value) = userPreferences.setLastMangaExploreRefreshTime(value)
+
     internal var lastScheduleRefreshTime: Long
         get() = userPreferences.getLastScheduleRefreshTime()
         set(value) = userPreferences.setLastScheduleRefreshTime(value)
@@ -448,6 +452,11 @@ class MainViewModel : ViewModel() {
     // Explore data
     internal val _featuredAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
     val featuredAnime: StateFlow<List<ExploreAnime>> = _featuredAnime.asStateFlow()
+
+    /** Trending-now feed (TRENDING_DESC) — part of the batched explore fetch; the
+     *  search screen reuses it for its discovery rows instead of its own requests. */
+    internal val _trendingAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val trendingAnime: StateFlow<List<ExploreAnime>> = _trendingAnime.asStateFlow()
 
     internal val _seasonalAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
     val seasonalAnime: StateFlow<List<ExploreAnime>> = _seasonalAnime.asStateFlow()
@@ -823,6 +832,10 @@ class MainViewModel : ViewModel() {
             it.data.Viewer.statistics?.anime?.let { stats ->
                 _userStats.value = stats
             }
+            // The secondary (fallback) AniList token was demoted from a previous login.
+            // If the account now logged in differs from the one that token belongs to,
+            // drop it — authenticated requests must never be served by another account.
+            userPreferences.verifySecondaryTokenOwner(it.data.Viewer.name)
             true
         } ?: false
         return result

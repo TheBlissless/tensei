@@ -64,9 +64,16 @@ import com.blissless.tensei.data.prefs.UserPreferences
 // (with mapping of its timetable format to AiringScheduleAnime).
 
 suspend fun AnimeRepository.fetchAiringSchedule(): List<AiringScheduleEntry> = withContext(Dispatchers.IO) {
-    val currentTime = System.currentTimeMillis() / 1000
-    val startTime = currentTime - (24 * 60 * 60)
-    val endTime = currentTime + (8 * 24 * 60 * 60)
+    // The window edges are quantized to 30-minute buckets. The raw "now"-based edges made
+    // the GraphQL client's cache key different on every call, so the 1-hour response
+    // cache could never serve re-opens and the schedule refetched up to 5 requests each
+    // time. With bucketed edges, every fetch within the same 30-minute bucket reuses the
+    // cached pages. (The schedule refresh interval is 30 minutes anyway, so the extra
+    // window drift is invisible.)
+    val bucketSec = 30L * 60
+    val nowSec = System.currentTimeMillis() / 1000
+    val startTime = ((nowSec - 24 * 60 * 60) / bucketSec) * bucketSec
+    val endTime = (((nowSec + 8 * 24 * 60 * 60) / bucketSec) + 1) * bucketSec
     val query = $$"""
         query ($page: Int, $startTime: Int, $endTime: Int) {
             Page(page: $page, perPage: 50) {
@@ -87,6 +94,7 @@ suspend fun AnimeRepository.fetchAiringSchedule(): List<AiringScheduleEntry> = w
                         genres
                         seasonYear
                         isAdult
+                        mediaListEntry { status }
                     }
                 }
             }

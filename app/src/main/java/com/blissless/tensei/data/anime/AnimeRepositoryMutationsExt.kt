@@ -64,8 +64,6 @@ import com.blissless.tensei.data.cache.invalidateUserCache
 // AniList mutations (progress/status/score/delete) and user activity +
 
 suspend fun AnimeRepository.updateProgress(mediaId: Int, progress: Int): Boolean {
-    cacheManager.invalidateUserCache()
-    graphQLClient.clearCache() // Invalidate high-performance client cache too
     val query = $$"""
         mutation ($mediaId: Int, $progress: Int) {
             SaveMediaListEntry(mediaId: $mediaId, progress: $progress) {
@@ -74,12 +72,12 @@ suspend fun AnimeRepository.updateProgress(mediaId: Int, progress: Int): Boolean
             }
         }
     """.trimIndent()
-    return graphqlRequest(query, mapOf("mediaId" to mediaId, "progress" to progress)) != null
+    val ok = graphqlMutation(query, mapOf("mediaId" to mediaId, "progress" to progress)) != null
+    if (ok) invalidateUserSideCaches()
+    return ok
 }
 
 suspend fun AnimeRepository.updateStatus(mediaId: Int, status: String, progress: Int? = null, score: Int? = null): Boolean {
-    cacheManager.invalidateUserCache()
-    graphQLClient.clearCache()
     val query = $$"""
         mutation ($mediaId: Int, $status: MediaListStatus$${if (progress != null) $$", $progress: Int" else ""}$${if (score != null) $$", $score: Float" else ""}) {
             SaveMediaListEntry(mediaId: $mediaId, status: $status$${if (progress != null) $$", progress: $progress" else ""}$${if (score != null) $$", score: $score" else ""}) {
@@ -92,12 +90,12 @@ suspend fun AnimeRepository.updateStatus(mediaId: Int, status: String, progress:
     val variables = mutableMapOf<String, Any?>("mediaId" to mediaId, "status" to status)
     if (progress != null) variables["progress"] = progress
     if (score != null) variables["score"] = score
-    return graphqlMutation(query, variables) != null
+    val ok = graphqlMutation(query, variables) != null
+    if (ok) invalidateUserSideCaches()
+    return ok
 }
 
 suspend fun AnimeRepository.deleteListEntry(entryId: Int): Boolean {
-    cacheManager.invalidateUserCache()
-    graphQLClient.clearCache()
     val query = $$"""
         mutation ($id: Int) {
             DeleteMediaListEntry(id: $id) {
@@ -105,12 +103,12 @@ suspend fun AnimeRepository.deleteListEntry(entryId: Int): Boolean {
             }
         }
     """.trimIndent()
-    return graphqlRequest(query, mapOf("id" to entryId)) != null
+    val ok = graphqlMutation(query, mapOf("id" to entryId)) != null
+    if (ok) invalidateUserSideCaches()
+    return ok
 }
 
 suspend fun AnimeRepository.updateScore(mediaId: Int, score: Int): Boolean {
-    cacheManager.invalidateUserCache()
-    graphQLClient.clearCache()
     val query = $$"""
         mutation ($mediaId: Int, $score: Float) {
             SaveMediaListEntry(mediaId: $mediaId, score: $score) {
@@ -119,7 +117,21 @@ suspend fun AnimeRepository.updateScore(mediaId: Int, score: Int): Boolean {
             }
         }
     """.trimIndent()
-    return graphqlMutation(query, mapOf("mediaId" to mediaId, "score" to score)) != null
+    val ok = graphqlMutation(query, mapOf("mediaId" to mediaId, "score" to score)) != null
+    if (ok) invalidateUserSideCaches()
+    return ok
+}
+
+/**
+ * After a successful list/favorite mutation, only the USER-specific caches are stale.
+ * The old behavior wiped the whole GraphQL client cache, which also threw away every
+ * cached PUBLIC response (explore rows, detail pages, search results) and forced the
+ * app to re-download them — a large share of the wasted AniList request budget that
+ * caused rate limiting. Public data is unaffected by the user's own mutations.
+ */
+private fun AnimeRepository.invalidateUserSideCaches() {
+    cacheManager.invalidateUserCache()
+    graphQLClient.invalidateUserQueries()
 }
 // ============================================
 // Stream Operations
@@ -204,17 +216,21 @@ suspend fun AnimeRepository.fetchUserFavorites(userId: Int): UserFavoritesRespon
             }
         }
     """.trimIndent()
-    // Favourites are per-user mutable state. The generic authed query path caches user
-    // data for an hour, which made the profile resurrect favourites the user had just
-    // removed (and hid favourites added from the AniList website). Always hit AniList.
+    // Favourites are per-user mutable state, but "never cache" made EVERY app open hit
+    // AniList for them. A 5-minute TTL is safe now: favorite mutations invalidate the
+    // user-query cache (see invalidateUserSideCaches), so in-app toggles are always
+    // reflected immediately — the TTL only skips the redundant refetch when the app is
+    // re-opened within 5 minutes. Changes made outside the app appear within 5 minutes.
     val token = userPreferences.authToken.value ?: return null
     val raw = graphQLClient.execute(
         query = query,
         variables = mapOf("userId" to userId),
         requiresAuth = true,
         authToken = token,
+        fallbackAuthToken = userPreferences.secondaryAuthToken.value,
         clientIds = CLIENT_IDS,
-        useCache = false,
+        useCache = true,
+        cacheDurationMs = 5 * 60_000L, // short TTL — see comment above
         parser = { it }
     ).data ?: return null
     return try {
@@ -225,7 +241,6 @@ suspend fun AnimeRepository.fetchUserFavorites(userId: Int): UserFavoritesRespon
 }
 
 suspend fun AnimeRepository.toggleAniListFavorite(mediaId: Int): Boolean {
-    graphQLClient.clearCache() // Clear cache to ensure fresh data
     val mutation = $$"""
         mutation ($mediaId: Int) {
             ToggleFavourite(animeId: $mediaId) {
@@ -233,8 +248,9 @@ suspend fun AnimeRepository.toggleAniListFavorite(mediaId: Int): Boolean {
             }
         }
     """.trimIndent()
-    val response = graphqlMutation(mutation, mapOf("mediaId" to mediaId))
-    return !response.isNullOrEmpty()
+    val success = graphqlMutation(mutation, mapOf("mediaId" to mediaId)) != null
+    if (success) invalidateUserSideCaches()
+    return success
 }
 
 suspend fun AnimeRepository.addAniListFavorite(mediaId: Int): Boolean {
@@ -266,6 +282,7 @@ suspend fun AnimeRepository.addAniListFavorite(mediaId: Int): Boolean {
             variables = mapOf("mediaId" to mediaId),
             requiresAuth = true,
             authToken = token,
+            fallbackAuthToken = userPreferences.secondaryAuthToken.value,
             clientIds = CLIENT_IDS,
             useCache = false, // Bypass cache — isFavourite is per-user state that changes
             parser = { it }
@@ -275,6 +292,7 @@ suspend fun AnimeRepository.addAniListFavorite(mediaId: Int): Boolean {
         return true // Already favorited
     }
     val success = graphqlMutation(mutation, mapOf("mediaId" to mediaId)) != null
+    if (success) invalidateUserSideCaches()
     return success
 }
 
@@ -309,6 +327,7 @@ suspend fun AnimeRepository.removeAniListFavorite(mediaId: Int): Boolean {
             variables = mapOf("mediaId" to mediaId),
             requiresAuth = true,
             authToken = token,
+            fallbackAuthToken = userPreferences.secondaryAuthToken.value,
             clientIds = CLIENT_IDS,
             useCache = false, // Bypass cache — isFavourite is per-user state that changes
             parser = { it }
@@ -318,6 +337,7 @@ suspend fun AnimeRepository.removeAniListFavorite(mediaId: Int): Boolean {
         return true // Already not favorited
     }
     val success = graphqlMutation(mutation, mapOf("mediaId" to mediaId)) != null
+    if (success) invalidateUserSideCaches()
     return success
 }
 
@@ -343,6 +363,7 @@ suspend fun AnimeRepository.toggleAniListFavorite(mediaId: Int, addFavorite: Boo
                 variables = mapOf("mediaId" to mediaId),
                 requiresAuth = true,
                 authToken = token,
+                fallbackAuthToken = userPreferences.secondaryAuthToken.value,
                 clientIds = CLIENT_IDS,
                 useCache = false, // Bypass cache — isFavourite is per-user state that changes
                 parser = { it }
@@ -360,5 +381,6 @@ suspend fun AnimeRepository.toggleAniListFavorite(mediaId: Int, addFavorite: Boo
         }
     """.trimIndent()
     val success = graphqlMutation(mutation, mapOf("mediaId" to mediaId)) != null
+    if (success) invalidateUserSideCaches()
     return success
 }

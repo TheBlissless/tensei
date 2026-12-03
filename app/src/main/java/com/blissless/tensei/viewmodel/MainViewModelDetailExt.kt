@@ -383,10 +383,52 @@ suspend fun MainViewModel.getAllTags(force: Boolean = false): List<MediaTag> {
     // Never cache an empty result: a transient network/rate-limit failure used to
     // pin the Tags filter sheet to an empty list for the whole session. Only a
     // successful, non-empty catalogue is cached; otherwise the next call retries.
-    if (!force) cachedTags?.takeIf { it.isNotEmpty() }?.let { return it }
+    if (!force) {
+        cachedTags?.takeIf { it.isNotEmpty() }?.let { return it }
+        // The tag catalogue changes rarely (a handful of new tags per season), so a
+        // persisted copy saves the dedicated AniList request on every cold app start
+        // that opens the search screen. The 7-day TTL keeps it eventually fresh.
+        readPersistedTagCatalog()?.takeIf { it.isNotEmpty() }?.let {
+            cachedTags = it
+            return it
+        }
+    }
     val loaded = repository.fetchAllTags()
-    if (loaded.isNotEmpty()) cachedTags = loaded
+    if (loaded.isNotEmpty()) {
+        cachedTags = loaded
+        persistTagCatalog(loaded)
+    }
     return loaded
+}
+
+private const val TAG_CATALOG_CACHE_KEY = "tag_catalog_cache"
+private const val TAG_CATALOG_TIME_KEY = "tag_catalog_time"
+private const val TAG_CATALOG_TTL_MS = 7L * 24 * 60 * 60 * 1000L
+
+private fun MainViewModel.readPersistedTagCatalog(): List<MediaTag>? = try {
+    val prefs = userPreferences.getSharedPreferences()
+    val savedAt = prefs.getLong(TAG_CATALOG_TIME_KEY, 0L)
+    if (savedAt <= 0L || System.currentTimeMillis() - savedAt > TAG_CATALOG_TTL_MS) return null
+    val raw = prefs.getString(TAG_CATALOG_CACHE_KEY, null) ?: return null
+    com.blissless.tensei.data.anime.json.decodeFromString(
+        kotlinx.serialization.builtins.ListSerializer(MediaTag.serializer()), raw
+    )
+} catch (_: Exception) {
+    null
+}
+
+private fun MainViewModel.persistTagCatalog(tags: List<MediaTag>) {
+    try {
+        val raw = com.blissless.tensei.data.anime.json.encodeToString(
+            kotlinx.serialization.builtins.ListSerializer(MediaTag.serializer()), tags
+        )
+        userPreferences.getSharedPreferences()
+            .edit()
+            .putString(TAG_CATALOG_CACHE_KEY, raw)
+            .putLong(TAG_CATALOG_TIME_KEY, System.currentTimeMillis())
+            .apply()
+    } catch (_: Exception) {
+    }
 }
 // AniList favorites & user activity — implementations live in viewmodel/MainViewModelAniListFavoritesExt.kt
 // (fun fetchUserActivity, fetchUserStats, fetchAniListFavorites,

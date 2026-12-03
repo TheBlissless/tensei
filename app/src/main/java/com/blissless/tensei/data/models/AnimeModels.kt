@@ -68,7 +68,9 @@ data class AiringScheduleAnime(
     val genres: List<String> = emptyList(),
     val year: Int? = null,
     val malId: Int? = null,
-    val isAdult: Boolean = false
+    val isAdult: Boolean = false,
+    /** The signed-in user's list status (used by the home-screen widget's status badge). */
+    val userStatus: String? = null
 )
 
 

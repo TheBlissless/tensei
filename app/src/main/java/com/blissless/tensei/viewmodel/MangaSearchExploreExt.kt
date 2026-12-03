@@ -103,10 +103,17 @@ suspend fun MainViewModel.searchMangaAdvanced(
 }
 
 
-suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false) {
+suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false, force: Boolean = false) {
+    // Same persisted cooldown the anime explore screen uses. Without it, EVERY app open
+    // refetched the batched manga explore (the in-memory response cache dies with the
+    // process) — one guaranteed request per cold start even when the persisted sections
+    // are minutes old. Manual pull-to-refresh and post-login fetches pass force = true.
+    if (!force && System.currentTimeMillis() - lastMangaExploreRefreshTime < MainViewModel.MIN_REFRESH_INTERVAL_MS) {
+        return
+    }
     if (!silent) _isLoadingManga.value = true
     // Pass the auth token when available â€” AniList may treat authenticated requests differently
-    // during rate-limiting/outages (HTTP 403 "API temporarily disabled").
+    // during rate-limiting/outages (HTTP 403 “API temporarily disabled”).
     val token = authToken.value
     var usedMalFallback = false
     var sections = mangaRepository?.fetchExploreSections(token) ?: run {
@@ -131,7 +138,7 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false) {
             sections = merged
         }
     }
-    // Only overwrite existing data with a successful fetch â€” never wipe cached sections
+    // Only overwrite existing data with a successful fetch — never wipe cached sections
     // with an empty response (network hiccup or API outage).
     if (sections.isNotEmpty()) {
         _mangaExploreSections.value = sections
@@ -142,6 +149,9 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false) {
         } else {
             cacheManager.saveMangaExploreToCache(sections)
             _mangaExploreSource.value = "anilist"
+            // Only a successful AniList fetch starts the cooldown — fallback data must
+            // keep allowing the recovery retry loops to go back to AniList.
+            lastMangaExploreRefreshTime = System.currentTimeMillis()
         }
     }
     if (!silent) _isLoadingManga.value = false

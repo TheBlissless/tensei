@@ -25,9 +25,9 @@ import com.blissless.tensei.data.models.MangaCharacters
 import com.blissless.tensei.data.models.MangaMalSearchResponse
 import com.blissless.tensei.data.models.MalMangaNode
 import com.blissless.tensei.BuildConfig
+import com.blissless.tensei.data.anime.graphQLClient
+import com.blissless.tensei.data.prefs.UserPreferences
 import com.blissless.tensei.network.Endpoints
-import com.blissless.tensei.network.GraphQLClient
-import com.blissless.tensei.network.GraphQLConfig
 import com.blissless.tensei.util.ErrorHandler
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -45,16 +45,19 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-class MangaRepository {
+class MangaRepository(
+    /**
+     * Optional preferences handle: used to read the secondary AniList token so authed
+     * manga requests can also rotate to the fallback key when the primary is rate limited.
+     */
+    private val userPreferences: UserPreferences? = null
+) {
 
-    private val graphQLClient = GraphQLClient(
-        config = GraphQLConfig(
-            maxConcurrentRequests = 5,
-            minRequestIntervalMs = 100L,
-            cacheDurationMs = 60 * 60 * 1000L,
-            userDataCacheDurationMs = 60 * 60 * 1000L
-        )
-    )
+    // The manga side now shares the anime side's process-wide GraphQL client. Two separate
+    // clients used to double the effective burst (2 × 5 concurrent slots, two independent
+    // 100ms interval limiters, two caches that never deduped each other) against
+    // AniList's 30 req/min budget — the main reason the app kept drawing 429s. One client
+    // means one pacing state, one cache, one dedup registry for ALL AniList traffic.
 
     internal val json = Json {
         ignoreUnknownKeys = true
@@ -75,6 +78,8 @@ class MangaRepository {
             authToken = token,
             clientIds = CLIENT_IDS,
             useCache = useCache,
+            // Same-account fallback key: used when the primary token draws a 429.
+            fallbackAuthToken = if (token != null) userPreferences?.secondaryAuthToken?.value else null,
             parser = { it }
         )
         if (result.data != null) {
@@ -215,15 +220,20 @@ class MangaRepository {
     }
 
     /**
-     * Execute a GraphQL query with retry-on-403 logic. AniList sometimes returns HTTP 403
-     * ("API temporarily disabled due to severe stability issues") during server-side outages.
-     * We retry up to 3 times with exponential backoff (1s, 2s, 4s) before giving up.
+     * Execute a GraphQL query with one extra retry on failure.
+     *
+     * NOTE: this is a THIN layer on top of the shared GraphQL client, which already
+     * retries transient failures internally (backoff attempts inside a 60s deadline,
+     * with precise rate-limit pacing). The old default of TWO outer retries stacked on
+     * that could stall a screen for minutes when AniList was rate limited — exactly
+     * the "loads forever" symptom. One extra attempt covers a single stale
+     * cache-miss/parse hiccup without multiplying the worst case.
      */
     private suspend fun executeWithRetry(
         query: String,
         variables: Map<String, Any?> = emptyMap(),
         token: String? = null,
-        maxRetries: Int = 2,
+        maxRetries: Int = 1,
         useCache: Boolean = true
     ): String? {
         var lastError: String? = null
@@ -662,7 +672,9 @@ class MangaRepository {
         // AniList returns HTTP 200 with an "errors" array when the mutation is rejected,
         // so a non-null body alone is not success.
         val ok = raw != null && !raw.contains("\"errors\"")
-        if (ok) graphQLClient.clearCache()
+        // Only user-specific cached queries are stale after this mutation — keep the
+        // public data (details, search, explore) cached to protect the request budget.
+        if (ok) graphQLClient.invalidateUserQueries()
         return ok
     }
 
@@ -672,7 +684,9 @@ class MangaRepository {
         """.trimIndent()
         val raw = executeQuery(query, mapOf("id" to entryId), token, useCache = false)
         val ok = raw != null && !raw.contains("\"errors\"")
-        if (ok) graphQLClient.clearCache()
+        // Only user-specific cached queries are stale after this mutation — keep the
+        // public data (details, search, explore) cached to protect the request budget.
+        if (ok) graphQLClient.invalidateUserQueries()
         return ok
     }
 
@@ -735,7 +749,9 @@ class MangaRepository {
         """.trimIndent()
         val raw = executeQuery(query, mapOf("mediaId" to mediaId), token, useCache = false)
         val ok = raw != null && !raw.contains("\"errors\"")
-        if (ok) graphQLClient.clearCache()
+        // Only user-specific cached queries are stale after this mutation — keep the
+        // public data (details, search, explore) cached to protect the request budget.
+        if (ok) graphQLClient.invalidateUserQueries()
         return ok
     }
 

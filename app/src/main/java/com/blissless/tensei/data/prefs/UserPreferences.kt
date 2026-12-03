@@ -24,6 +24,17 @@ class UserPreferences(context: Context) {
         internal const val PREFS_NAME = "anilist_prefs"
         internal const val TOKEN_KEY = "auth_token"
 
+        // Secondary AniList token (previous login's token) used as a fallback key when
+        // the primary token is rate limited. AniList keeps old login tokens valid for
+        // ~1 year, so re-logging in mints a fresh primary token while the old one still
+        // works — making it a free "second API key" for the same account.
+        internal const val SECONDARY_TOKEN_KEY = "secondary_auth_token"
+
+        // The AniList account name (username) the secondary token belongs to. Guard so a
+        // secondary token from a DIFFERENT account can never be used (its data would not
+        // match the logged-in user).
+        internal const val SECONDARY_TOKEN_OWNER_KEY = "secondary_token_owner"
+
         // Preference keys
         internal const val KEY_THEME_MODE = "theme_mode"
         internal const val KEY_DISABLE_MATERIAL_COLORS = "disable_material_colors"
@@ -56,6 +67,7 @@ class UserPreferences(context: Context) {
         internal const val KEY_SHOW_BUFFER_INDICATOR = "show_buffer_indicator"
         internal const val KEY_LAST_HOME_REFRESH = "last_home_refresh_time"
         internal const val KEY_LAST_EXPLORE_REFRESH = "last_explore_refresh_time"
+        internal const val KEY_LAST_MANGA_EXPLORE_REFRESH = "last_manga_explore_refresh_time"
         internal const val KEY_LAST_SCHEDULE_REFRESH = "last_schedule_refresh_time"
         internal const val KEY_LOCAL_ANIME_STATUS = "local_anime_status"
         internal const val KEY_DEFAULT_SUBTITLE_LANG = "default_subtitle_lang"
@@ -108,6 +120,22 @@ class UserPreferences(context: Context) {
     // Auth token
     private val _authToken = MutableStateFlow<String?>(null)
     val authToken: StateFlow<String?> = _authToken.asStateFlow()
+
+    /**
+     * Secondary AniList token for the SAME account (the previous login's token).
+     *
+     * Passed to the GraphQL client as a fallback key: when the primary token draws a
+     * rate-limit (429) rejection, authenticated requests transparently switch to this
+     * token. AniList's limiter scope is not officially documented (community evidence
+     * says per-IP), so this only helps if it turns out to be token-scoped — but it is
+     * free (no extra login needed) and harmless otherwise.
+     */
+    private val _secondaryAuthToken = MutableStateFlow<String?>(null)
+    val secondaryAuthToken: StateFlow<String?> = _secondaryAuthToken.asStateFlow()
+
+    /** The account (user) name the secondary token belongs to. */
+    private val _secondaryTokenOwner = MutableStateFlow<String?>(null)
+    val secondaryTokenOwner: StateFlow<String?> = _secondaryTokenOwner.asStateFlow()
 
     // UI Preferences
     private val _themeMode = MutableStateFlow("system")
@@ -313,6 +341,9 @@ class UserPreferences(context: Context) {
         if (hasToken) {
             val token = sharedPreferences.getString(TOKEN_KEY, null)
             _authToken.value = token
+            _secondaryAuthToken.value = sharedPreferences.getString(SECONDARY_TOKEN_KEY, null)
+                ?.takeIf { it.isNotBlank() && it != token }
+            _secondaryTokenOwner.value = sharedPreferences.getString(SECONDARY_TOKEN_OWNER_KEY, null)
         }
 
         // Load UI preferences
@@ -414,13 +445,70 @@ class UserPreferences(context: Context) {
     // Auth Methods
     // ============================================
 
-    fun saveToken(token: String) {
+    /**
+     * Save a freshly issued AniList login token.
+     *
+     * When it REPLACES an existing token (a re-login), the outgoing token is demoted to
+     * [secondaryAuthToken] — AniList keeps old login tokens valid for about a year, so the
+     * previous token keeps working as a "second API key" for the same account, used by the
+     * GraphQL client when the primary token is rate limited.
+     *
+     * @param previousAccountName the AniList user name the OUTGOING token belongs to.
+     *   The secondary token is only kept when the account can be identified — a secondary
+     *   of unknown ownership could belong to a different account and is dropped instead
+     *   (see [verifySecondaryTokenOwner] for the mismatch check after login).
+     */
+    fun saveToken(token: String, previousAccountName: String? = null) {
+        val oldToken = _authToken.value
+        if (oldToken != null && oldToken != token) {
+            val owner = previousAccountName?.takeIf { it.isNotBlank() }
+            if (owner != null) {
+                _secondaryAuthToken.value = oldToken
+                _secondaryTokenOwner.value = owner
+                sharedPreferences.edit {
+                    putString(SECONDARY_TOKEN_KEY, oldToken)
+                    putString(SECONDARY_TOKEN_OWNER_KEY, owner)
+                }
+            } else {
+                clearSecondaryToken()
+            }
+        }
         sharedPreferences.edit { putString(TOKEN_KEY, token) }
         _authToken.value = token
     }
 
+    /** Drop the secondary token (e.g. it belongs to a different account than expected). */
+    fun clearSecondaryToken() {
+        _secondaryAuthToken.value = null
+        _secondaryTokenOwner.value = null
+        sharedPreferences.edit {
+            remove(SECONDARY_TOKEN_KEY)
+            remove(SECONDARY_TOKEN_OWNER_KEY)
+        }
+    }
+
+    /**
+     * After a successful Viewer fetch, verify the secondary token really belongs to the
+     * account now logged in. If the user switched accounts between logins, the demoted
+     * token belongs to the OLD account and must never serve authenticated requests for
+     * the new one — drop it.
+     */
+    fun verifySecondaryTokenOwner(currentAccountName: String) {
+        val secondary = _secondaryAuthToken.value ?: return
+        val owner = _secondaryTokenOwner.value
+        if (owner != null && owner != currentAccountName) {
+            clearSecondaryToken()
+        } else if (owner == null) {
+            // Adopt the resolved account name so the next verification can compare.
+            _secondaryTokenOwner.value = currentAccountName
+            sharedPreferences.edit { putString(SECONDARY_TOKEN_OWNER_KEY, currentAccountName) }
+        }
+        // owner == currentAccountName → same account, keep the fallback key.
+    }
+
     fun clearToken() {
         _authToken.value = null
+        clearSecondaryToken()
         sharedPreferences.edit { remove(TOKEN_KEY) }
     }
 
@@ -709,6 +797,11 @@ class UserPreferences(context: Context) {
     fun getLastExploreRefreshTime(): Long = sharedPreferences.getLong(KEY_LAST_EXPLORE_REFRESH, 0L)
     fun setLastExploreRefreshTime(time: Long) {
         sharedPreferences.edit { putLong(KEY_LAST_EXPLORE_REFRESH, time) }
+    }
+
+    fun getLastMangaExploreRefreshTime(): Long = sharedPreferences.getLong(KEY_LAST_MANGA_EXPLORE_REFRESH, 0L)
+    fun setLastMangaExploreRefreshTime(time: Long) {
+        sharedPreferences.edit { putLong(KEY_LAST_MANGA_EXPLORE_REFRESH, time) }
     }
 
     fun getLastScheduleRefreshTime(): Long = sharedPreferences.getLong(KEY_LAST_SCHEDULE_REFRESH, 0L)

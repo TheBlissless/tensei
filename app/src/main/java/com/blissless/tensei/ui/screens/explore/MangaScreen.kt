@@ -328,7 +328,8 @@ fun MangaScreen(
         if (viewModel.tryManualRefresh("manga")) {
             isRefreshing = true
             scope.launch {
-                viewModel.fetchMangaExplore()
+                // Manual pull-to-refresh must bypass the persisted 5-minute cooldown.
+                viewModel.fetchMangaExplore(force = true)
             }
         }
     }

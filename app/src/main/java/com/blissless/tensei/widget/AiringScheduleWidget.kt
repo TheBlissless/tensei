@@ -125,16 +125,27 @@ object AiringScheduleWidget : GlanceAppWidget() {
         val isAuthed = token != null
 
         if (data.entries.isEmpty() || isAuthed != wasAuthed) {
-            try {
-                val fresh = withContext(Dispatchers.IO) {
-                    WidgetScheduleFetcher.quickFetch(token)
+            // Empty data with an UNCHANGED auth state can be served from the app's own
+            // schedule cache (same data, same file) instead of a fresh AniList request.
+            val fromAppCache = if (data.entries.isEmpty() && isAuthed == wasAuthed) {
+                WidgetScheduleFetcher.readAppScheduleCache(context, token)
+            } else null
+            if (fromAppCache != null && fromAppCache.entries.isNotEmpty()) {
+                saveWidgetData(context, fromAppCache, isAuthed)
+                withContext(Dispatchers.IO) { cacheCovers(context, fromAppCache.entries) }
+                data = fromAppCache
+            } else {
+                try {
+                    val fresh = withContext(Dispatchers.IO) {
+                        WidgetScheduleFetcher.quickFetch(token)
+                    }
+                    if (fresh.entries.isNotEmpty()) {
+                        saveWidgetData(context, fresh, isAuthed)
+                        withContext(Dispatchers.IO) { cacheCovers(context, fresh.entries) }
+                        data = fresh
+                    }
+                } catch (_: Exception) {
                 }
-                if (fresh.entries.isNotEmpty()) {
-                    saveWidgetData(context, fresh, isAuthed)
-                    withContext(Dispatchers.IO) { cacheCovers(context, fresh.entries) }
-                    data = fresh
-                }
-            } catch (_: Exception) {
             }
         }
 
@@ -183,7 +194,15 @@ object AiringScheduleWidget : GlanceAppWidget() {
         }
     }
 
-    private fun isStale(lastUpdate: Long) = lastUpdate == 0L || System.currentTimeMillis() - lastUpdate > 300_000
+    /**
+     * Widget data staleness threshold. This was 5 minutes, which meant every glance
+     * composition (unlock, launcher revisit, app open) older than 5 minutes fired a full
+     * unthrottled AniList refetch — up to 5 raw requests at once, colliding with the
+     * app's own startup requests and drawing 429s. 15 minutes still shows today's
+     * airing list freshly (air times don't move during the day) while cutting the
+     * widget-induced request volume by ~3×.
+     */
+    private fun isStale(lastUpdate: Long) = lastUpdate == 0L || System.currentTimeMillis() - lastUpdate > 900_000
 
     fun triggerNow(context: Context, bypassCooldown: Boolean = false) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -547,16 +566,29 @@ object WidgetScheduleFetcher {
     }
 
     fun fetch(context: Context, authToken: String? = null): WidgetScheduleData {
+        // Prefer the app's own schedule cache when fresh. The widget and the schedule
+        // screen consume the SAME AniList airing data; when the app is (or was recently)
+        // in use, reusing its cache removes the widget's entire AniList round-trip —
+        // previously up to 5 raw unthrottled requests every refresh cycle, fired
+        // alongside the app's own startup requests.
+        readAppScheduleCache(context, authToken)?.let { return it }
+
+        // The widget ONLY renders today's airing list (see the today-filter in
+        // WidgetContent), but this fetch used to pull the full 8-DAY window (up to 5
+        // pages × 50 entries) to display one day. A ±24h window with at most 2 pages
+        // covers everything the widget can show.
         val ct = System.currentTimeMillis() / 1000
+        val windowStart = ct - 86400
+        val windowEnd = ct + 86400
         val query =
             $$"query($p:Int,$s:Int,$e:Int){Page(page:$p,perPage:50){airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){id airingAt episode timeUntilAiring mediaId media{id idMal title{romaji english}coverImage{extraLarge}episodes status averageScore genres seasonYear isAdult mediaListEntry{id status}}}}}"
         val entries = mutableListOf<WidgetAiringEntry>()
         var page = 1
-        while (page <= 5) {
+        while (page <= 2) {
             try {
                 val body = JSONObject().apply {
                     put("query", query)
-                    put("variables", JSONObject(mapOf("p" to page, "s" to (ct - 86400).toInt(), "e" to (ct + 7*86400).toInt())))
+                    put("variables", JSONObject(mapOf("p" to page, "s" to windowStart.toInt(), "e" to windowEnd.toInt())))
                 }
                 val resp = executeGraphQL(body.toString(), authToken)
                 val parsed = parse(resp)
@@ -588,6 +620,45 @@ object WidgetScheduleFetcher {
             loadCached(context)?.let { return it }
         }
         return WidgetScheduleData(entries, System.currentTimeMillis())
+    }
+
+    /**
+     * Read the app's persisted airing-schedule cache (same "anilist_prefs" file, written by
+     * the schedule screen's refresh) when it is at most 30 minutes old, and map it to the
+     * widget's entry model. Returns null when the cache is missing, stale or unreadable —
+     * the caller then falls back to its own AniList fetch.
+     */
+    internal fun readAppScheduleCache(context: Context, authToken: String? = null): WidgetScheduleData? {
+        return try {
+            val prefs = context.getSharedPreferences(ANILIST_PREFS, Context.MODE_PRIVATE)
+            val savedAt = prefs.getLong(com.blissless.tensei.data.cache.CacheManager.CACHE_AIRING_TIME, 0L)
+            if (savedAt <= 0L || System.currentTimeMillis() - savedAt > 30 * 60_000L) return null
+            val raw = prefs.getString(com.blissless.tensei.data.cache.CacheManager.CACHE_AIRING_DATA, null)
+                ?: return null
+            val cache = json.decodeFromString<com.blissless.tensei.data.models.AiringCacheData>(raw)
+            val entries = cache.airingAnimeList.map { a ->
+                val cal = Calendar.getInstance().apply { timeInMillis = a.airingAt * 1000L }
+                WidgetAiringEntry(
+                    id = a.id,
+                    title = a.title,
+                    airingEpisode = a.airingEpisode,
+                    airingAt = a.airingAt,
+                    timeUntilAiring = a.timeUntilAiring,
+                    cover = a.cover,
+                    averageScore = a.averageScore,
+                    dayOfWeek = cal.get(Calendar.DAY_OF_WEEK) - 1,
+                    // No signed-in user → the cached list statuses are meaningless; strip them.
+                    userStatus = if (authToken != null) a.userStatus else null,
+                    isAdult = a.isAdult,
+                    titleEnglish = a.titleEnglish,
+                    titleRomaji = a.title,
+                    genres = a.genres
+                )
+            }
+            if (entries.isEmpty()) null else WidgetScheduleData(entries, savedAt)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun loadCached(context: Context): WidgetScheduleData? {

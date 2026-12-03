@@ -41,6 +41,9 @@ import com.blissless.tensei.network.Endpoints
 import com.blissless.tensei.network.GraphQLClient
 import com.blissless.tensei.network.GraphQLConfig
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -83,11 +86,14 @@ internal val json = Json {
 internal val tmdbBearerToken = BuildConfig.TMDB_API_KEY
 internal val visitedOffsetIds = mutableSetOf<Int>()
 
-// High-performance GraphQL client
+// High-performance GraphQL client — ONE process-wide instance shared with the manga
+// repository. A single client means ONE concurrency budget, ONE request-interval guard,
+// ONE cache/dedup registry and ONE rate-limit state, instead of two independent
+// clients bursting up to 10 concurrent requests into AniList's 30 req/min budget.
 internal val graphQLClient = GraphQLClient(
     config = GraphQLConfig(
         maxConcurrentRequests = 5,
-        minRequestIntervalMs = 100L,
+        minRequestIntervalMs = 150L,
         cacheDurationMs = 60 * 60 * 1000L, // 1 hour for public data
         userDataCacheDurationMs = 60 * 60 * 1000L // 1 hour for user data
     )
@@ -95,6 +101,14 @@ internal val graphQLClient = GraphQLClient(
 
 // Use longer cache for authenticated requests
 internal val authCacheDuration get() = graphQLClient.getConfig().userDataCacheDurationMs
+
+/**
+ * When a public (authless) AniList call would have to wait out a rate-limit window,
+ * give up after this long so the caller's MAL fallback can take over instead of
+ * spinning until the 60s request deadline. Public queries (search, explore, detail,
+ * schedule, tags) all have MAL fallbacks wired in the viewmodels.
+ */
+internal const val PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS = 6_000L
 
 class AnimeRepository(
     internal val userPreferences: UserPreferences,
@@ -116,6 +130,9 @@ class AnimeRepository(
             clientIds = CLIENT_IDS,
             useCache = true,
             cacheDurationMs = authCacheDuration, // Use longer cache for user data
+            // The previous login's token for the same account: when the primary token
+            // draws a 429, the client transparently switches to it.
+            fallbackAuthToken = userPreferences.secondaryAuthToken.value,
             parser = { it } // Return raw string for existing parsing logic
         )
 
@@ -132,6 +149,7 @@ class AnimeRepository(
             authToken = token,
             clientIds = CLIENT_IDS,
             useCache = false, // Mutations should never be cached
+            fallbackAuthToken = userPreferences.secondaryAuthToken.value,
             parser = { it }
         )
 
@@ -146,6 +164,10 @@ class AnimeRepository(
             clientIds = CLIENT_IDS,
             useCache = true,
             cacheDurationMs = 60 * 60 * 1000L, // 1 hour for public data
+            // Fail fast when rate limited: the search/detail/explore/schedule callers
+            // all have MAL fallbacks — hand over to them instead of waiting out the
+            // block window with a spinner.
+            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
             parser = { it }
         )
 
@@ -167,12 +189,20 @@ class AnimeRepository(
      * rather than a stale 1-hour cache or a token/session problem.
      */
     suspend fun isAniListReachable(): Boolean = withContext(Dispatchers.IO) {
+        // While the rate limiter has an unexpired block, a probe would just queue behind
+        // it (holding a concurrency slot) — report unreachable and let the recovery loop
+        // retry after the window clears.
+        if (graphQLClient.isCurrentlyLimited()) {
+            Log.w("AniListRecovery", "probe skipped: client is currently rate limited")
+            return@withContext false
+        }
         val result = graphQLClient.execute(
             query = "query { Media(type: ANIME, sort: POPULARITY_DESC, perPage: 1) { id } }",
             variables = emptyMap(),
             requiresAuth = false,
             clientIds = CLIENT_IDS,
             useCache = false,
+            maxRateLimitWaitMs = 5_000L,
             parser = { it }
         )
         val ok = result.data != null
@@ -298,6 +328,22 @@ class AnimeRepository(
     suspend fun fetchBatchedExploreWithError(useCache: Boolean = true): ExploreResult {
         val query = """
             query {
+                trendingNow: Page(page: 1, perPage: 12) {
+                    media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
+                        id
+                        idMal
+                        title { romaji english }
+                        coverImage { extraLarge }
+                        bannerImage
+                        episodes
+                        nextAiringEpisode { episode airingAt }
+                        status
+                        averageScore
+                        genres
+                        seasonYear
+                        startDate { year }
+                    }
+                }
                 featured: Page(page: 1, perPage: 10) {
                     media(type: ANIME, status: RELEASING, sort: POPULARITY_DESC) {
                         id
@@ -465,6 +511,9 @@ class AnimeRepository(
             requiresAuth = false,
             clientIds = CLIENT_IDS,
             useCache = useCache,
+            // Same fail-fast as publicGraphqlRequest: hand over to the MAL fallback
+            // instead of spinning out the rate-limit window.
+            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
             parser = { it }
         )
 
@@ -698,6 +747,61 @@ class AnimeRepository(
     // ============================================
     // Detailed Anime
     // ============================================
+
+    /** Lightweight airing state for one anime: what episode airs next, when, and the total. */
+    data class AiringProgress(
+        val nextEpisode: Int?,
+        val airingAt: Long?,
+        val episodes: Int?
+    )
+
+    /**
+     * Fetch the airing progress (next airing episode + episode count) for MANY anime in a
+     * SINGLE request.
+     *
+     * refreshReleasingAnimeProgress used to call the full fetchDetailedAnime for EVERY
+     * airing show — the heaviest query in the app (characters, staff, relations,
+     * recommendations) fired once per show on every home load, easily eating a third of
+     * AniList's 30 req/min budget just to read nextAiringEpisode. This query returns
+     * exactly the two fields needed for up to 50 shows at once.
+     */
+    suspend fun fetchAiringProgressForMedia(ids: Collection<Int>): Map<Int, AiringProgress> {
+        if (ids.isEmpty()) return emptyMap()
+        val query = $$"""
+            query ($ids: [Int]) {
+                Page(page: 1, perPage: 50) {
+                    media(id_in: $ids, type: ANIME) {
+                        id
+                        episodes
+                        nextAiringEpisode { episode airingAt }
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val result = mutableMapOf<Int, AiringProgress>()
+        ids.distinct().chunked(50).forEach { chunk ->
+            val raw = publicGraphqlRequest(query, mapOf("ids" to chunk)) ?: return@forEach
+            try {
+                val root = json.parseToJsonElement(raw).jsonObject
+                val mediaArray = root["data"]?.jsonObject?.get("Page")?.jsonObject?.get("media")?.jsonArray
+                    ?: return@forEach
+                for (element in mediaArray) {
+                    val media = element.jsonObject
+                    val id = media["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: continue
+                    val next = media["nextAiringEpisode"]?.jsonObject
+                    result[id] = AiringProgress(
+                        nextEpisode = next?.get("episode")?.jsonPrimitive?.content?.toIntOrNull(),
+                        airingAt = next?.get("airingAt")?.jsonPrimitive?.content?.toLongOrNull(),
+                        episodes = media["episodes"]?.jsonPrimitive?.content?.toIntOrNull()
+                    )
+                }
+            } catch (e: Exception) {
+                ErrorHandler.report("AnimeRepository", "fetchAiringProgressForMedia parse failed", e)
+            }
+        }
+        return result
+    }
 
     suspend fun fetchDetailedAnime(animeId: Int): DetailedAnimeMedia? {
         val query = $$"""

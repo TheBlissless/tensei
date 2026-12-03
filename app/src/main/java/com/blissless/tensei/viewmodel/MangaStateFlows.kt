@@ -289,7 +289,7 @@ val MainViewModel.favoritedMangaIds: StateFlow<Set<Int>> get() = _favoritedManga
 // â”€â”€â”€ Initialization â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 fun MainViewModel.initManga() {
-    _mangaRepository = MangaRepository()
+    _mangaRepository = MangaRepository(userPreferences)
     _mangaTrackManager = MangaTrackManager(context)
     _mangaDexManager = MangaDexManager()
     loadLocalMangaTracking()

@@ -125,6 +125,7 @@ import com.blissless.tensei.viewmodel.mangaCompleted
 import com.blissless.tensei.viewmodel.mangaCurrentlyReading
 import com.blissless.tensei.viewmodel.mangaPlanningToRead
 import com.blissless.tensei.viewmodel.searchMangaAdvanced
+import com.blissless.tensei.viewmodel.mangaExploreSections
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -206,17 +207,30 @@ fun SearchScreen(
     val recentStore = remember(context) { RecentSearchStore(context) }
     var recentSearches by remember { mutableStateOf(recentStore.load()) }
 
-    // Trending is only needed by the discovery state; fetch both types once.
+    // Trending is only needed by the discovery state. App start already fetched both
+    // trending feeds — the batched explore query includes a TRENDING_DESC section and the
+    // manga explore batch has its own trending section — so reuse that data and only fall
+    // back to a dedicated request when the explore data isn't available (yet).
     LaunchedEffect(Unit) {
-        runCatching {
-            if (trendingAnime.isEmpty()) {
+        if (trendingAnime.isEmpty()) {
+            viewModel.trendingAnime.value
+                .takeIf { it.isNotEmpty() }
+                ?.let { trendingAnime = it.take(12) }
+        }
+        if (trendingAnime.isEmpty()) {
+            runCatching {
                 trendingAnime = viewModel.searchAnimeAdvanced(
                     search = null, sort = "TRENDING_DESC", page = 1, perPage = 12
                 )
             }
         }
-        runCatching {
-            if (trendingManga.isEmpty()) {
+        if (trendingManga.isEmpty()) {
+            viewModel.mangaExploreSections.value["trending"]
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { trendingManga = it.take(12) }
+        }
+        if (trendingManga.isEmpty()) {
+            runCatching {
                 trendingManga = viewModel.searchMangaAdvanced(
                     search = null, sort = "TRENDING_DESC", page = 1, perPage = 12
                 )

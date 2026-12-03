@@ -133,6 +133,8 @@ data class BatchedExploreResponse(val data: BatchedExploreData)
 
 @Serializable
 data class BatchedExploreData(
+    /** Trending now (TRENDING_DESC) — also feeds the search screen's discovery rows. */
+    val trendingNow: ExplorePage? = null,
     val featured: ExplorePage,
     val seasonal: ExplorePage,
     val topSeries: ExplorePage,
@@ -211,7 +213,14 @@ data class AiringScheduleMedia(
     val genres: List<String>?,
     val tags: List<TagData>? = null,
     val seasonYear: Int? = null,
-    val isAdult: Boolean = false
+    val isAdult: Boolean = false,
+    /** The signed-in user's list status for this media (feeds the widget's status badge). */
+    val mediaListEntry: AiringMediaListEntry? = null
+)
+
+@Serializable
+data class AiringMediaListEntry(
+    val status: String? = null
 )
 
 

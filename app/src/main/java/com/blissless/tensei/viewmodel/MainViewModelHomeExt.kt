@@ -358,6 +358,7 @@ fun MainViewModel.loadExploreDataWithCache() {
 
 fun MainViewModel.updateExploreState(data: ExploreCacheData) {
     _featuredAnime.value = data.featuredAnime
+    _trendingAnime.value = data.trendingAnime
     _seasonalAnime.value = data.seasonalAnime
     _topSeries.value = data.topSeries
     _topMovies.value = data.topMovies
@@ -390,7 +391,18 @@ fun MainViewModel.saveHomeDataToCache() = cacheManager.saveHomeDataToCache(HomeC
     mangaDropped = _mangaDropped.value
 ))
 
-fun MainViewModel.saveExploreDataToCache() = cacheManager.saveExploreDataToCache(ExploreCacheData(_featuredAnime.value, _seasonalAnime.value, _topSeries.value, _topMovies.value, _actionAnime.value, _romanceAnime.value, _comedyAnime.value, _fantasyAnime.value, _scifiAnime.value))
+fun MainViewModel.saveExploreDataToCache() = cacheManager.saveExploreDataToCache(ExploreCacheData(
+    featuredAnime = _featuredAnime.value,
+    trendingAnime = _trendingAnime.value,
+    seasonalAnime = _seasonalAnime.value,
+    topSeries = _topSeries.value,
+    topMovies = _topMovies.value,
+    actionAnime = _actionAnime.value,
+    romanceAnime = _romanceAnime.value,
+    comedyAnime = _comedyAnime.value,
+    fantasyAnime = _fantasyAnime.value,
+    scifiAnime = _scifiAnime.value
+))
 
 fun MainViewModel.refreshHome(force: Boolean = false) {
     val now = System.currentTimeMillis()

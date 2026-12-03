@@ -189,7 +189,10 @@ fun MainViewModel.loginWithAniList() {
 fun MainViewModel.handleAuthRedirect(intent: Intent?) {
     intent?.dataString?.takeIf { it.startsWith("animescraper://success") }?.let { uri ->
         uri.replace("#", "?").toUri().getQueryParameter("access_token")?.let { token ->
-            userPreferences.saveToken(token)
+            // Pass the account name the OUTGOING token belongs to: saveToken demotes the
+            // old token to a "secondary" fallback key (same account, still valid ~1 year)
+            // that the GraphQL client rotates to when the new primary gets rate limited.
+            userPreferences.saveToken(token, previousAccountName = _userName.value)
             val malStillLoggedIn = malApiService.getAuthManager().isLoggedIn
             _loginProvider.value = if (malStillLoggedIn) LoginProvider.BOTH else LoginProvider.ANILIST
             viewModelScope.launch {
@@ -201,7 +204,7 @@ fun MainViewModel.handleAuthRedirect(intent: Intent?) {
                 fetchMangaLists()
                 _isLoadingHome.value = false
                 fetchAiringSchedule(force = true)
-                fetchMangaExplore()
+                fetchMangaExplore(force = true)
                 fetchMangaUserProfile()
                 // prefetchContinueWatchingStreams() // Disabled for now
                 // If the user is now on both providers, offer the one-time copy + ongoing sync.

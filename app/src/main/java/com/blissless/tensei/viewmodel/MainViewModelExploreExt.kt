@@ -167,6 +167,8 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
             return@launch
         }
         val success = try {
+            _trendingAnime.value = response.data.trendingNow?.media?.map { mapExploreMedia(it) }
+                ?: emptyList()
             _featuredAnime.value = response.data.featured.media.map { mapExploreMedia(it) }
             _seasonalAnime.value = response.data.seasonal.media.map { mapExploreMedia(it) }
             _topSeries.value = response.data.topSeries.media.map { mapExploreMedia(it) }.filter { (it.averageScore ?: 0) >= 70 }
@@ -258,7 +260,10 @@ fun MainViewModel.fetchAiringSchedule(force: Boolean = false, minIntervalMs: Lon
                         genres = media.genres ?: emptyList(),
                         year = media.seasonYear,
                         malId = media.idMal,
-                        isAdult = media.isAdult
+                        isAdult = media.isAdult,
+                        // The signed-in user's list status; the home-screen widget reuses
+                        // the app's schedule cache and needs it for its status badge.
+                        userStatus = media.mediaListEntry?.status
                     )
                 }.sortedBy { it.airingAt }
                     .also { lastScheduleUsedFallback = false }

@@ -114,6 +114,8 @@ data class AiringCacheData(
 @Serializable
 data class ExploreCacheData(
     val featuredAnime: List<ExploreAnime>,
+    /** Trending-now feed, added later — the default keeps old persisted caches loadable. */
+    val trendingAnime: List<ExploreAnime> = emptyList(),
     val seasonalAnime: List<ExploreAnime>,
     val topSeries: List<ExploreAnime>,
     val topMovies: List<ExploreAnime>,

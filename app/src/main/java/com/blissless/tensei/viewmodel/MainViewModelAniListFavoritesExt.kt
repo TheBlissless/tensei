@@ -8,8 +8,6 @@ import com.blissless.tensei.data.models.MediaCoverImage
 import com.blissless.tensei.data.models.MediaTitle
 import com.blissless.tensei.data.models.UserFavoriteAnime
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import com.blissless.tensei.data.prefs.getLocalAnimeStatus
 import com.blissless.tensei.data.anime.fetchUserFavorites
@@ -255,18 +253,25 @@ internal suspend fun MainViewModel.refreshReleasingAnimeProgress() {
 
     val releasing = _currentlyWatching.value.filter { it.status == "RELEASING" }
     if (releasing.isEmpty()) return
-    releasing.chunked(3).forEach { chunk ->
-        chunk.map { anime ->
-            viewModelScope.async {
-                repository.fetchDetailedAnime(anime.id)?.let { media ->
-                    val newLatestEpisode = media.nextAiringEpisode?.episode?.let { it - 1 }
-                    if (newLatestEpisode != anime.latestEpisode) return@async anime.copy(latestEpisode = newLatestEpisode)
-                }
-                null
-            }
-        }.awaitAll().filterNotNull().forEach { updated ->
-            _currentlyWatching.value = _currentlyWatching.value.map { if (it.id == updated.id) updated else it }
+    // ONE lightweight request for every airing show. This used to fire the FULL detail
+    // query (characters, staff, relations, recommendations — the heaviest query in the
+    // app) once per airing show on every home load, which single-handedly could eat a
+    // third of AniList's 30 req/min budget and push the app into rate limiting.
+    val progressById = repository.fetchAiringProgressForMedia(releasing.map { it.id })
+    if (progressById.isEmpty()) return
+    var changed = false
+    val updatedList = _currentlyWatching.value.map { anime ->
+        val progress = progressById[anime.id] ?: return@map anime
+        val newLatestEpisode = progress.nextEpisode?.let { it - 1 }
+        if (newLatestEpisode != anime.latestEpisode) {
+            changed = true
+            anime.copy(latestEpisode = newLatestEpisode)
+        } else {
+            anime
         }
+    }
+    if (changed) {
+        _currentlyWatching.value = updatedList
     }
     saveHomeDataToCache()
 }
