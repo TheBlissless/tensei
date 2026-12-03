@@ -22,8 +22,8 @@ android {
         applicationId = "com.blissless.tensei"
         minSdk = 26
         targetSdk = 37
-        versionCode = 45
-        versionName = "1.5.4"
+        versionCode = 46
+        versionName = "1.5.5"
 
         externalNativeBuild {
             cmake {
