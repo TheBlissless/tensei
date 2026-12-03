@@ -122,7 +122,6 @@ fun MainScreen(
     showMangaCardButtons: Boolean,
     showMangaStatusColors: Boolean,
     preferEnglishTitles: Boolean,
-    advancedSearch: Boolean,
     isLoggedIn: Boolean
 ) {
     val hideNavbar by viewModel.hideNavbar.collectAsState()
@@ -758,7 +757,6 @@ fun MainScreen(
                         isOled = isOled,
                         isLoggedIn = isLoggedIn,
                         preferEnglishTitles = preferEnglishTitles,
-                        advancedSearch = advancedSearch,
                         showAnimeStatusColors = showStatusColors,
                         showMangaStatusColors = showMangaStatusColors,
                         currentlyWatching = currentlyWatching,

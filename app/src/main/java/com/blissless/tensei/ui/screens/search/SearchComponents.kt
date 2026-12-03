@@ -48,10 +48,11 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -237,72 +238,8 @@ internal fun SearchHeader(
 
 
 @Composable
-internal fun SearchTypeSegmented(
-    selected: String,
-    isOled: Boolean,
-    onSelect: (String) -> Unit,
-) {
-    // Each option now carries a leading icon so the user can identify Anime / Manga / Both
-    // at a glance without reading the label. The selected segment's container colour
-    // animates between transparent and primary via animateColorAsState for a smooth
-    // transition (was previously an instant colour flip).
-    //
-    // Icon choices match the bottom navigation bar (Icons.Rounded.Movie for anime,
-    // Icons.AutoMirrored.Rounded.MenuBook for manga) so the user sees the same icon for "Anime" / "Manga"
-    // everywhere in the app — search, nav bar, and any other surface. "Both" uses the
-    // Layers icon because there's no canonical "both" icon in the nav bar.
-    val options = listOf(
-        Triple("anime", R.string.search_tab_anime, Icons.Rounded.Movie),
-        Triple("manga", R.string.search_tab_manga, Icons.AutoMirrored.Rounded.MenuBook),
-        Triple("both", R.string.search_tab_both, Icons.Default.Layers),
-    )
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.gutter),
-        shape = Radius.controlShape,
-        color = searchContainerColor(isOled),
-    ) {
-        Row(modifier = Modifier.padding(Spacing.xs)) {
-            options.forEach { (value, labelRes, icon) ->
-                val isSelected = selected == value
-                val containerColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    animationSpec = tween(durationMillis = 200),
-                    label = "segmentedContainer",
-                )
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = Radius.chipShape,
-                    color = containerColor,
-                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = { onSelect(value) },
-                ) {
-                    Row(
-                        modifier = Modifier.height(Sizes.controlHeight).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-@Composable
 internal fun SearchFilterChipRow(
+    searchType: String,
     filters: SearchFilters,
     activeFilterCount: Int,
     isOled: Boolean,
@@ -315,19 +252,45 @@ internal fun SearchFilterChipRow(
     // clearAllFilters → resetResultState.
     onReset: () -> Unit,
 ) {
+    val typeLabelRes = when (searchType) {
+        "anime" -> R.string.search_tab_anime
+        "manga" -> R.string.search_tab_manga
+        else -> R.string.search_tab_both
+    }
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = Spacing.gutter),
+        contentPadding = PaddingValues(
+            start = Spacing.gutter,
+            end = Spacing.gutter,
+            top = Spacing.xs,
+            bottom = Spacing.xs,
+        ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
+        // Media type is the first chip so it reads like every other filter:
+        // tap it and pick Anime / Manga / Both from a sheet.
+        item {
+            FilterChip(
+                label = stringResource(typeLabelRes),
+                active = searchType != "both",
+                isOled = isOled,
+                onClick = { onOpenSheet(SearchSheet.TYPE) },
+            )
+        }
         item {
             FilterChip(
                 label = stringResource(
-                    ALL_SORTS.find { it.first == filters.sort }?.second ?: R.string.search_sort_popularity
+                    ALL_SORT_OPTIONS.find { it.key == filters.sort }?.labelRes
+                        ?: R.string.search_sort_popularity
                 ),
-                active = filters.sort != "POPULARITY_DESC",
+                active = !filters.isDefaultSort,
                 isOled = isOled,
                 onClick = { onOpenSheet(SearchSheet.SORT) },
+                tailIcon = if (filters.sortDirection == SortDirection.DESC) {
+                    Icons.Default.ArrowDownward
+                } else {
+                    Icons.Default.ArrowUpward
+                },
             )
         }
         item {
@@ -408,7 +371,6 @@ internal fun SearchFilterChipRow(
                 }
             }
         }
-        item { Spacer(Modifier.width(Spacing.xs)) }
     }
 }
 
@@ -421,6 +383,9 @@ private fun FilterChip(
     isOled: Boolean,
     onClick: () -> Unit,
     count: Int? = null,
+    // Trailing glyph; the sort chip swaps this for an up/down arrow so the
+    // active sort direction is visible without opening the sheet.
+    tailIcon: ImageVector? = Icons.Default.ArrowDropDown,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     Surface(
@@ -459,13 +424,15 @@ private fun FilterChip(
                     )
                 }
             }
-            Spacer(Modifier.width(Spacing.xxs))
-            Icon(
-                imageVector = Icons.Default.ArrowDropDown,
-                contentDescription = null,
-                tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
+            if (tailIcon != null) {
+                Spacer(Modifier.width(Spacing.xxs))
+                Icon(
+                    imageVector = tailIcon,
+                    contentDescription = null,
+                    tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

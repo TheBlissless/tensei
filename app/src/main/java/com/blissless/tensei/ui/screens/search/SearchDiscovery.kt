@@ -13,7 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,13 +35,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -50,10 +47,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
@@ -169,7 +164,6 @@ internal fun SearchDiscovery(
     showMangaStatusColors: Boolean,
     onQuerySelect: (String) -> Unit,
     onClearRecent: () -> Unit,
-    onGenreSelect: (String) -> Unit,
     onAnimeClick: (ExploreAnime) -> Unit,
     onMangaClick: (MangaExploreMedia) -> Unit,
 ) {
@@ -189,20 +183,26 @@ internal fun SearchDiscovery(
                 )
             }
             item {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter),
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = Spacing.gutter),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
-                    recentSearches.forEach { query ->
-                        DiscoveryPill(icon = Icons.Default.History, label = query, isOled = isOled, onClick = { onQuerySelect(query) })
+                    items(recentSearches) { query ->
+                        DiscoveryPill(
+                            icon = Icons.Default.History,
+                            label = query,
+                            isOled = isOled,
+                            onClick = { onQuerySelect(query) },
+                        )
                     }
-                    DiscoveryPill(
-                        icon = Icons.Default.Clear,
-                        label = stringResource(R.string.search_clear_recent),
-                        isOled = isOled,
-                        onClick = onClearRecent,
-                    )
+                    item {
+                        DiscoveryPill(
+                            icon = Icons.Default.Clear,
+                            label = stringResource(R.string.search_clear_recent),
+                            isOled = isOled,
+                            onClick = onClearRecent,
+                        )
+                    }
                 }
             }
             item { Spacer(Modifier.height(Spacing.section)) }
@@ -281,25 +281,6 @@ internal fun SearchDiscovery(
                 }
             }
             item { Spacer(Modifier.height(Spacing.section)) }
-        }
-
-        item {
-            TenseiSectionHeader(
-                title = stringResource(R.string.search_browse_genres),
-                icon = Icons.Default.Tune,
-                accent = tenseiAccentColor(),
-            )
-        }
-        item {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                ALL_GENRES.forEach { genre ->
-                    DiscoveryPill(label = genre, isOled = isOled, onClick = { onGenreSelect(genre) })
-                }
-            }
         }
     }
 }

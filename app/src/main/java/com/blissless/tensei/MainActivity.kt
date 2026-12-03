@@ -413,7 +413,6 @@ class MainActivity : ComponentActivity() {
             val showMangaCardButtons by mainViewModel.showMangaCardButtons.collectAsState()
             val showMangaStatusColors by mainViewModel.showMangaStatusColors.collectAsState()
             val preferEnglishTitles by mainViewModel.preferEnglishTitles.collectAsState()
-            val advancedSearch by mainViewModel.advancedSearch.collectAsState()
 
             var isLoggedIn by remember { mutableStateOf(savedToken != null) }
             val token by mainViewModel.authToken.collectAsState()
@@ -532,7 +531,6 @@ class MainActivity : ComponentActivity() {
                     showMangaCardButtons = showMangaCardButtons,
                     showMangaStatusColors = showMangaStatusColors,
                     preferEnglishTitles = preferEnglishTitles,
-                    advancedSearch = advancedSearch,
                     isLoggedIn = isLoggedIn
                 )
             }

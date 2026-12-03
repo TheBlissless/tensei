@@ -121,7 +121,6 @@ import com.blissless.tensei.viewmodel.setShowMangaCardButtons
 import com.blissless.tensei.viewmodel.setShowMangaStatusColors
 import com.blissless.tensei.viewmodel.setMaxPerformance
 import com.blissless.tensei.viewmodel.setPreferEnglishTitles
-import com.blissless.tensei.viewmodel.setAdvancedSearch
 import com.blissless.tensei.viewmodel.setStartupScreen
 import com.blissless.tensei.viewmodel.setAppLanguage
 import com.blissless.tensei.viewmodel.setMangaReaderMode

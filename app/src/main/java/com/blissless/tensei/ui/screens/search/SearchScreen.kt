@@ -13,7 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,9 +47,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -110,7 +106,6 @@ import com.blissless.tensei.data.models.MediaTag
 import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiScrimChip
-import com.blissless.tensei.ui.components.TenseiSectionHeader
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.Radius
@@ -155,7 +150,6 @@ fun SearchScreen(
     isOled: Boolean,
     isLoggedIn: Boolean,
     preferEnglishTitles: Boolean,
-    advancedSearch: Boolean = false,
     showAnimeStatusColors: Boolean = true,
     showMangaStatusColors: Boolean = true,
     currentlyWatching: List<AnimeMedia>,
@@ -180,15 +174,6 @@ fun SearchScreen(
 ) {
     var searchType by remember { mutableStateOf("both") }
 
-    // When the user switches between simple and advanced search, the type selection (anime /
-    // manga / both) is preserved rather than reset to "both". Previously, switching to simple
-    // search forced searchType = "both" and hid the type switch — meaning a simple-search user
-    // couldn't search anime-only or manga-only. Now the SearchTypeSegmented control is rendered
-    // on both simple and advanced search screens, and the user's selection persists across the
-    // mode switch.
-    LaunchedEffect(advancedSearch) {
-        // No-op — preserve the existing searchType selection.
-    }
     var filters by remember { mutableStateOf(SearchFilters()) }
     var results by remember { mutableStateOf<List<ExploreAnime>>(emptyList()) }
     var mangaResults by remember { mutableStateOf<List<MangaExploreMedia>>(emptyList()) }
@@ -221,12 +206,6 @@ fun SearchScreen(
     val recentStore = remember(context) { RecentSearchStore(context) }
     var recentSearches by remember { mutableStateOf(recentStore.load()) }
 
-    LaunchedEffect(Unit) {
-        tagsLoading = true
-        allTags = viewModel.getAllTags()
-        tagsLoading = false
-    }
-
     // Trending is only needed by the discovery state; fetch both types once.
     LaunchedEffect(Unit) {
         runCatching {
@@ -250,6 +229,21 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val gridState = rememberLazyGridState()
+
+    // Tag catalogue is fetched lazily and can be retried. `getAllTags` no longer
+    // caches an empty/failed response, so opening the Tags sheet after a network
+    // hiccup re-fetches instead of staying permanently empty.
+    fun loadTags(force: Boolean = false) {
+        if (tagsLoading) return
+        scope.launch {
+            tagsLoading = true
+            val loaded = runCatching { viewModel.getAllTags(force = force) }.getOrDefault(emptyList())
+            if (loaded.isNotEmpty()) allTags = loaded
+            tagsLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { loadTags() }
 
     val savedAnimeMap = remember(currentlyWatching, planningToWatch, completed, onHold, dropped, localAnimeStatus) {
         val map = mutableMapOf<Int, String>()
@@ -339,7 +333,7 @@ fun SearchScreen(
         filters.format,
         filters.status,
         filters.seasonYear.takeIf { it.isNotBlank() }?.let { 1 },
-        filters.sort.takeIf { it != "POPULARITY_DESC" }?.let { 1 }
+        filters.takeIf { !it.isDefaultSort }?.let { 1 }
     ).size
 
     fun resetResultState() {
@@ -392,7 +386,7 @@ fun SearchScreen(
                             format = filters.format,
                             status = filters.status,
                             seasonYear = seasonYearVal,
-                            sort = filters.sort,
+                            sort = filters.effectiveSort(),
                             isAdult = null,
                             page = 1,
                             perPage = 30
@@ -401,8 +395,8 @@ fun SearchScreen(
                     // Plain text search with the default sort prefers SEARCH_MATCH for
                     // relevance; an explicit sort is always honored.
                     val effectiveMangaSort = if (
-                        filters.query.isNotBlank() && filters.sort == "POPULARITY_DESC"
-                    ) "SEARCH_MATCH" else filters.sort
+                        filters.query.isNotBlank() && filters.isDefaultSort
+                    ) "SEARCH_MATCH" else filters.effectiveSort()
                     val mangaDeferred = async {
                         viewModel.searchMangaAdvanced(
                             search = filters.query.ifBlank { null },
@@ -433,7 +427,7 @@ fun SearchScreen(
                         format = filters.format,
                         status = filters.status,
                         seasonYear = seasonYearVal,
-                        sort = filters.sort,
+                        sort = filters.effectiveSort(),
                         isAdult = null,
                         page = 1,
                         perPage = 30
@@ -451,8 +445,8 @@ fun SearchScreen(
                     // Plain text search with the default sort prefers SEARCH_MATCH for
                     // relevance; an explicit sort is always honored.
                     val effectiveMangaSort = if (
-                        filters.query.isNotBlank() && filters.sort == "POPULARITY_DESC"
-                    ) "SEARCH_MATCH" else filters.sort
+                        filters.query.isNotBlank() && filters.isDefaultSort
+                    ) "SEARCH_MATCH" else filters.effectiveSort()
 
                     val newMangaResults = viewModel.searchMangaAdvanced(
                         search = filters.query.ifBlank { null },
@@ -515,7 +509,7 @@ fun SearchScreen(
                     format = filters.format,
                     status = filters.status,
                     seasonYear = seasonYearVal,
-                    sort = filters.sort,
+                    sort = filters.effectiveSort(),
                     isAdult = null,
                     page = nextPage,
                     perPage = 30
@@ -527,8 +521,8 @@ fun SearchScreen(
 
             if ((searchType == "manga" || searchType == "both") && hasMoreManga) {
                 val effectiveMangaSort = if (
-                    filters.query.isNotBlank() && filters.sort == "POPULARITY_DESC"
-                ) "SEARCH_MATCH" else filters.sort
+                    filters.query.isNotBlank() && filters.isDefaultSort
+                ) "SEARCH_MATCH" else filters.effectiveSort()
 
                 val nextPage = currentMangaPage + 1
                 val newMangaResults = viewModel.searchMangaAdvanced(
@@ -562,7 +556,7 @@ fun SearchScreen(
     LaunchedEffect(
         filters.genres, filters.tags,
         filters.format, filters.status, filters.seasonYear,
-        filters.sort
+        filters.sort, filters.sortDirection
     ) {
         if (filtersInitialized) {
             triggerSearchOrDiscovery()
@@ -635,130 +629,53 @@ fun SearchScreen(
                 },
             )
 
-            // SearchTypeSegmented is now rendered for BOTH simple and advanced search. The user
-            // can switch between anime / manga / both regardless of which search mode they're in.
-            // The filter chips below remain advanced-only because they're tied to the
-            // SearchFilterSheet UI that doesn't fit on the simple search screen.
-            SearchTypeSegmented(
-                selected = searchType,
+            // Media type and filters live in one horizontally scrolling chip row.
+            // The type chip opens a small sheet, matching the other filters.
+            SearchFilterChipRow(
+                searchType = searchType,
+                filters = filters,
+                activeFilterCount = activeFilterCount,
                 isOled = isOled,
-                onSelect = { value ->
-                    if (value != searchType) {
-                        searchType = value
-                        resetResultState()
-                        triggerSearchOrDiscovery()
+                onOpenSheet = { sheet ->
+                    activeSheet = sheet
+                    // Retry a failed/empty tag load when the user opens
+                    // the Tags sheet, instead of showing an empty list.
+                    if (sheet == SearchSheet.TAG && allTags.isEmpty() && !tagsLoading) {
+                        loadTags(force = true)
                     }
-                }
+                },
+                onReset = { clearAllFilters() },
             )
-
-            if (advancedSearch) {
-                Spacer(Modifier.height(Spacing.sm))
-
-                SearchFilterChipRow(
-                    filters = filters,
-                    activeFilterCount = activeFilterCount,
-                    isOled = isOled,
-                    onOpenSheet = { activeSheet = it },
-                    onReset = { clearAllFilters() },
-                )
-
-                Spacer(Modifier.height(Spacing.sm))
-            }
 
             when {
                 isSearching -> SearchResultsSkeleton()
 
-                !hasSearched -> {
-                    if (advancedSearch) {
-                        SearchDiscovery(
-                            searchType = searchType,
-                            isOled = isOled,
-                            recentSearches = recentSearches,
-                            trendingAnime = trendingAnime,
-                            trendingManga = trendingManga,
-                            preferEnglishTitles = preferEnglishTitles,
-                            savedAnimeMap = savedAnimeMap,
-                            savedAnimeByMalMap = savedAnimeByMalMap,
-                            mangaTrackMap = mangaTrackMap,
-                            mangaTrackByMalMap = mangaTrackByMalMap,
-                            showAnimeStatusColors = showAnimeStatusColors,
-                            showMangaStatusColors = showMangaStatusColors,
-                            onQuerySelect = { filters = filters.copy(query = it) },
-                            onClearRecent = {
-                                recentStore.clear()
-                                recentSearches = emptyList()
-                            },
-                            onGenreSelect = { genre ->
-                                filters = filters.copy(genres = filters.genres + genre)
-                            },
-                            onAnimeClick = { anime ->
-                                keyboardController?.hide()
-                                selectedAnime = anime
-                                firstAnime = anime
-                                showDetailDialog = true
-                            },
-                            onMangaClick = onMangaClick,
-                        )
-                    } else {
-                        // Simple search pre-search view: surface the user's last 3 searches as
-                        // tappable pills. Mirrors the advanced search's recent-searches row
-                        // (SearchDiscovery) but stripped down — no trending rails, no genre
-                        // chips, no clear button (the user can clear from the advanced search
-                        // screen). Limited to 3 entries so the screen stays focused for users
-                        // who only want to repeat a recent query.
-                        val recentThree = recentSearches.take(3)
-                        if (recentThree.isNotEmpty()) {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    start = Spacing.gutter,
-                                    end = Spacing.gutter,
-                                    top = Spacing.md,
-                                    bottom = navigationBarBottomPadding() + Spacing.lg,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            ) {
-                                item {
-                                    TenseiSectionHeader(
-                                        title = stringResource(R.string.search_recent),
-                                        icon = Icons.Default.History,
-                                    )
-                                }
-                                item {
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                    ) {
-                                        recentThree.forEach { query ->
-                                            DiscoveryPill(
-                                                icon = Icons.Default.History,
-                                                label = query,
-                                                isOled = isOled,
-                                                onClick = {
-                                                    filters = filters.copy(query = query)
-                                                    triggerSearchOrDiscovery()
-                                                },
-                                            )
-                                        }
-                                        // Always provide a clear-all affordance so the user can
-                                        // wipe their search history without having to switch to
-                                        // advanced search.
-                                        DiscoveryPill(
-                                            icon = Icons.Default.Clear,
-                                            label = stringResource(R.string.search_clear_recent),
-                                            isOled = isOled,
-                                            onClick = {
-                                                recentStore.clear()
-                                                recentSearches = emptyList()
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                !hasSearched -> SearchDiscovery(
+                    searchType = searchType,
+                    isOled = isOled,
+                    recentSearches = recentSearches,
+                    trendingAnime = trendingAnime,
+                    trendingManga = trendingManga,
+                    preferEnglishTitles = preferEnglishTitles,
+                    savedAnimeMap = savedAnimeMap,
+                    savedAnimeByMalMap = savedAnimeByMalMap,
+                    mangaTrackMap = mangaTrackMap,
+                    mangaTrackByMalMap = mangaTrackByMalMap,
+                    showAnimeStatusColors = showAnimeStatusColors,
+                    showMangaStatusColors = showMangaStatusColors,
+                    onQuerySelect = { filters = filters.copy(query = it) },
+                    onClearRecent = {
+                        recentStore.clear()
+                        recentSearches = emptyList()
+                    },
+                    onAnimeClick = { anime ->
+                        keyboardController?.hide()
+                        selectedAnime = anime
+                        firstAnime = anime
+                        showDetailDialog = true
+                    },
+                    onMangaClick = onMangaClick,
+                )
 
                 filteredResults.isEmpty() && filteredMangaResults.isEmpty() -> SearchEmptyState(onClearFilters = { clearAllFilters() })
 
@@ -965,13 +882,36 @@ fun SearchScreen(
 
     // ── Filter bottom sheets ───────────────────────────────────────────
     when (activeSheet) {
-        SearchSheet.SORT -> SingleSelectFilterSheet(
-            title = stringResource(R.string.search_sort),
-            options = ALL_SORTS.map { it.first to stringResource(it.second) },
-            selectedValue = filters.sort,
-            anyLabel = stringResource(R.string.search_sort_popularity),
+        SearchSheet.TYPE -> SingleSelectFilterSheet(
+            title = stringResource(R.string.search_type),
+            options = listOf(
+                "anime" to stringResource(R.string.search_tab_anime),
+                "manga" to stringResource(R.string.search_tab_manga),
+            ),
+            selectedValue = searchType.takeIf { it != "both" },
+            anyLabel = stringResource(R.string.search_tab_both),
             isOled = isOled,
-            onSelect = { filters = filters.copy(sort = it ?: "POPULARITY_DESC") },
+            onSelect = { value ->
+                val newType = value ?: "both"
+                if (newType != searchType) {
+                    searchType = newType
+                    resetResultState()
+                    triggerSearchOrDiscovery()
+                }
+            },
+            onDismiss = { activeSheet = SearchSheet.NONE }
+        )
+        SearchSheet.SORT -> SortFilterSheet(
+            selectedSort = filters.sort,
+            selectedDirection = filters.sortDirection,
+            isOled = isOled,
+            onSelectSort = { sort ->
+                filters = filters.copy(sort = sort)
+                activeSheet = SearchSheet.NONE
+            },
+            onSelectDirection = { direction ->
+                filters = filters.copy(sortDirection = direction)
+            },
             onDismiss = { activeSheet = SearchSheet.NONE }
         )
         SearchSheet.FORMAT -> SingleSelectFilterSheet(
@@ -1007,14 +947,23 @@ fun SearchScreen(
         SearchSheet.TAG -> MultiSelectFilterSheet(
             title = stringResource(R.string.search_select_tags),
             hint = stringResource(R.string.search_tags_hint),
-            options = remember(allTags) { allTags.sortedBy { it.name }.map { it.name } },
+            options = remember(allTags) {
+                allTags.map { it.name }.distinct().sorted()
+            },
             selected = filters.tags.toSet(),
             isOled = isOled,
             onToggle = { tag ->
                 filters = if (tag in filters.tags) filters.copy(tags = filters.tags - tag)
                 else filters.copy(tags = filters.tags + tag)
             },
-            onDismiss = { activeSheet = SearchSheet.NONE }
+            onDismiss = { activeSheet = SearchSheet.NONE },
+            isLoading = tagsLoading,
+            emptyMessage = if (allTags.isEmpty()) {
+                stringResource(R.string.search_tags_unavailable)
+            } else {
+                stringResource(R.string.search_no_tags_match)
+            },
+            onRetry = { loadTags(force = true) },
         )
         SearchSheet.YEAR -> YearFilterSheet(
             current = filters.seasonYear,

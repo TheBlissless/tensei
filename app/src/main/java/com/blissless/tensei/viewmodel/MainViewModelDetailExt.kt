@@ -379,9 +379,14 @@ suspend fun MainViewModel.searchAnimeAdvanced(
     page = page, perPage = perPage
 ).map { mapExploreMedia(it) }
 
-suspend fun MainViewModel.getAllTags(): List<MediaTag> {
-    if (cachedTags == null) cachedTags = repository.fetchAllTags()
-    return cachedTags!!
+suspend fun MainViewModel.getAllTags(force: Boolean = false): List<MediaTag> {
+    // Never cache an empty result: a transient network/rate-limit failure used to
+    // pin the Tags filter sheet to an empty list for the whole session. Only a
+    // successful, non-empty catalogue is cached; otherwise the next call retries.
+    if (!force) cachedTags?.takeIf { it.isNotEmpty() }?.let { return it }
+    val loaded = repository.fetchAllTags()
+    if (loaded.isNotEmpty()) cachedTags = loaded
+    return loaded
 }
 // AniList favorites & user activity — implementations live in viewmodel/MainViewModelAniListFavoritesExt.kt
 // (fun fetchUserActivity, fetchUserStats, fetchAniListFavorites,

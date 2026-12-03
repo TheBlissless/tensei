@@ -47,6 +47,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
@@ -185,6 +187,111 @@ internal fun SingleSelectFilterSheet(
 }
 
 
+/**
+ * Sort sheet with an explicit ascending / descending toggle.
+ *
+ * The old sheet listed every sort twice (the "Any" row was labelled
+ * "Popularity" and the list also had a Popularity entry) and had no way to
+ * reverse the order. This sheet lists each field exactly once and pairs it with
+ * a persistent direction toggle at the top.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SortFilterSheet(
+    selectedSort: String,
+    selectedDirection: SortDirection,
+    isOled: Boolean,
+    onSelectSort: (String) -> Unit,
+    onSelectDirection: (SortDirection) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = searchSheetColor(isOled),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xxl)) {
+            SheetTitle(title = stringResource(R.string.search_sort))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.xl),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                SortDirectionChip(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.search_sort_descending),
+                    icon = Icons.Default.ArrowDownward,
+                    selected = selectedDirection == SortDirection.DESC,
+                    isOled = isOled,
+                    onClick = { onSelectDirection(SortDirection.DESC) },
+                )
+                SortDirectionChip(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.search_sort_ascending),
+                    icon = Icons.Default.ArrowUpward,
+                    selected = selectedDirection == SortDirection.ASC,
+                    isOled = isOled,
+                    onClick = { onSelectDirection(SortDirection.ASC) },
+                )
+            }
+            Spacer(Modifier.height(Spacing.md))
+            ALL_SORT_OPTIONS.forEach { option ->
+                SheetOptionRow(
+                    label = stringResource(option.labelRes),
+                    selected = selectedSort == option.key,
+                    onClick = { onSelectSort(option.key) },
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SortDirectionChip(
+    modifier: Modifier = Modifier,
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    isOled: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = if (selected) accent.copy(alpha = 0.16f) else searchContainerColor(isOled, raised = true),
+        border = BorderStroke(
+            1.dp,
+            if (selected) accent.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+
 @Composable
 private fun SheetOptionRow(
     label: String,
@@ -227,6 +334,9 @@ internal fun MultiSelectFilterSheet(
     isOled: Boolean,
     onToggle: (String) -> Unit,
     onDismiss: () -> Unit,
+    isLoading: Boolean = false,
+    emptyMessage: String? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val filtered = remember(options, searchQuery) {
@@ -289,36 +399,55 @@ internal fun MultiSelectFilterSheet(
                 }
             }
             Spacer(Modifier.height(Spacing.md))
-            if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.search_no_matches),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = Spacing.xl),
-                ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        filtered.forEach { option ->
-                            SelectableChip(
-                                label = option,
-                                selected = option in selected,
-                                isOled = isOled,
-                                onClick = { onToggle(option) },
-                            )
+                        CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                    }
+                }
+
+                filtered.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(Spacing.xxl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = emptyMessage ?: stringResource(R.string.search_no_matches),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (onRetry != null) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            TextButton(onClick = onRetry) {
+                                Text(stringResource(R.string.search_retry))
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.xl),
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            filtered.forEach { option ->
+                                SelectableChip(
+                                    label = option,
+                                    selected = option in selected,
+                                    isOled = isOled,
+                                    onClick = { onToggle(option) },
+                                )
+                            }
                         }
                     }
                 }

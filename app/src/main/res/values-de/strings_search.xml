@@ -12,6 +12,7 @@
     <string name="search_tab_manga">Manga</string>
     <string name="search_tab_both">Beides</string>
     <string name="search_filters">Filter</string>
+    <string name="search_type">Typ</string>
     <string name="search_toggle_filters">Filter umschalten</string>
     <string name="search_reset">Zurücksetzen</string>
     <string name="search_genres">Genres</string>
@@ -56,4 +57,8 @@
     <string name="search_trending_manga">Trending Manga</string>
     <string name="search_browse_genres">Genres durchsuchen</string>
     <string name="search_tags_selected_count">%1$d ausgewählt</string>
+    <string name="search_sort_ascending">Aufsteigend</string>
+    <string name="search_sort_descending">Absteigend</string>
+    <string name="search_retry">Erneut versuchen</string>
+    <string name="search_tags_unavailable">Tags konnten nicht geladen werden</string>
 </resources>
