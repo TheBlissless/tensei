@@ -126,6 +126,36 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
     }
     viewModelScope.launch {
         if (!silent) _isLoadingExplore.value = true
+
+        // Prefer Kitsu for explore screens to avoid AniList rate limiting.
+        val kitsuSections = runCatching { kitsuExploreRepository?.fetchAnimeExploreSections().orEmpty() }.getOrDefault(emptyMap())
+        if (kitsuSections.isNotEmpty()) {
+            val featuredMapped = (kitsuSections["featured"] ?: emptyList()).map { mapExploreMedia(it) }
+            val seasonalMapped = (kitsuSections["seasonal"] ?: emptyList()).map { mapExploreMedia(it) }
+            val topSeriesMapped = (kitsuSections["topSeries"] ?: emptyList()).map { mapExploreMedia(it) }
+            val topMoviesMapped = (kitsuSections["topMovies"] ?: emptyList()).map { mapExploreMedia(it) }
+            val actionMapped = (kitsuSections["action"] ?: emptyList()).map { mapExploreMedia(it) }
+            val romanceMapped = (kitsuSections["romance"] ?: emptyList()).map { mapExploreMedia(it) }
+            val comedyMapped = (kitsuSections["comedy"] ?: emptyList()).map { mapExploreMedia(it) }
+            val fantasyMapped = (kitsuSections["fantasy"] ?: emptyList()).map { mapExploreMedia(it) }
+            val scifiMapped = (kitsuSections["scifi"] ?: emptyList()).map { mapExploreMedia(it) }
+
+            if (seasonalMapped.isNotEmpty()) _featuredAnime.value = seasonalMapped
+            if (featuredMapped.isNotEmpty()) _seasonalAnime.value = featuredMapped
+            if (topSeriesMapped.isNotEmpty()) _topSeries.value = topSeriesMapped
+            if (topMoviesMapped.isNotEmpty()) _topMovies.value = topMoviesMapped
+            if (actionMapped.isNotEmpty()) _actionAnime.value = actionMapped
+            if (romanceMapped.isNotEmpty()) _romanceAnime.value = romanceMapped
+            if (comedyMapped.isNotEmpty()) _comedyAnime.value = comedyMapped
+            if (fantasyMapped.isNotEmpty()) _fantasyAnime.value = fantasyMapped
+            if (scifiMapped.isNotEmpty()) _scifiAnime.value = scifiMapped
+
+            _exploreDataSource.value = "kitsu"
+            lastExploreRefreshTime = System.currentTimeMillis()
+            if (!silent) _isLoadingExplore.value = false
+            return@launch
+        }
+
         val (response, error) = repository.fetchBatchedExploreWithError(useCache = !force)
         if (response == null) {
             // AniList unavailable: fill the main home rows from MAL ranking so the

@@ -50,6 +50,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.time.DayOfWeek
@@ -108,7 +109,7 @@ internal val authCacheDuration get() = graphQLClient.getConfig().userDataCacheDu
  * spinning until the 60s request deadline. Public queries (search, explore, detail,
  * schedule, tags) all have MAL fallbacks wired in the viewmodels.
  */
-internal const val PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS = 6_000L
+internal const val PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS = 2_500L
 
 class AnimeRepository(
     internal val userPreferences: UserPreferences,
@@ -157,19 +158,26 @@ class AnimeRepository(
     }
 
     suspend fun publicGraphqlRequest(query: String, variables: Map<String, Any?>): String? {
-        val result = graphQLClient.execute(
-            query = query,
-            variables = variables,
-            requiresAuth = false,
-            clientIds = CLIENT_IDS,
-            useCache = true,
-            cacheDurationMs = 60 * 60 * 1000L, // 1 hour for public data
-            // Fail fast when rate limited: the search/detail/explore/schedule callers
-            // all have MAL fallbacks — hand over to them instead of waiting out the
-            // block window with a spinner.
-            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
-            parser = { it }
-        )
+        // Hard cap total wait so slow/stalled AniList triggers MAL fallback quickly.
+        val result = withTimeoutOrNull(PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS.toLong()) {
+            graphQLClient.execute(
+                query = query,
+                variables = variables,
+                requiresAuth = false,
+                clientIds = CLIENT_IDS,
+                useCache = true,
+                cacheDurationMs = 60 * 60 * 1000L, // 1 hour for public data
+                // Fail fast when rate limited: the search/detail/explore/schedule callers
+                // all have MAL fallbacks - hand over to them instead of waiting out the
+                // block window with a spinner.
+                maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
+                parser = { it }
+            )
+        }
+        if (result == null) {
+            Log.w("GraphQLDebug", "publicGraphqlRequest timed out after ${PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS}ms (falling back)")
+            return null
+        }
 
         if (result.data == null) {
             Log.e(
@@ -181,7 +189,6 @@ class AnimeRepository(
         }
         return result.data
     }
-
     /**
      * True when AniList answers a minimal throwaway query right now. Deliberately cache-free
      * and auth-free: the fallback-recovery loop probes this every 30s while any source is
@@ -505,17 +512,22 @@ class AnimeRepository(
     }
 
     suspend fun publicGraphqlRequestWithError(query: String, variables: Map<String, Any?> = emptyMap(), useCache: Boolean = true): PublicGraphqlResult {
-        val result = graphQLClient.execute(
-            query = query,
-            variables = variables,
-            requiresAuth = false,
-            clientIds = CLIENT_IDS,
-            useCache = useCache,
-            // Same fail-fast as publicGraphqlRequest: hand over to the MAL fallback
-            // instead of spinning out the rate-limit window.
-            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
-            parser = { it }
-        )
+        val result = withTimeoutOrNull(PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS.toLong()) {
+            graphQLClient.execute(
+                query = query,
+                variables = variables,
+                requiresAuth = false,
+                clientIds = CLIENT_IDS,
+                useCache = useCache,
+                // Same fail-fast as publicGraphqlRequest: hand over to the MAL fallback
+                // instead of spinning out the rate-limit window.
+                maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
+                parser = { it }
+            )
+        }
+        if (result == null) {
+            return PublicGraphqlResult(null, "Timed out after ${PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS}ms")
+        }
 
         return if (result.data != null) {
             PublicGraphqlResult(result.data, null)
@@ -892,11 +904,19 @@ class AnimeRepository(
             }
         """.trimIndent()
 
-        return publicGraphqlRequest(query, mapOf("id" to animeId))?.let { response ->
+        // If AniList stalls (rate-limit wait / slow network), cap the wait so the
+        // caller can fall back to MAL instead of hanging the detail screen.
+        val response = withTimeoutOrNull(PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS.toLong()) {
+            publicGraphqlRequest(query, mapOf("id" to animeId))
+        }
+        if (response == null) {
+            Log.w("AnimeDetailDebug", "fetchDetailedAnime timed out / empty for id=$animeId (fast-fail to MAL fallback)")
+            return null
+        }
+        return response.let { body ->
             try {
-                val data = json.decodeFromString<DetailedAnimeResponse>(response)
-                val media = data.data.Media
-                media
+                val data = json.decodeFromString<DetailedAnimeResponse>(body)
+                data.data.Media
             } catch (e: Exception) {
                 Log.e("AnimeDetailDebug", "fetchDetailedAnime PARSE FAILED id=$animeId: ${e::class.simpleName}: ${e.message}", e)
                 null

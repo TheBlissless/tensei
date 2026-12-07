@@ -136,6 +136,7 @@ class MainViewModel : ViewModel() {
     internal lateinit var userPreferences: UserPreferences
     internal lateinit var cacheManager: CacheManager
     internal lateinit var repository: AnimeRepository
+    internal var kitsuExploreRepository: com.blissless.tensei.data.kitsu.KitsuExploreRepository? = null
     internal lateinit var context: Context
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     internal var sourceManager: com.blissless.tensei.player.stream.SourceManager? = null
@@ -645,6 +646,7 @@ class MainViewModel : ViewModel() {
         cacheManager = CacheManager(userPreferences.getSharedPreferences())
         repository = AnimeRepository(userPreferences, cacheManager)
         malApiService = MalApiService(context)
+        kitsuExploreRepository = com.blissless.tensei.data.kitsu.KitsuExploreRepository(context, okhttp3.OkHttpClient())
         sourceManager = com.blissless.tensei.player.stream.SourceManager(context)
 
         // Initialize manga managers

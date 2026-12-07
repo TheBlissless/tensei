@@ -102,6 +102,14 @@ object Endpoints {
     }
 
     /**
+     * Kitsu API - public anime/manga discovery metadata.
+     * Used for explore screens to avoid AniList rate limiting.
+     */
+    object Kitsu {
+        const val API_BASE = "https://kitsu.app/api/edge"
+    }
+
+    /**
      * AnimeSchedule.net API — weekly airing timetable service.
      * Used for: airing-schedule fallback when the AniList API is unavailable.
      */

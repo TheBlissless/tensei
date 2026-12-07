@@ -90,16 +90,36 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
                 return@withContext emptyList()
             }
 
-            val bestMatch = findBestMatch(searchResults, matchedTitle, animeYear)
+            val rankedMatches = searchResults
+                .mapNotNull { result ->
+                    val name = result.name ?: result.title ?: result.original_name ?: return@mapNotNull null
+                    val score = tmdbCandidateScore(result, matchedTitle, animeYear, animeEpisodes)
+                    result to score
+                }
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .ifEmpty { listOfNotNull(findBestMatch(searchResults, matchedTitle, animeYear)) }
+
+            var bestMatch = rankedMatches.firstOrNull()
             if (bestMatch == null) {
                 Log.w("TmdbDebug", "fetchTmdbEpisodes: no acceptable match for animeId=$animeId title=$matchedTitle results=${searchResults.size}")
                 return@withContext emptyList()
             }
-            
+
             // Check if this is a movie (has title field) vs TV show (has name field)
-            val isMovieSearch = bestMatch.title != null
-            
-            if (isMovieSearch) {
+            val isMovieResult = bestMatch.title != null && bestMatch.name == null
+            val originalLower = animeTitle.lowercase()
+            val wantsSpecial = listOf("special", "theater", "theatre", "gekijo", "??", "ova", "ona", "recap", "movie", "film").any { originalLower.contains(it) }
+            val isTvSeries = (detectedFormat == null || detectedFormat == "TV") && ((animeEpisodes ?: 0) > 1 || !wantsSpecial)
+
+            if (isMovieResult) {
+                if (isTvSeries) {
+                    // TV search returned nothing and we fell back to a movie endpoint result.
+                    // Collapsing a long-running series into a handful of "movie" episodes is
+                    // worse than showing no TMDB metadata (e.g. One Piece showing 4 eps).
+                    Log.w("TmdbDebug", "fetchTmdbEpisodes: rejecting movie TMDB result for TV series animeId=$animeId title=$animeTitle match=${bestMatch.title} animeEpisodes=$animeEpisodes")
+                    return@withContext emptyList()
+                }
                 // For movies, return a single "episode" - just fetch basic info.
                 // Multi-part films (e.g. 5 Centimeters per Second = 3 segments) expand
                 // to the anime's total episode count when they're listed with one on AniList.
@@ -113,9 +133,31 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
                     )
                 }
             }
-            
-            // Continue with TV show logic
-            val tvDetails = fetchTvDetails(bestMatch.id) ?: return@withContext emptyList()
+
+            // Continue with TV show logic. If the top match is an implausibly small TV entry
+            // for a long-running series (e.g. "One Piece Straw Hat Theater"), try other candidates.
+            var tvDetails: TmdbTvDetails? = null
+            var selectedMatch: TmdbSearchResult? = null
+            for (candidate in rankedMatches.take(8)) {
+                if (candidate.title != null && candidate.name == null) continue
+                val details = fetchTvDetails(candidate.id) ?: continue
+                val candidateName = (details.name ?: candidate.name ?: "").lowercase()
+                val markedSpecial = listOf("theater", "theatre", "gekijo", "??", "special", "recap", "omake", "chibi", "straw hat", "mugiwara", "???").any { candidateName.contains(it) || (details.original_name ?: "").lowercase().contains(it) }
+                val tooSmallForKnownSeries = isTvSeries && (animeEpisodes ?: 0) >= 50 && details.number_of_episodes in 1 until minOf(animeEpisodes ?: Int.MAX_VALUE, 50)
+                val looksLikeWrongSpecial = !wantsSpecial && markedSpecial && details.number_of_episodes < 100
+                if (tooSmallForKnownSeries || looksLikeWrongSpecial) {
+                    Log.w("TmdbDebug", "fetchTmdbEpisodes: skipping implausible TMDB candidate for animeId=$animeId title=$animeTitle candidate=${details.name}/${candidate.id} eps=${details.number_of_episodes} expected=${animeEpisodes} markedSpecial=$markedSpecial")
+                    continue
+                }
+                tvDetails = details
+                selectedMatch = candidate
+                break
+            }
+            if (tvDetails == null || selectedMatch == null) {
+                Log.w("TmdbDebug", "fetchTmdbEpisodes: no plausible TMDB TV match for animeId=$animeId title=$animeTitle")
+                return@withContext emptyList()
+            }
+            bestMatch = selectedMatch
             
             // Check if this looks like anime vs live action for Chinese titles
             val isChineseTitle = animeTitle.toCharArray().any { it.code in 0x4E00..0x9FFF || it.code in 0x3400..0x4DBF }
@@ -156,6 +198,12 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
             val (episodeOffset, maxEpisodes) = calculateEpisodeOffset(tvDetails, allSeasonDetails, animeTitle, animeId, bestMatch.name, searchResults.size, animeEpisodes)
 
             val result = buildEpisodesFromPool(allSeasonDetails, episodeOffset, latestAiredEpisode, maxEpisodes)
+            val expected = (animeEpisodes ?: 0).takeIf { it > 0 } ?: maxEpisodes
+            if (expected >= 50 && result.size in 1 until minOf(expected, 25)) {
+                Log.w("TmdbDebug", "fetchTmdbEpisodes: rejecting implausibly small TMDB episode list for animeId=$animeId title=$animeTitle expected=$expected got=${result.size} tmdb=${tvDetails.name}/${bestMatch.id}")
+                return@withContext emptyList()
+            }
+            Log.i("TmdbDebug", "fetchTmdbEpisodes: animeId=$animeId title=$animeTitle episodes=${result.size} expected=$expected offset=$episodeOffset tmdb=${tvDetails.name}/${bestMatch.id}")
             result
         } catch (e: Exception) {
             Log.e("TmdbDebug", "fetchTmdbEpisodes failed for animeId=$animeId title=$animeTitle", e)
@@ -357,11 +405,15 @@ internal fun AnimeRepository.buildEpisodesFromPool(
             ))
         }
         
-        // If TMDB doesn't have enough episodes, generate placeholders for long-running series
-        if (tmdbEpisodeCount < expectedEpisodeCount) {
+        // If TMDB doesn't have enough episodes, generate placeholders for long-running series.
+        // Cap to a sane window: some long-running titles (e.g. One Piece) can otherwise be
+        // expanded to 1000+ placeholder rows from a stale/wrong episode-count source.
+        val safeExpected = if (expectedEpisodeCount > 2000) 0 else expectedEpisodeCount
+        if (tmdbEpisodeCount < safeExpected) {
             val startEpisode = tmdbEpisodeCount + 1
+            val endEpisode = minOf(safeExpected, maxOf(tmdbEpisodeCount + 200, latestAiredEpisode.takeIf { it != Int.MAX_VALUE } ?: 0))
 
-            for (epNum in startEpisode..expectedEpisodeCount) {
+            for (epNum in startEpisode..endEpisode) {
                 val hasAired = latestAiredEpisode == Int.MAX_VALUE || epNum <= latestAiredEpisode
                 
                 allEpisodes.add(TmdbEpisode(
@@ -591,6 +643,45 @@ internal fun AnimeRepository.findTmdbEpisodeOffsetByTitle(allSeasonDetails: List
         return -1
     }
 
+internal fun AnimeRepository.tmdbCandidateScore(result: TmdbSearchResult, originalTitle: String, preferredYear: Int? = null, animeEpisodes: Int? = null): Int {
+        val name = result.name ?: result.title ?: result.original_name ?: ""
+        val normalizedOriginal = normalizeTitle(originalTitle)
+        val normalizedName = normalizeTitle(name)
+        val normalizedOrigName = normalizeTitle(result.original_name ?: "")
+        var score = 0
+        if (name.isEmpty() || name.length < 3) return -1000
+        val lowerName = name.lowercase()
+        val lowerOriginalName = (result.original_name ?: "").lowercase()
+        val originalLower = originalTitle.lowercase()
+        val wantsSpecial = listOf("special", "theater", "theatre", "gekijo", "??", "ova", "ona", "recap", "movie", "film").any { originalLower.contains(it) }
+        val specialMarkers = listOf("theater", "theatre", "gekijo", "??", "special", "recap", "omake", "chibi", "straw hat", "mugiwara")
+        val isSpecialLike = specialMarkers.any { lowerName.contains(it) || lowerOriginalName.contains(it) }
+        if (lowerName == "family guy" || lowerName == "the simpsons" || lowerName == "american dad") return -500
+        if (normalizedName == normalizedOriginal) {
+            score += 500
+        } else if (normalizedOrigName == normalizedOriginal) {
+            score += 450
+        }
+        if (normalizedName.length > 2 && normalizedOriginal.length > 2) {
+            if (normalizedOriginal in normalizedName || normalizedName in normalizedOriginal) {
+                score += 100
+            }
+        }
+        score += wordOverlapScore(normalizedOriginal, normalizedName)
+        if (result.original_name != null) {
+            score += wordOverlapScore(normalizedOriginal, normalizeTitle(result.original_name))
+        }
+        if (result.original_language == "ja") score += 30
+        if (result.genre_ids.contains(16)) score += 200
+        val resultYear = (result.release_date ?: result.first_air_date)?.take(4)?.toIntOrNull()
+        if (preferredYear != null && resultYear == preferredYear) score += 150
+        if (!wantsSpecial && isSpecialLike) score -= 700
+        // For long-running series, prefer plain/base titles over spin-offs when names normalize equally.
+        if ((animeEpisodes ?: 0) >= 100 && normalizedName == normalizedOriginal && !isSpecialLike) score += 250
+        score += (result.popularity?.toInt() ?: 0) / 100
+        return score
+    }
+
 internal fun AnimeRepository.wordOverlapScore(original: String, candidate: String): Int {
         val origWords = original.split(" ").filter { it.length > 2 }.toSet()
         val candWords = candidate.split(" ").filter { it.length > 2 }.toSet()
@@ -655,6 +746,14 @@ internal fun AnimeRepository.findBestMatch(results: List<TmdbSearchResult>, orig
             // Prefer release-year match against the known anime year
             val resultYear = (result.release_date ?: result.first_air_date)?.take(4)?.toIntOrNull()
             if (preferredYear != null && resultYear == preferredYear) score += 150
+
+            // Penalize spin-off/special/theater entries when the original title doesn't ask for them.
+            val originalLower = originalTitle.lowercase()
+            val wantsSpecial = listOf("special", "theater", "theatre", "gekijo", "??", "ova", "ona", "recap", "movie", "film").any { originalLower.contains(it) }
+            if (!wantsSpecial) {
+                val specialMarkers = listOf("theater", "theatre", "gekijo", "??", "special", "recap", "omake", "chibi")
+                if (specialMarkers.any { lowerName.contains(it) }) score -= 400
+            }
             
             // Prefer higher popularity
             score += (result.popularity?.toInt() ?: 0) / 100

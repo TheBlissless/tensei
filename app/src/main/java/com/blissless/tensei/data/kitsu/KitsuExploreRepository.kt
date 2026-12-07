@@ -1,0 +1,318 @@
+package com.blissless.tensei.data.kitsu
+
+import android.content.Context
+import android.util.Log
+import com.blissless.tensei.network.Endpoints
+import com.blissless.tensei.data.models.ExploreMedia
+import com.blissless.tensei.data.models.FuzzyDate
+import com.blissless.tensei.data.models.MediaCoverImage
+import com.blissless.tensei.data.models.MediaTitle
+import com.blissless.tensei.data.models.MangaExploreMedia
+import com.blissless.tensei.data.models.MangaFuzzyDate
+import com.blissless.tensei.data.models.MangaTitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class KitsuExploreRepository(
+    private val context: Context,
+    private val okHttpClient: OkHttpClient
+) {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+    private val cacheFile get() = File(context.filesDir, "fribb_kitsu_anilist_map.json")
+    @Volatile private var kitsuToAniList: Map<String, Int>? = null
+
+    private data class KitsuItem(
+        val id: String,
+        val title: String,
+        val poster: String?,
+        val rating: Int?,
+        val count: Int?,
+        val year: Int?,
+        val status: String?,
+        val format: String?,
+        val anilistId: Int?
+    )
+
+    suspend fun fetchAnimeExploreSections(): Map<String, List<ExploreMedia>> = withContext(Dispatchers.IO) {
+        val (season, year) = currentSeason()
+        val defs = listOf(
+            "featured" to mapOf("filter[status]" to "current", "sort" to "-user_count"),
+            "seasonal" to mapOf("filter[season]" to season, "filter[seasonYear]" to year.toString(), "sort" to "-user_count"),
+            "topSeries" to mapOf("filter[subtype]" to "TV", "sort" to "-average_rating"),
+            "topMovies" to mapOf("filter[subtype]" to "movie", "sort" to "-average_rating"),
+            "action" to mapOf("filter[categories]" to "action", "sort" to "-user_count"),
+            "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
+            "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
+            "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
+            "scifi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count")
+        )
+        fetchSections(defs, "anime").mapValues { (_, items) -> items.map { it.toExploreMedia() } }.filterValues { it.isNotEmpty() }
+    }
+
+    suspend fun fetchMangaExploreSections(): Map<String, List<MangaExploreMedia>> = withContext(Dispatchers.IO) {
+        val defs = listOf(
+            "trending" to mapOf("sort" to "-user_count"),
+            "popular" to mapOf("sort" to "-user_count"),
+            "topRated" to mapOf("sort" to "-average_rating"),
+            "favourites" to mapOf("sort" to "-favorites_count"),
+            "action" to mapOf("filter[categories]" to "action", "sort" to "-user_count"),
+            "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
+            "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
+            "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
+            "sci-fi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
+            "seinen" to mapOf("filter[categories]" to "seinen", "sort" to "-user_count")
+        )
+        fetchSections(defs, "manga").mapValues { (_, items) -> items.map { it.toMangaExploreMedia() } }.filterValues { it.isNotEmpty() }
+    }
+
+    private suspend fun fetchSections(defs: List<Pair<String, Map<String, String>>>, mediaType: String): Map<String, List<KitsuItem>> = coroutineScope {
+        val map = ensureMapping(mediaType)
+        defs.map { (key, filters) -> async { key to fetchSection(mediaType, filters, map) } }.awaitAll().toMap()
+    }
+
+    private fun fetchSection(mediaType: String, filters: Map<String, String>, mapping: Map<String, Int>): List<KitsuItem> {
+        return try {
+            val countField = if (mediaType == "anime") "episodeCount" else "chapterCount"
+            val params = linkedMapOf(
+                "page[limit]" to "20",
+                "include" to "mappings",
+                "fields[$mediaType]" to "canonicalTitle,titles,averageRating,posterImage,$countField,startDate,status,subtype,mappings",
+                "fields[mappings]" to "externalSite,externalId"
+            )
+            params.putAll(filters)
+            val query = params.entries.joinToString("&") { (k, v) -> "${urlEncode(k)}=${urlEncode(v)}" }
+            val req = Request.Builder()
+                .url("${Endpoints.Kitsu.API_BASE}/$mediaType?$query")
+                .header("Accept", "application/vnd.api+json")
+                .header("User-Agent", "Tensei/1.0")
+                .build()
+            okHttpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "Kitsu $mediaType $filters failed: HTTP ${resp.code}")
+                    return emptyList()
+                }
+                val body = resp.body?.string() ?: return emptyList()
+                parseItems(body, mediaType, mapping)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Kitsu $mediaType fetch failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun parseItems(body: String, mediaType: String, mapping: Map<String, Int>): List<KitsuItem> {
+        val root = json.parseToJsonElement(body).jsonObject
+        val included = root["included"]?.jsonArray.orEmpty()
+        val validSites = setOf("anilist", "anilist/$mediaType")
+        val anilistByMappingKey = mutableMapOf<String, Int>()
+        for (item in included) {
+            val obj = item.jsonObject
+            if (obj["type"]?.jsonPrimitive?.contentOrNull != "mappings") continue
+            val attrs = obj["attributes"]?.jsonObject ?: continue
+            val site = attrs["externalSite"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: continue
+            val extId = attrs["externalId"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: continue
+            if (site in validSites) {
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                anilistByMappingKey["mappings:$id"] = extId
+            }
+        }
+        val countField = if (mediaType == "anime") "episodeCount" else "chapterCount"
+        val data = root["data"]?.jsonArray.orEmpty()
+        return data.mapNotNull { entry ->
+            val obj = entry.jsonObject
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val attrs = obj["attributes"]?.jsonObject ?: return@mapNotNull null
+            val titles = attrs["titles"]?.jsonObject
+            val title = titles?.get("en")?.jsonPrimitive?.contentOrNull
+                ?: titles?.get("en_jp")?.jsonPrimitive?.contentOrNull
+                ?: attrs["canonicalTitle"]?.jsonPrimitive?.contentOrNull
+                ?: return@mapNotNull null
+            val poster = attrs["posterImage"]?.jsonObject?.let { p ->
+                p["large"]?.jsonPrimitive?.contentOrNull
+                    ?: p["medium"]?.jsonPrimitive?.contentOrNull
+                    ?: p["original"]?.jsonPrimitive?.contentOrNull
+            }
+            val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt()
+            val count = attrs[countField]?.jsonPrimitive?.intOrNull
+            val year = attrs["startDate"]?.jsonPrimitive?.contentOrNull?.take(4)?.toIntOrNull()
+            val status = normalizeStatus(attrs["status"]?.jsonPrimitive?.contentOrNull)
+            val format = normalizeFormat(attrs["subtype"]?.jsonPrimitive?.contentOrNull, mediaType)
+            var anilistId: Int? = null
+            val relMappings = obj["relationships"]?.jsonObject?.get("mappings")?.jsonObject?.get("data")?.jsonArray.orEmpty()
+            for (rel in relMappings) {
+                val relObj = rel.jsonObject
+                val key = "${relObj["type"]?.jsonPrimitive?.contentOrNull}:${relObj["id"]?.jsonPrimitive?.contentOrNull}"
+                anilistId = anilistByMappingKey[key]
+                if (anilistId != null) break
+            }
+            if (anilistId == null) anilistId = mapping[id]
+            KitsuItem(id, title, poster, rating, count, year, status, format, anilistId)
+        }
+    }
+
+    private fun KitsuItem.toExploreMedia(): ExploreMedia {
+        val safeId = anilistId ?: -(100000000 + (id.toIntOrNull() ?: id.hashCode().and(Int.MAX_VALUE)))
+        return ExploreMedia(
+            id = safeId,
+            idMal = null,
+            title = MediaTitle(romaji = title, english = title),
+            coverImage = poster?.let { MediaCoverImage(extraLarge = it, large = it) },
+            bannerImage = null,
+            episodes = count,
+            nextAiringEpisode = null,
+            status = status,
+            averageScore = rating,
+            genres = emptyList(),
+            tags = null,
+            seasonYear = year,
+            startDate = year?.let { FuzzyDate(year = it, month = null, day = null) },
+            isAdult = false,
+            format = format
+        )
+    }
+
+    private fun KitsuItem.toMangaExploreMedia(): MangaExploreMedia {
+        val safeId = anilistId ?: -(100000000 + (id.toIntOrNull() ?: id.hashCode().and(Int.MAX_VALUE)))
+        return MangaExploreMedia(
+            id = safeId,
+            idMal = null,
+            title = MangaTitle(romaji = title, english = title),
+            coverImage = poster?.let { MediaCoverImage(extraLarge = it, large = it) },
+            bannerImage = null,
+            chapters = count,
+            volumes = null,
+            status = status,
+            averageScore = rating,
+            genres = emptyList(),
+            seasonYear = year,
+            startDate = year?.let { MangaFuzzyDate(year = it, month = null, day = null) },
+            isAdult = false,
+            format = format
+        )
+    }
+
+    private fun normalizeStatus(status: String?): String? = when (status?.lowercase()) {
+        "current" -> "RELEASING"
+        "finished" -> "FINISHED"
+        "tba" -> "NOT_YET_RELEASED"
+        "unreleased" -> "NOT_YET_RELEASED"
+        "upcoming" -> "NOT_YET_RELEASED"
+        "hiatus" -> "HIATUS"
+        "cancelled" -> "CANCELLED"
+        else -> status?.uppercase()
+    }
+
+    private fun normalizeFormat(subtype: String?, mediaType: String): String? {
+        val s = subtype?.uppercase() ?: return null
+        return when (s) {
+            "TV" -> "TV"
+            "MOVIE" -> "MOVIE"
+            "OVA" -> "OVA"
+            "ONA" -> "ONA"
+            "SPECIAL" -> "SPECIAL"
+            "MUSIC" -> "MUSIC"
+            "MANGA" -> "MANGA"
+            "NOVEL" -> "NOVEL"
+            "ONE_SHOT", "ONESHOT" -> "ONE_SHOT"
+            "DOUJIN" -> "MANGA"
+            "MANHWA" -> "MANGA"
+            "MANHUA" -> "MANGA"
+            "OEL" -> "MANGA"
+            else -> if (mediaType == "manga") "MANGA" else s
+        }
+    }
+
+    private fun currentSeason(): Pair<String, Int> {
+        val now = LocalDate.now(ZoneOffset.UTC)
+        val season = when (now.monthValue) {
+            1, 2, 3 -> "winter"
+            4, 5, 6 -> "spring"
+            7, 8, 9 -> "summer"
+            else -> "fall"
+        }
+        return season to now.year
+    }
+
+    private fun ensureMapping(mediaType: String): Map<String, Int> {
+        kitsuToAniList?.let { return it }
+        synchronized(this) {
+            kitsuToAniList?.let { return it }
+            val fromDisk = readMappingCache()
+            if (fromDisk.isNotEmpty()) {
+                kitsuToAniList = fromDisk
+                return fromDisk
+            }
+            val downloaded = downloadFribbMapping()
+            kitsuToAniList = downloaded
+            return downloaded
+        }
+    }
+
+    private fun readMappingCache(): Map<String, Int> {
+        return try {
+            if (!cacheFile.exists()) return emptyMap()
+            val obj = json.parseToJsonElement(cacheFile.readText()).jsonObject
+            obj.mapNotNull { (k, v) -> v.jsonPrimitive.intOrNull?.let { k to it } }.toMap()
+        } catch (_: Exception) { emptyMap() }
+    }
+
+    private fun downloadFribbMapping(): Map<String, Int> {
+        val urls = listOf(
+            "https://cdn.jsdelivr.net/gh/Fribb/anime-lists@master/anime-list-mini.json",
+            "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json"
+        )
+        for (url in urls) {
+            try {
+                val req = Request.Builder().url(url).header("User-Agent", "Tensei/1.0").build()
+                okHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val body = resp.body?.string() ?: return@use
+                    val arr = json.parseToJsonElement(body).jsonArray
+                    val map = mutableMapOf<String, Int>()
+                    for (el in arr) {
+                        val o = el.jsonObject
+                        val kitsuId = o["kitsu_id"]?.jsonPrimitive?.intOrNull ?: continue
+                        val anilistId = o["anilist_id"]?.jsonPrimitive?.intOrNull ?: continue
+                        map[kitsuId.toString()] = anilistId
+                    }
+                    if (map.isNotEmpty()) {
+                        runCatching {
+                            cacheFile.writeText(buildString {
+                                append('{')
+                                var first = true
+                                for ((k, v) in map) { if (!first) append(','); first = false; append('"'); append(k); append('"'); append(':'); append(v) }
+                                append('}')
+                            })
+                        }
+                        Log.i(TAG, "Loaded Fribb mapping: ${map.size} entries")
+                        return map
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Fribb mapping download failed: ${e.message}")
+            }
+        }
+        Log.w(TAG, "No Fribb mapping available; Kitsu explore will use Kitsu-only IDs")
+        return emptyMap()
+    }
+
+    private fun urlEncode(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+
+    companion object {
+        private const val TAG = "KitsuExplore"
+    }
+}

@@ -40,6 +40,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -71,17 +72,37 @@ class MangaRepository(
     }
 
     private suspend fun executeQuery(query: String, variables: Map<String, Any?> = emptyMap(), token: String? = null, useCache: Boolean = true): String? {
-        val result = graphQLClient.execute(
-            query = query,
-            variables = variables,
-            requiresAuth = token != null,
-            authToken = token,
-            clientIds = CLIENT_IDS,
-            useCache = useCache,
-            // Same-account fallback key: used when the primary token draws a 429.
-            fallbackAuthToken = if (token != null) userPreferences?.secondaryAuthToken?.value else null,
-            parser = { it }
-        )
+        val result = if (token == null) {
+            withTimeoutOrNull(2_500L) {
+                graphQLClient.execute(
+                    query = query,
+                    variables = variables,
+                    requiresAuth = false,
+                    authToken = null,
+                    clientIds = CLIENT_IDS,
+                    useCache = useCache,
+                    fallbackAuthToken = null,
+                    maxRateLimitWaitMs = 2_500L,
+                    parser = { it }
+                )
+            }
+        } else {
+            graphQLClient.execute(
+                query = query,
+                variables = variables,
+                requiresAuth = true,
+                authToken = token,
+                clientIds = CLIENT_IDS,
+                useCache = useCache,
+                // Same-account fallback key: used when the primary token draws a 429.
+                fallbackAuthToken = userPreferences?.secondaryAuthToken?.value,
+                parser = { it }
+            )
+        }
+        if (result == null) {
+            android.util.Log.w(TAG, "executeQuery timed out after 2500ms (public, falling back)")
+            return null
+        }
         if (result.data != null) {
             // GraphQL APIs return HTTP 200 with an "errors" array on failure, so a non-null
             // body doesn't mean the mutation succeeded. Log whether errors are buried in the body.
@@ -236,17 +257,21 @@ class MangaRepository(
         maxRetries: Int = 1,
         useCache: Boolean = true
     ): String? {
+        // Public queries already fail fast (2.5s) and have MAL fallbacks upstream.
+        // Retrying them just multiplies wait time before fallback kicks in.
+        val effectiveMaxRetries = if (token == null) 0 else maxRetries
         var lastError: String? = null
-        repeat(maxRetries) { attempt ->
+        val attempts = (effectiveMaxRetries + 1).coerceAtLeast(1)
+        repeat(attempts) { attempt ->
             val raw = executeQuery(query, variables, token, useCache)
             if (raw != null) return raw
-            // If the query failed, wait and retry with short backoff (400ms, 800ms)
+            if (attempt >= effectiveMaxRetries) return@repeat
             val delayMs = 400L * (1 shl attempt)
-            android.util.Log.w(TAG, "executeWithRetry: attempt ${attempt + 1}/$maxRetries failed, retrying in ${delayMs}ms")
+            android.util.Log.w(TAG, "executeWithRetry: attempt ${attempt + 1}/${attempts} failed, retrying in ${delayMs}ms")
             kotlinx.coroutines.delay(delayMs)
             lastError = "Retries exhausted"
         }
-        android.util.Log.w(TAG, "executeWithRetry: all $maxRetries attempts failed ($lastError)")
+        android.util.Log.w(TAG, "executeWithRetry: failed after ${attempts} attempt(s) ($lastError)")
         return null
     }
 

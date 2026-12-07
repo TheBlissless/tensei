@@ -125,7 +125,8 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
     internal val TMDB_CACHE_PREFS = "tmdb_episode_cache"
     internal val TMDB_PERSISTENT_IDS_PREFS = "tmdb_persistent_ids"
     // Bumped when episode matching changes so stale empty/generic results are re-fetched.
-    internal val TMDB_CACHE_VERSION = 6
+    // v7: reject TMDB movie-endpoint matches for TV series (e.g. One Piece wrong 4-ep cache).
+    internal val TMDB_CACHE_VERSION = 7
     internal val TMDB_CACHE_VERSION_PREFS = "tmdb_cache_version"
     internal val _persistentTmdbIds = mutableSetOf<Int>()
 

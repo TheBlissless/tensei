@@ -116,41 +116,42 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false, force: Bool
     // during rate-limiting/outages (HTTP 403 “API temporarily disabled”).
     val token = authToken.value
     var usedMalFallback = false
-    var sections = mangaRepository?.fetchExploreSections(token) ?: run {
-        android.util.Log.w("MangaExplore", "fetchMangaExplore: mangaRepository is null or fetchExploreSections returned null")
-        emptyMap()
-    }
-    // AniList unavailable: fall back to MAL manga ranking so the explore screen still
-    // shows trending/popular/top rows instead of nothing. Only sections that are currently
-    // EMPTY are filled — previously-loaded AniList rows are never replaced with MAL data.
-    // Genre rows stay empty (MAL has no genre ranking).
-    if (sections.isEmpty()) {
-        android.util.Log.w("MangaExplore", "fetchMangaExplore: AniList explore empty — using MAL ranking fallback")
-        val malSections = mangaRepository?.fetchMangaExploreFromMal() ?: emptyMap()
-        if (malSections.isNotEmpty()) {
-            usedMalFallback = true
-            // Production fallback: only fill section keys that have no data yet.
-            val existing = _mangaExploreSections.value
-            val merged = existing.toMutableMap()
-            for ((key, list) in malSections) {
-                if (list.isNotEmpty() && (existing[key] ?: emptyList()).isEmpty()) merged[key] = list
+    var usedKitsu = false
+    var sections = runCatching { kitsuExploreRepository?.fetchMangaExploreSections().orEmpty() }.getOrDefault(emptyMap())
+    if (sections.isNotEmpty()) {
+        usedKitsu = true
+    } else {
+        sections = mangaRepository?.fetchExploreSections(token) ?: run {
+            android.util.Log.w("MangaExplore", "fetchMangaExplore: mangaRepository is null or fetchExploreSections returned null")
+            emptyMap()
+        }
+        // AniList unavailable: fall back to MAL manga ranking so the explore screen still
+        // shows trending/popular/top rows instead of nothing. Only sections that are currently
+        // EMPTY are filled - previously-loaded AniList rows are never replaced with MAL data.
+        // Genre rows stay empty (MAL has no genre ranking).
+        if (sections.isEmpty()) {
+            android.util.Log.w("MangaExplore", "fetchMangaExplore: AniList/Kitsu explore empty - using MAL ranking fallback")
+            val malSections = mangaRepository?.fetchMangaExploreFromMal() ?: emptyMap()
+            if (malSections.isNotEmpty()) {
+                usedMalFallback = true
+                val existing = _mangaExploreSections.value
+                val merged = existing.toMutableMap()
+                for ((key, list) in malSections) {
+                    if (list.isNotEmpty() && (existing[key] ?: emptyList()).isEmpty()) merged[key] = list
+                }
+                sections = merged
             }
-            sections = merged
         }
     }
-    // Only overwrite existing data with a successful fetch — never wipe cached sections
+    // Only overwrite existing data with a successful fetch - never wipe cached sections
     // with an empty response (network hiccup or API outage).
     if (sections.isNotEmpty()) {
         _mangaExploreSections.value = sections
         if (usedMalFallback) {
-            // MAL data is a transient stopgap — never let it overwrite the persisted
-            // AniList snapshot, so a restart still starts from real AniList data.
             _mangaExploreSource.value = "mal"
         } else {
             cacheManager.saveMangaExploreToCache(sections)
-            _mangaExploreSource.value = "anilist"
-            // Only a successful AniList fetch starts the cooldown — fallback data must
-            // keep allowing the recovery retry loops to go back to AniList.
+            _mangaExploreSource.value = if (usedKitsu) "kitsu" else "anilist"
             lastMangaExploreRefreshTime = System.currentTimeMillis()
         }
     }

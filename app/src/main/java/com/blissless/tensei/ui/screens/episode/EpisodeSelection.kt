@@ -135,7 +135,7 @@ fun RichEpisodeScreen(
     val context = LocalContext.current
     val total = anime.totalEpisodes
     val released = anime.latestEpisode ?: total
-    val episodeCount = if (total > 0) total else released.coerceAtLeast(1)
+    val metadataEpisodeCount = if (total > 0) total else released.coerceAtLeast(1)
     val currentProgress = anime.progress
     val displayTitle = if (preferEnglishTitles && !anime.titleEnglish.isNullOrEmpty()) anime.titleEnglish else anime.title
     val playbackPositions by viewModel.playbackPositions.collectAsState()
@@ -306,8 +306,15 @@ fun RichEpisodeScreen(
     // Filter episodes based on active source. The spoiler cutoff keeps only the
     // watched episodes plus the next one visible until "All Episodes" is pressed.
     val spoilerCutoff = if (showAllEpisodes) Int.MAX_VALUE else currentProgress + 1
-    val displayEpisodes = remember(tmdbEpisodes, episodeCount, spoilerCutoff, isMagnetActive, isMagnetReady, isExtensionReady, selectedExtensionPkg, isStreamActive) {
-        val base = tmdbEpisodes.filter { it.episode <= episodeCount && it.episode <= spoilerCutoff }
+    val tmdbHasRealData = tmdbEpisodes.isNotEmpty() && tmdbEpisodes.any { !it.title.startsWith("Episode ") }
+    val effectiveEpisodeCount = remember(metadataEpisodeCount, tmdbEpisodes, tmdbHasRealData, extensionEpisodesNumbers, magnetEpisodesData, isMagnetReady) {
+        val tmdbMax = if (tmdbHasRealData) (tmdbEpisodes.maxOfOrNull { it.episode } ?: 0) else 0
+        val extensionMax = extensionEpisodesNumbers.maxOrNull() ?: 0
+        val magnetMax = if (isMagnetReady) (magnetEpisodesData.keys.maxOrNull() ?: 0) else 0
+        maxOf(metadataEpisodeCount, tmdbMax, extensionMax, magnetMax)
+    }
+    val displayEpisodes = remember(tmdbEpisodes, effectiveEpisodeCount, spoilerCutoff, isMagnetActive, isMagnetReady, isExtensionReady, selectedExtensionPkg, isStreamActive) {
+        val base = tmdbEpisodes.filter { it.episode <= effectiveEpisodeCount && it.episode <= spoilerCutoff }
         when {
             isMagnetActive && isMagnetReady -> base
             isStreamActive -> base
@@ -317,8 +324,8 @@ fun RichEpisodeScreen(
         }
     }
 
-    val availableEpisodeNumbers = remember(episodeCount, spoilerCutoff, isMagnetActive, isMagnetReady, isExtensionReady, selectedExtensionPkg, isStreamActive) {
-        val visibleCount = episodeCount.coerceAtMost(spoilerCutoff)
+    val availableEpisodeNumbers = remember(effectiveEpisodeCount, spoilerCutoff, isMagnetActive, isMagnetReady, isExtensionReady, selectedExtensionPkg, isStreamActive) {
+        val visibleCount = effectiveEpisodeCount.coerceAtMost(spoilerCutoff)
         when {
             isMagnetActive && isMagnetReady -> (1..visibleCount).toList()
             isStreamActive -> (1..visibleCount).toList()
@@ -409,10 +416,10 @@ fun RichEpisodeScreen(
     // Scroll to current episode (next to watch or last watched) with smooth animation
     // Re-triggers when TMDB, extension, or magnet episodes finish loading.
     val isCompleted = anime.listStatus == "COMPLETED" || (anime.listStatus.isBlank() && anime.progress >= anime.totalEpisodes && anime.totalEpisodes > 0)
-    LaunchedEffect(currentProgress, episodeCount, isLoadingEpisodes, isLoadingExtensionEpisodes, isLoadingMagnetEpisodes, isCompleted) {
+    LaunchedEffect(currentProgress, effectiveEpisodeCount, isLoadingEpisodes, isLoadingExtensionEpisodes, isLoadingMagnetEpisodes, isCompleted) {
         if (!isCompleted && !isLoadingEpisodes && !isLoadingExtensionEpisodes && !isLoadingMagnetEpisodes && currentProgress > 0) {
             delay(300.milliseconds)
-            val scrollIndex = if (currentProgress < episodeCount) currentProgress else currentProgress - 1
+            val scrollIndex = if (currentProgress < effectiveEpisodeCount) currentProgress else currentProgress - 1
             listState.animateScrollToItem(scrollIndex + 1)
         }
     }
@@ -717,7 +724,7 @@ fun RichEpisodeScreen(
                 // ONLY — pressing it never writes the "always show full episode list"
                 // setting. The anti-spoiler cutoff returns every time the list opens;
                 // only flipping the Settings toggle makes lists start fully expanded.
-                if (!showAllEpisodes && episodeCount > currentProgress + 1) {
+                if (!showAllEpisodes && effectiveEpisodeCount > currentProgress + 1) {
                     item {
                         // Plain text button — just the words "All Episodes", no
                         // background, border, or any other chrome.
