@@ -755,7 +755,10 @@ fun MangaReaderScreen(
 
         ReaderChrome(
             visible = showControls && !showChapterList,
-            pageIndicatorEnabled = showPageIndicator,
+            // The page badge floats independently of the chrome, so it must also
+            // be tied to the page content being on screen. Otherwise it stays
+            // over the chapter list after backing out of the reader.
+            pageIndicatorEnabled = showPageIndicator && !showChapterList,
             mangaTitle = manga.title,
             chapterTitle = currentChapter?.title,
             currentPage = currentPageIndex + 1,
