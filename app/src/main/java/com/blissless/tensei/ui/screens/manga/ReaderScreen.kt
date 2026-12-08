@@ -613,8 +613,11 @@ fun MangaReaderScreen(
             showChapterList || chapters.isEmpty() -> {
                 val isSeriesCompleted = manga.listStatus == "COMPLETED" ||
                         (manga.listStatus.isBlank() && manga.totalChapters > 0 && manga.progress >= manga.totalChapters)
-                val nextUnreadIndex = (0 until chapters.size).firstOrNull {
-                    it !in readIndices.value
+                // Ignore non-positive chapter numbers (e.g. chapter 0 extras) when
+                // picking the next unread chapter, so a fully-read series never
+                // auto-selects them as "next".
+                val nextUnreadIndex = (0 until chapters.size).firstOrNull { idx ->
+                    idx !in readIndices.value && chapters[idx].chapterNumber > 0f
                 } ?: chapters.size
                 MangaChapterListWithGroups(
                     chapters = chapters,
@@ -625,7 +628,8 @@ fun MangaReaderScreen(
                     nextChapterToRead = if (isSeriesCompleted) chapters.size else nextUnreadIndex,
                     onChapterClick = { selectChapter(it) },
                     onContinueReading = {
-                        if (nextUnreadIndex in chapters.indices) selectChapter(nextUnreadIndex)
+                        val target = if (isSeriesCompleted) chapters.size else nextUnreadIndex
+                        if (target in chapters.indices) selectChapter(target)
                     },
                     onRetryLoadChapters = {
                         scope.launch {

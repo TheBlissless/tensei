@@ -228,6 +228,13 @@ fun MangaChapterListWithGroups(
         }
 
         val listState = rememberLazyListState()
+        // The auto-scroll to the target chapter must run at most once per opening. The
+        // chapter list can be republished (a fresh extension fetch) or the target can
+        // change while the user reads down the list; re-running the jump then yanks them
+        // away from where they scrolled to. A plain remember (not keyed on chapters)
+        // keeps it one-shot for as long as this list stays composed, and reopening the
+        // reader/chapter list composes it fresh.
+        var autoScrollSettled by remember { mutableStateOf(false) }
         // Count per base number, not per whole number: 313, 314.1, 314.2, 315 is three
         // chapters, because 314.1 opens chapter 314 and 314.2 rides along with it (a 313.2
         // after 313 would not be a fourth). The old integer-only count reported 2.
@@ -244,6 +251,7 @@ fun MangaChapterListWithGroups(
             // does not want an autoscroll: either way there is no row to jump to, so
             // the list stays where it is (on top).
             if (nextChapterToRead !in chapters.indices) return@LaunchedEffect
+            if (autoScrollSettled) return@LaunchedEffect
             val targetGroupIndex = filteredGroups.indexOfFirst { (_, groupList) ->
                 groupList.any { it.first == nextChapterToRead }
             }
@@ -263,12 +271,24 @@ fun MangaChapterListWithGroups(
                 android.util.Log.w("MangaChapterList", "AUTOSCROLL row not found in group $groupKey for index $nextChapterToRead")
                 return@LaunchedEffect
             }
+            // If the target group is already on screen (the user is already near it,
+            // e.g. in the early chapters), don't jump at all — just mark it settled.
+            val alreadyVisible = listState.layoutInfo.visibleItemsInfo.any { info ->
+                info.index == targetItem &&
+                    info.offset >= listState.layoutInfo.viewportStartOffset &&
+                    info.offset + info.size <= listState.layoutInfo.viewportEndOffset
+            }
+            if (alreadyVisible) {
+                autoScrollSettled = true
+                return@LaunchedEffect
+            }
             // Jump straight to the target chapter's group (instant, single frame — no
             // scroll-down-then-scroll-back-up dance), then glide it to roughly the
             // vertical center. The target row sits inside the auto-expanded group, so
             // measure the group's REAL viewport offset and size, then derive the row's
             // offset from the measured group height (header + N rows). contentPadding is
             // already included in the measured offset, so the centering is accurate.
+            autoScrollSettled = true
             listState.scrollToItem(targetItem)
             // Wait until the jump is reflected in the layout before measuring.
             var attempts = 0
@@ -290,9 +310,11 @@ fun MangaChapterListWithGroups(
             val rowCenterInGroup = nonRowHeightPx + rowInGroup * rowHeightPx + rowHeightPx / 2f
             // scrollBy() is forward-positive: content moves UP the screen as delta grows, so
             // to bring the row center UP to the viewport center we scroll forward by the
-            // row's current distance below center.
-            val delta = (groupItem.offset + rowCenterInGroup) - viewportHeight / 2f
-            if (delta != 0f) listState.animateScrollBy(delta)
+            // row's current distance below center. Clamp to >= 0: a target that is already
+            // above center (early chapters, right after the jump) is fine where it is, and
+            // scrolling backward to "center" it made the list lurch up over the header.
+            val delta = ((groupItem.offset + rowCenterInGroup) - viewportHeight / 2f).coerceAtLeast(0f)
+            if (delta > 0f) listState.animateScrollBy(delta)
         }
 
         LazyColumn(
@@ -454,7 +476,10 @@ private fun MangaChapterListHeader(
                     }
                 }
 
-                if (nextChapterToRead < totalCount) {
+                // nextChapterToRead is an index into `chapters` (which may include
+                // non-positive extras that totalCount ignores), so gate on the index
+                // range rather than comparing it against the distinct chapter count.
+                if (nextChapterToRead in chapters.indices) {
                     Spacer(Modifier.width(14.dp))
                     FilledTonalButton(
                         onClick = onContinueReading,
