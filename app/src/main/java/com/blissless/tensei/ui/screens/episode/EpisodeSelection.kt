@@ -119,6 +119,7 @@ import com.blissless.tensei.viewmodel.setStreamMethod
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
 import com.blissless.tensei.viewmodel.fetchTmdbEpisodes
+import com.blissless.tensei.viewmodel.fetchAnimeEpisodeCount
 import com.blissless.tensei.viewmodel.cacheTmdbEpisodes
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -133,10 +134,28 @@ fun RichEpisodeScreen(
     preferEnglishTitles: Boolean = true,
 ) {
     val context = LocalContext.current
-    val total = anime.totalEpisodes
-    val released = anime.latestEpisode ?: total
-    val metadataEpisodeCount = if (total > 0) total else released.coerceAtLeast(1)
     val currentProgress = anime.progress
+
+    // AniList leaves `episodes` null for long-running airing series (One Piece),
+    // and stale/offline list entries carry no nextAiringEpisode — both count
+    // signals then read 0 and the sheet collapsed to a single card that even
+    // refused to play ("episode has not aired yet"). When the entry knows
+    // nothing, ask AniList directly for the count once.
+    val needsAniListCount = anime.totalEpisodes <= 0 && (anime.latestEpisode ?: 0) <= 0
+    var anilistEpisodeCount by remember { mutableStateOf<Pair<Int?, Int?>?>(null) }
+    var anilistCountDone by remember { mutableStateOf(!needsAniListCount) }
+    LaunchedEffect(anime.id) {
+        if (needsAniListCount) {
+            anilistEpisodeCount = try {
+                viewModel.fetchAnimeEpisodeCount(anime.id)
+            } catch (_: Exception) { null }
+            anilistCountDone = true
+        }
+    }
+    val total = maxOf(anime.totalEpisodes, anilistEpisodeCount?.first ?: 0)
+    val released = maxOf(anime.latestEpisode ?: 0, anilistEpisodeCount?.second ?: 0)
+        .takeIf { it > 0 } ?: total
+    val metadataEpisodeCount = if (total > 0) total else released.coerceAtLeast(1)
     val displayTitle = if (preferEnglishTitles && !anime.titleEnglish.isNullOrEmpty()) anime.titleEnglish else anime.title
     val playbackPositions by viewModel.playbackPositions.collectAsState()
     val playbackDurations by viewModel.playbackDurations.collectAsState()
@@ -291,7 +310,12 @@ fun RichEpisodeScreen(
                     isMagnetReady = true
                 } else {
                     val count = data.episodes.size
-                    if (count <= 0 || count < released) {
+                    // A source no longer needs EVERY released episode of long-running
+                    // shows (AniList's count for airing series, e.g. One Piece's 1180,
+                    // exceeds what any source lists) — covering up to the next episode
+                    // to watch is enough.
+                    val needed = minOf(released, currentProgress + 1).coerceAtLeast(1)
+                    if (count <= 0 || count < needed) {
                         magnetError = context.getString(R.string.lists_source_not_found)
                         isMagnetReady = false
                     } else {
@@ -307,12 +331,28 @@ fun RichEpisodeScreen(
     // watched episodes plus the next one visible until "All Episodes" is pressed.
     val spoilerCutoff = if (showAllEpisodes) Int.MAX_VALUE else currentProgress + 1
     val tmdbHasRealData = tmdbEpisodes.isNotEmpty() && tmdbEpisodes.any { !it.title.startsWith("Episode ") }
-    val effectiveEpisodeCount = remember(metadataEpisodeCount, tmdbEpisodes, tmdbHasRealData, extensionEpisodesNumbers, magnetEpisodesData, isMagnetReady) {
-        val tmdbMax = if (tmdbHasRealData) (tmdbEpisodes.maxOfOrNull { it.episode } ?: 0) else 0
+    // Episodes TMDB already lists are by definition available. For airing shows
+    // whose entry knew no count, a placeholder-only TMDB list still proves the
+    // show has that many episodes — trust it when the metadata count is unknown.
+    val tmdbListedCount = tmdbEpisodes.maxOfOrNull { it.episode } ?: 0
+    val tmdbCountFloor = if (tmdbHasRealData || metadataEpisodeCount <= 1) tmdbListedCount else 0
+    val effectiveEpisodeCount = remember(metadataEpisodeCount, tmdbEpisodes, tmdbHasRealData, tmdbListedCount, extensionEpisodesNumbers, magnetEpisodesData, isMagnetReady, anime.id) {
+        val tmdbMax = if (tmdbHasRealData || metadataEpisodeCount <= 1) tmdbListedCount else 0
         val extensionMax = extensionEpisodesNumbers.maxOrNull() ?: 0
-        val magnetMax = if (isMagnetReady) (magnetEpisodesData.keys.maxOrNull() ?: 0) else 0
+        // The magnet map is keyed by ANIME id — the max episode number must come from
+        // the current anime's entry, not from the map's keys (an anime id is not an
+        // episode count).
+        val magnetMax = if (isMagnetReady) {
+            val magnetData = magnetEpisodesData[anime.id]
+            if (magnetData != null && !magnetData.isSingleTorrent) {
+                magnetData.episodes.maxOfOrNull { it.episode } ?: 0
+            } else 0
+        } else 0
         maxOf(metadataEpisodeCount, tmdbMax, extensionMax, magnetMax)
     }
+    // "Released" floor for the playable/aired check: AniList's count when the list
+    // entry had none, or however many episodes TMDB actually lists.
+    val airedFloor = maxOf(released, tmdbCountFloor)
     val displayEpisodes = remember(tmdbEpisodes, effectiveEpisodeCount, spoilerCutoff, isMagnetActive, isMagnetReady, isExtensionReady, selectedExtensionPkg, isStreamActive) {
         val base = tmdbEpisodes.filter { it.episode <= effectiveEpisodeCount && it.episode <= spoilerCutoff }
         when {
@@ -376,7 +416,10 @@ fun RichEpisodeScreen(
     fun hasRealTmdbData(episodes: List<TmdbEpisode>): Boolean =
         episodes.isNotEmpty() && episodes.any { !it.title.startsWith("Episode ") }
 
-    LaunchedEffect(anime.id) {
+    // Runs only after the AniList count lookup resolves (it arms the TMDB matcher's
+    // plausibility guard with the real episode count for airing series).
+    LaunchedEffect(anime.id, anilistCountDone) {
+        if (!anilistCountDone) return@LaunchedEffect
         val cached = viewModel.getCachedTmdbEpisodes(anime.id, anime.status)
         if (cached != null && hasRealTmdbData(cached)) {
             tmdbEpisodes = cached
@@ -390,7 +433,12 @@ fun RichEpisodeScreen(
                         id = anime.id,
                         year = anime.year,
                         format = anime.format,
-                        animeEpisodes = anime.totalEpisodes.takeIf { it > 0 },
+                        // The latest aired episode is a lower bound for the show's length —
+                        // the TMDB matcher uses it to reject tiny wrong entries (spin-offs,
+                        // live-action remakes) when AniList's episode count is still null,
+                        // which is exactly the case for long-running airing series.
+                        latest = released.takeIf { it > 0 } ?: Int.MAX_VALUE,
+                        animeEpisodes = total.takeIf { it > 0 },
                         alternateTitles = listOfNotNull(anime.titleEnglish)
                     )
                     viewModel.cacheTmdbEpisodes(anime.id, episodes)
@@ -432,7 +480,12 @@ fun RichEpisodeScreen(
             if (numbers != null) {
                 isLoadingExtensionEpisodes = false
                 extensionEpisodesNumbers = numbers
-                if (numbers.isEmpty() || numbers.size < released) {
+                // A source no longer needs EVERY released episode of long-running
+                // shows (AniList's count for airing series, e.g. One Piece's 1180,
+                // exceeds what any source lists) — covering up to the next episode
+                // to watch is enough.
+                val needed = minOf(released, currentProgress + 1).coerceAtLeast(1)
+                if (numbers.isEmpty() || numbers.size < needed) {
                     extensionError = context.getString(R.string.lists_source_not_found)
                     isExtensionReady = false
                     hasExtensionData = false
@@ -653,7 +706,7 @@ fun RichEpisodeScreen(
                         val episodeNum = ep.episode
                         val isWatched = episodeNum <= currentProgress
                         val isCurrent = episodeNum == currentProgress + 1
-                        val hasAired = episodeNum <= released
+                        val hasAired = episodeNum <= airedFloor
                         RichTmdbEpisodeCard(
                             episodeNumber = episodeNum,
                             title = ep.title,
@@ -691,7 +744,7 @@ fun RichEpisodeScreen(
                          val episodeNum = availableEpisodeNumbers[index]
                          val isWatched = episodeNum <= currentProgress
                          val isCurrent = episodeNum == currentProgress + 1
-                         val hasAired = episodeNum <= released
+                         val hasAired = episodeNum <= airedFloor
                          SimpleRichEpisodeCard(
                              episodeNumber = episodeNum,
                              isWatched = isWatched,

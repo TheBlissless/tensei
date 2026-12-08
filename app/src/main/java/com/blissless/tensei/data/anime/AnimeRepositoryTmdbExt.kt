@@ -2,6 +2,7 @@ package com.blissless.tensei.data.anime
 
 import android.util.Log
 import com.blissless.tensei.BuildConfig
+import com.blissless.tensei.data.models.AnimeEpisodeCountResponse
 import com.blissless.tensei.data.models.AnimeRelation
 import com.blissless.tensei.data.models.AnimeRelationsMedia
 import com.blissless.tensei.data.models.AnimeRelationsResponse
@@ -9,6 +10,7 @@ import com.blissless.tensei.data.models.AnimeRecommendationsResponse
 import com.blissless.tensei.data.models.TmdbEpisode
 import com.blissless.tensei.data.models.TmdbSearchResponse
 import com.blissless.tensei.data.models.TmdbSearchResult
+import com.blissless.tensei.data.models.TmdbSeason
 import com.blissless.tensei.data.models.TmdbSeasonDetails
 import com.blissless.tensei.data.models.TmdbTvDetails
 import com.blissless.tensei.network.Endpoints
@@ -105,6 +107,8 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
                 Log.w("TmdbDebug", "fetchTmdbEpisodes: no acceptable match for animeId=$animeId title=$matchedTitle results=${searchResults.size}")
                 return@withContext emptyList()
             }
+            Log.i("TmdbDebug", "fetchTmdbEpisodes: animeId=$animeId title=$matchedTitle year=$animeYear eps=$animeEpisodes latest=$latestAiredEpisode ranked: " +
+                rankedMatches.take(3).joinToString(", ") { "${it.name ?: it.title ?: "?"}/${it.id}" })
 
             // Check if this is a movie (has title field) vs TV show (has name field)
             val isMovieResult = bestMatch.title != null && bestMatch.name == null
@@ -136,17 +140,34 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
 
             // Continue with TV show logic. If the top match is an implausibly small TV entry
             // for a long-running series (e.g. "One Piece Straw Hat Theater"), try other candidates.
+            // AniList's `episodes` is null for long-running airing series (One Piece!), which
+            // used to disable the "implausibly small" guard entirely — a 5-episode spin-off or
+            // the 8-episode live-action could then be selected for a 1180-episode series. The
+            // latest aired episode is a lower bound for the count, so feed it into the guard.
+            val expectedEpisodes = maxOf(
+                animeEpisodes ?: 0,
+                if (latestAiredEpisode == Int.MAX_VALUE) 0 else latestAiredEpisode
+            )
             var tvDetails: TmdbTvDetails? = null
             var selectedMatch: TmdbSearchResult? = null
-            for (candidate in rankedMatches.take(8)) {
+            for ((index, candidate) in rankedMatches.take(8).withIndex()) {
                 if (candidate.title != null && candidate.name == null) continue
-                val details = fetchTvDetails(candidate.id) ?: continue
+                // A transient details failure on the TOP-ranked (most likely correct)
+                // candidate must not silently fall through to a lower-ranked wrong
+                // entry — a 5-episode spin-off winning this way is how "One Piece
+                // shows 4 episodes" happened. Retry the top candidate once.
+                val details = fetchTvDetails(candidate.id)
+                    ?: (if (index == 0) fetchTvDetails(candidate.id) else null)
+                    ?: continue
                 val candidateName = (details.name ?: candidate.name ?: "").lowercase()
                 val markedSpecial = listOf("theater", "theatre", "gekijo", "??", "special", "recap", "omake", "chibi", "straw hat", "mugiwara", "???").any { candidateName.contains(it) || (details.original_name ?: "").lowercase().contains(it) }
-                val tooSmallForKnownSeries = isTvSeries && (animeEpisodes ?: 0) >= 50 && details.number_of_episodes in 1 until minOf(animeEpisodes ?: Int.MAX_VALUE, 50)
+                val tooSmallForKnownSeries = isTvSeries && expectedEpisodes >= 50 && details.number_of_episodes in 1 until minOf(expectedEpisodes, 50)
+                // Unaired future entries (e.g. an announced remake with 0 listed episodes)
+                // can never supply episodes for a series we already know has some.
+                val hasNoEpisodes = expectedEpisodes > 0 && details.number_of_episodes <= 0
                 val looksLikeWrongSpecial = !wantsSpecial && markedSpecial && details.number_of_episodes < 100
-                if (tooSmallForKnownSeries || looksLikeWrongSpecial) {
-                    Log.w("TmdbDebug", "fetchTmdbEpisodes: skipping implausible TMDB candidate for animeId=$animeId title=$animeTitle candidate=${details.name}/${candidate.id} eps=${details.number_of_episodes} expected=${animeEpisodes} markedSpecial=$markedSpecial")
+                if (tooSmallForKnownSeries || hasNoEpisodes || looksLikeWrongSpecial) {
+                    Log.w("TmdbDebug", "fetchTmdbEpisodes: skipping implausible TMDB candidate for animeId=$animeId title=$animeTitle candidate=${details.name}/${candidate.id} eps=${details.number_of_episodes} expected=${expectedEpisodes} markedSpecial=$markedSpecial")
                     continue
                 }
                 tvDetails = details
@@ -175,25 +196,21 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
                         // Use offset 0 since we already picked the correct entry (Season 1)
                         val betterSortedSeasons = altTvDetails.seasons.filter { it.season_number > 0 }.sortedBy { it.season_number }
                         val betterMaxEps = altTvDetails.number_of_episodes
-                        val betterAllSeasonDetails = coroutineScope {
-                            betterSortedSeasons.map { season ->
-                                async { fetchSeason(altTvDetails.id, season.season_number) }
-                            }.awaitAll().filterNotNull()
-                        }
-                        
+                        val betterAllSeasonDetails = fetchAllSeasonsBounded(altTvDetails.id, betterSortedSeasons)
+
                         val result = buildEpisodesFromPool(betterAllSeasonDetails, 0, latestAiredEpisode, betterMaxEps)
                         return@withContext result
                     }
                 }
             }
 
-            // Fetch all seasons in parallel to speed up and prevent timeouts
+            // Fetch all seasons with BOUNDED concurrency. Firing every season request at
+            // once — long-running shows have 20+ seasons, One Piece has 23 — saturates the
+            // mobile connection pool, most requests time out, and the pool comes back
+            // empty; the episode list then degraded to placeholder rows with no titles.
+            // Four at a time still overlaps network latency but completes reliably.
             val sortedSeasons = tvDetails.seasons.filter { it.season_number > 0 }.sortedBy { it.season_number }
-            val allSeasonDetails = coroutineScope {
-                sortedSeasons.map { season ->
-                    async { fetchSeason(tvDetails.id, season.season_number) }
-                }.awaitAll().filterNotNull()
-            }
+            val allSeasonDetails = fetchAllSeasonsBounded(tvDetails.id, sortedSeasons)
 
             val (episodeOffset, maxEpisodes) = calculateEpisodeOffset(tvDetails, allSeasonDetails, animeTitle, animeId, bestMatch.name, searchResults.size, animeEpisodes)
 
@@ -330,30 +347,63 @@ internal fun AnimeRepository.fetchTvDetails(tmdbId: Int): TmdbTvDetails? {
     }
 
 internal suspend fun AnimeRepository.fetchSeason(tvId: Int, seasonNumber: Int): TmdbSeasonDetails? = withContext(Dispatchers.IO) {
-        try {
-            val urlStr = Endpoints.Tmdb.season(tvId, seasonNumber)
-            val url = URL(urlStr)
-            val connection = (url.openConnection() as HttpsURLConnection).apply {
-                readTimeout = 15000
-                connectTimeout = 15000
-                requestMethod = "GET"
-                setRequestProperty("Authorization", "Bearer $tmdbBearerToken")
-            }
+    try {
+        val urlStr = Endpoints.Tmdb.season(tvId, seasonNumber)
+        val url = URL(urlStr)
+        val connection = (url.openConnection() as HttpsURLConnection).apply {
+            readTimeout = 15000
+            connectTimeout = 15000
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer $tmdbBearerToken")
+        }
 
-            val responseCode = connection.responseCode
-            if (responseCode == 200) {
-                val response = connection.inputStream.bufferedReader().readText()
-                val details = json.decodeFromString<TmdbSeasonDetails>(response)
-                details
-            } else {
-                Log.w("TmdbDebug", "Season $seasonNumber: HTTP $responseCode for $urlStr")
-                null
-            }
-        } catch (e: Exception) {
-            Log.e("TmdbDebug", "Season $seasonNumber error: ${e.message}")
+        val responseCode = connection.responseCode
+        if (responseCode == 200) {
+            val response = connection.inputStream.bufferedReader().readText()
+            val details = json.decodeFromString<TmdbSeasonDetails>(response)
+            details
+        } else {
+            Log.w("TmdbDebug", "Season $seasonNumber: HTTP $responseCode for $urlStr")
             null
         }
+    } catch (e: Exception) {
+        Log.e("TmdbDebug", "Season $seasonNumber error: ${e.message}")
+        null
     }
+}
+
+/**
+ * Fetch every season of a TMDB entry with BOUNDED concurrency (4 requests in flight),
+ * plus one sequential retry pass for seasons that still failed.
+ *
+ * The old code launched ALL season requests at once. Long-running shows have 20+
+ * seasons (One Piece: 23) — that burst saturates the mobile connection pool, most
+ * requests time out, and [buildEpisodesFromPool] receives an empty pool, degrading
+ * the whole episode list to placeholder rows without titles.
+ */
+internal suspend fun AnimeRepository.fetchAllSeasonsBounded(
+    tvId: Int,
+    sortedSeasons: List<TmdbSeason>
+): List<TmdbSeasonDetails> {
+    val fetched = mutableListOf<TmdbSeasonDetails>()
+    for (chunk in sortedSeasons.chunked(4)) {
+        val details = coroutineScope {
+            chunk.map { season ->
+                async { fetchSeason(tvId, season.season_number) }
+            }.awaitAll()
+        }
+        fetched.addAll(details.filterNotNull())
+    }
+    // One sequential retry pass for seasons that failed in the burst — a transient
+    // timeout must not permanently punch a hole in the episode pool.
+    val have = fetched.map { it.season_number }.toSet()
+    for (season in sortedSeasons) {
+        if (season.season_number !in have) {
+            fetchSeason(tvId, season.season_number)?.let { fetched.add(it) }
+        }
+    }
+    return fetched.sortedBy { it.season_number }
+}
 
 internal fun AnimeRepository.buildEpisodesFromPool(
         allSeasonDetails: List<TmdbSeasonDetails>,
@@ -407,11 +457,15 @@ internal fun AnimeRepository.buildEpisodesFromPool(
         
         // If TMDB doesn't have enough episodes, generate placeholders for long-running series.
         // Cap to a sane window: some long-running titles (e.g. One Piece) can otherwise be
-        // expanded to 1000+ placeholder rows from a stale/wrong episode-count source.
+        // expanded to 1000+ placeholder rows from a stale/wrong episode-count source. Even
+        // with the latest aired episode known, never fabricate more than 200 rows past the
+        // real TMDB data.
         val safeExpected = if (expectedEpisodeCount > 2000) 0 else expectedEpisodeCount
         if (tmdbEpisodeCount < safeExpected) {
             val startEpisode = tmdbEpisodeCount + 1
-            val endEpisode = minOf(safeExpected, maxOf(tmdbEpisodeCount + 200, latestAiredEpisode.takeIf { it != Int.MAX_VALUE } ?: 0))
+            val placeholderCap = tmdbEpisodeCount + 200
+            val latestKnown = latestAiredEpisode.takeIf { it != Int.MAX_VALUE } ?: 0
+            val endEpisode = minOf(safeExpected, maxOf(placeholderCap, minOf(latestKnown, placeholderCap)))
 
             for (epNum in startEpisode..endEpisode) {
                 val hasAired = latestAiredEpisode == Int.MAX_VALUE || epNum <= latestAiredEpisode
@@ -474,11 +528,15 @@ internal suspend fun AnimeRepository.calculateEpisodeOffset(
         // season out of the flattened TMDB pool instead of falling back to
         // episode 1 (which would show the previous season's episodes).
         // Only apply it when the matched TMDB entry actually has episodes beyond
-        // the offset; otherwise TMDB likely lists this season as its own entry.
+        // the offset AND the offset is a meaningful share of the pooled entry
+        // (>= ~5%). AniList chains can attach a tiny side-prequel to a long-running
+        // series — One Piece's PREQUEL is the 1-episode ONA "MONSTERS" — and that
+        // 1-episode "offset" just shifted the entire 1180-episode list by one,
+        // hiding the real episode 1 (and turning a wrong 5-episode match into 4 rows).
         if (recursiveOffset > 0) {
             val totalPoolEpisodes = allSeasonDetails.sumOf { it.episodes.size }
             val remainingEpisodes = totalPoolEpisodes - recursiveOffset
-            if (remainingEpisodes > 0) {
+            if (remainingEpisodes > 0 && recursiveOffset * 20 >= totalPoolEpisodes) {
                 return Pair(recursiveOffset, remainingEpisodes)
             }
         }
@@ -536,8 +594,26 @@ internal suspend fun AnimeRepository.getPrequelEpisodesSum(animeId: Int): Int {
         return totalOffset
     }
 
+/**
+ * Minimal AniList episode-count lookup for the episode sheet.
+ *
+ * AniList leaves `episodes` null for long-running airing series (One Piece), and
+ * stale list entries can carry no `nextAiringEpisode` at all — the episode sheet
+ * then collapsed to a single unusable card that even refused to play ("not aired
+ * yet"). Returns (totalEpisodes, latestAiredEpisode); either may be null.
+ */
+suspend fun AnimeRepository.fetchAnimeEpisodeCount(animeId: Int): Pair<Int?, Int?>? {
+    val query = GraphqlQueries.GET_ANIME_EPISODE_COUNT
+    return publicGraphqlRequest(query, mapOf("id" to animeId))?.let {
+        try {
+            val media = json.decodeFromString<AnimeEpisodeCountResponse>(it).data?.Media
+            media?.let { m -> m.episodes to m.nextAiringEpisode?.episode?.let { e -> e - 1 } }
+        } catch (_: Exception) { null }
+    }
+}
+
 suspend fun AnimeRepository.fetchAnimeRelationsList(animeId: Int): List<AnimeRelation>? {
-        val query = GraphqlQueries.GET_ANIME_RELATIONS
+    val query = GraphqlQueries.GET_ANIME_RELATIONS
 
         return publicGraphqlRequest(query, mapOf("id" to animeId))?.let {
             try {

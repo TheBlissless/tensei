@@ -108,6 +108,7 @@ import com.blissless.tensei.viewmodel.getMagnetEpisodeNumbers
 import com.blissless.tensei.viewmodel.getMagnetForEpisode
 // Extension functions on AnimeRepository (defined in com.blissless.tensei.data)
 import com.blissless.tensei.data.anime.fetchTmdbEpisodes
+import com.blissless.tensei.data.anime.fetchAnimeEpisodeCount
 import com.blissless.tensei.data.anime.fetchAnimeRelationsList
 import com.blissless.tensei.data.anime.fetchAnimeRecommendationsList
 import com.blissless.tensei.util.ErrorHandler
@@ -444,6 +445,10 @@ suspend fun MainViewModel.fetchTmdbEpisodes(
     animeEpisodes: Int? = null,
     alternateTitles: List<String> = emptyList()
 ) = repository.fetchTmdbEpisodes(title, id, year, format, latest, animeEpisodes, alternateTitles)
+
+/** Minimal AniList lookup of (totalEpisodes, latestAiredEpisode) for the episode sheet. */
+suspend fun MainViewModel.fetchAnimeEpisodeCount(animeId: Int): Pair<Int?, Int?>? =
+    repository.fetchAnimeEpisodeCount(animeId)
 
 fun MainViewModel.getCachedTmdbEpisodes(animeId: Int, status: String? = null): List<TmdbEpisode>? = cacheManager.getCachedTmdbEpisodes(animeId, status)
 

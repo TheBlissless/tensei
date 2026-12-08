@@ -440,6 +440,24 @@ data class AnimeRelationsMedia(
 )
 
 
+// Minimal episode-count lookup (see GraphqlQueries.GET_ANIME_EPISODE_COUNT).
+// Returns (episodes, latestAiredEpisode) — `episodes` is null for airing series.
+
+@Serializable
+data class AnimeEpisodeCountResponse(val data: AnimeEpisodeCountData? = null)
+
+
+@Serializable
+data class AnimeEpisodeCountData(val Media: AnimeEpisodeCountMedia? = null)
+
+
+@Serializable
+data class AnimeEpisodeCountMedia(
+    val episodes: Int? = null,
+    val nextAiringEpisode: NextAiringEpisode? = null
+)
+
+
 @Serializable
 data class AnimeRelations(
     val edges: List<AnimeRelationEdge> = emptyList()

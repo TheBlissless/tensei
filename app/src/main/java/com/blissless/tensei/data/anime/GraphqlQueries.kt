@@ -77,6 +77,17 @@ object GraphqlQueries {
         }
     """.trimIndent()
 
+    /** Minimal episode-count lookup: AniList's `episodes` is null for long-running
+     *  airing series (One Piece), so `nextAiringEpisode` is the only count signal. */
+    val GET_ANIME_EPISODE_COUNT = $$"""
+        query ($id: Int!) {
+            Media(id: $id, type: ANIME) {
+                episodes
+                nextAiringEpisode { episode }
+            }
+        }
+    """.trimIndent()
+
     val GET_ANIME_RECOMMENDATIONS = $$"""
         query ($id: Int!) {
             Media(id: $id, type: ANIME) {

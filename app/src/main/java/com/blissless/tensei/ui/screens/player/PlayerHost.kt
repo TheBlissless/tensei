@@ -252,6 +252,7 @@ fun PlayerHost(
                         id = anime.id,
                         year = anime.year,
                         format = anime.format,
+                        latest = anime.latestEpisode ?: Int.MAX_VALUE,
                         animeEpisodes = anime.totalEpisodes.takeIf { it > 0 },
                         alternateTitles = listOfNotNull(anime.titleEnglish),
                     )
