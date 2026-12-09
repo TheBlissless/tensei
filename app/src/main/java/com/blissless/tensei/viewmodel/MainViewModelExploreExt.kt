@@ -150,6 +150,12 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
             if (fantasyMapped.isNotEmpty()) _fantasyAnime.value = fantasyMapped
             if (scifiMapped.isNotEmpty()) _scifiAnime.value = scifiMapped
 
+            // Persist the Kitsu snapshot exactly like the AniList path below does. Without
+            // this the cache kept the pre-Kitsu (AniList) sections forever, so every cold
+            // start restored AniList titles/order and then swapped only the images to Kitsu
+            // data — which surfaced as titles paired with other shows' artwork.
+            saveExploreDataToCache()
+
             _exploreDataSource.value = "kitsu"
             lastExploreRefreshTime = System.currentTimeMillis()
             if (!silent) _isLoadingExplore.value = false

@@ -291,7 +291,11 @@ fun FeaturedCarousel(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).align(Alignment.BottomCenter),
                 contentAlignment = Alignment.BottomCenter
             ) {
-            val currentAnime by remember {
+            // Key the derived state on the list identity/size: the explore screen silently
+            // swaps cached data for a fresh Kitsu fetch. A keyless remember() would keep
+            // reading the first list, so the artwork (composed from the current list) and
+            // the title/metadata/actions (read from here) would refer to different anime.
+            val currentAnime by remember(animeList, actualCount) {
                 derivedStateOf { animeList[pagerState.currentPage % actualCount] }
             }
 

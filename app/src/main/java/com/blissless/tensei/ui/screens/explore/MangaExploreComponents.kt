@@ -544,7 +544,10 @@ internal fun MangaFeaturedCarousel(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).align(Alignment.BottomCenter),
             contentAlignment = Alignment.BottomCenter
         ) {
-            val currentManga by remember {
+            // Keyed on the list identity/size for the same reason as the anime carousel:
+            // a silent cache -> network swap must update the title/metadata/actions in
+            // lockstep with the artwork, otherwise they can point at different manga.
+            val currentManga by remember(mangaList, actualCount) {
                 derivedStateOf { mangaList[pagerState.currentPage % actualCount] }
             }
 
