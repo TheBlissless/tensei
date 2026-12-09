@@ -207,6 +207,9 @@ fun HomeScreen(
 
     // â”€â”€â”€ Manga state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val mangaContinueReading by viewModel.mangaContinueReading.collectAsState()
+    val trackingPercentage by viewModel.trackingPercentage.collectAsState(initial = 85)
+    val mangaSyncThreshold by viewModel.mangaSyncThreshold.collectAsState(initial = 90)
+    val hideContinueAfterSync by viewModel.hideContinueAfterSync.collectAsState(initial = false)
     val mangaCurrentlyReading by viewModel.mangaCurrentlyReading.collectAsState()
     val mangaPlanningToRead by viewModel.mangaPlanningToRead.collectAsState()
     val mangaCompleted by viewModel.mangaCompleted.collectAsState()
@@ -292,7 +295,7 @@ fun HomeScreen(
         allAnime.associateBy { it.id }
     }
 
-    val continueWatchingEpisodes = remember(allAnime, playbackPositions, startedAt) {
+    val continueWatchingEpisodes = remember(allAnime, playbackPositions, playbackDurations, startedAt, trackingPercentage, hideContinueAfterSync) {
         val seen = mutableSetOf<String>()
         // Don't show a Continue Watching card unless the user has actually
         // started watching — playback position must be at least 10 seconds
@@ -301,7 +304,14 @@ fun HomeScreen(
         // accidental taps or instant exits from cluttering the home screen.
         val CONTINUE_WATCHING_MIN_POSITION_MS = 10_000L
         playbackPositions.filter { (key, pos) ->
-            pos >= CONTINUE_WATCHING_MIN_POSITION_MS && !key.endsWith("_offline")
+            // Opt-in: once this episode has reached the auto-sync percentage it is
+            // considered watched, so don't surface it in Continue Watching anymore.
+            // The position itself is kept, so turning the setting back off restores
+            // the card (and resume) as before.
+            val duration = playbackDurations[key] ?: 0L
+            val reachedSync = hideContinueAfterSync && duration > 0L &&
+                pos * 100L >= trackingPercentage.toLong() * duration
+            pos >= CONTINUE_WATCHING_MIN_POSITION_MS && !key.endsWith("_offline") && !reachedSync
         }.mapNotNull { (key, pos) ->
             val parts = key.split("_")
             if (parts.size >= 2) {
@@ -330,6 +340,10 @@ fun HomeScreen(
     val activeMangaContinueReading = mangaContinueReading.filter { manga ->
         val pageTotal = manga.currentChapterPages
         val scrollProgress = manga.scrollProgress.coerceIn(0f, 1f)
+        // Opt-in: the chapter has reached the auto-sync percentage, so it is finished
+        // for tracking purposes and should not keep a Continue Reading card. The saved
+        // position is untouched, so disabling the setting brings the card back.
+        val reachedSync = hideContinueAfterSync && scrollProgress * 100f >= mangaSyncThreshold
         // Compute the best-overlap page (the one the reader was displaying when the user
         // exited). scrollProgress is stored as currentScroll / maxScroll where currentScroll
         // is the TOP of the viewport; multiplying by (total - 1) and rounding to nearest
@@ -337,7 +351,7 @@ fun HomeScreen(
         // for the full derivation). Only show the card once the user has reached at least
         // page 2; the upper bound hides it once they've scrolled to the last page.
         val currentPage = ((scrollProgress * (pageTotal - 1)) + 0.5f).toInt() + 1
-        pageTotal > 1 && currentPage in 2 until pageTotal
+        !reachedSync && pageTotal > 1 && currentPage in 2 until pageTotal
     }
 
     val hasOfflineContent = !isLoggedIn && (localFavorites.isNotEmpty() || localAnimeStatus.isNotEmpty())

@@ -526,6 +526,7 @@ class MainViewModel : ViewModel() {
     val showMangaStatusColors: StateFlow<Boolean> get() = userPreferences.showMangaStatusColors
     val preferEnglishTitles: StateFlow<Boolean> get() = userPreferences.preferEnglishTitles
     val trackingPercentage: StateFlow<Int> get() = userPreferences.trackingPercentage
+    val hideContinueAfterSync: StateFlow<Boolean> get() = userPreferences.hideContinueAfterSync
     val forwardSkipSeconds: StateFlow<Int> get() = userPreferences.forwardSkipSeconds
     val backwardSkipSeconds: StateFlow<Int> get() = userPreferences.backwardSkipSeconds
     val autoSkipOpening: StateFlow<Boolean> get() = userPreferences.autoSkipOpening

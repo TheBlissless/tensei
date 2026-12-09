@@ -59,6 +59,10 @@ fun MainViewModel.setPreferEnglishTitles(enabled: Boolean) =
 fun MainViewModel.setTrackingPercentage(percentage: Int) =
     userPreferences.setTrackingPercentage(percentage)
 
+/** Hides the Continue Watching/Reading card once an episode/chapter passes its sync threshold. */
+fun MainViewModel.setHideContinueAfterSync(enabled: Boolean) =
+    userPreferences.setHideContinueAfterSync(enabled)
+
 fun MainViewModel.setForwardSkipSeconds(seconds: Int) =
     userPreferences.setForwardSkipSeconds(seconds)
 

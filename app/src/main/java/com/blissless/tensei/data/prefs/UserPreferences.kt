@@ -46,6 +46,7 @@ class UserPreferences(context: Context) {
         internal const val KEY_SHOW_MANGA_STATUS_COLORS = "show_manga_status_colors"
         internal const val KEY_PREFER_ENGLISH_TITLES = "prefer_english_titles"
         internal const val KEY_TRACKING_PERCENTAGE = "tracking_percentage"
+        internal const val KEY_HIDE_CONTINUE_AFTER_SYNC = "hide_continue_after_sync"
         internal const val KEY_FORWARD_SKIP_SECONDS = "forward_skip_seconds"
         internal const val KEY_BACKWARD_SKIP_SECONDS = "backward_skip_seconds"
         internal const val KEY_HIDE_NAVBAR_TEXT = "hide_navbar_text"
@@ -180,6 +181,13 @@ class UserPreferences(context: Context) {
 
     private val _trackingPercentage = MutableStateFlow(85)
     val trackingPercentage: StateFlow<Int> = _trackingPercentage.asStateFlow()
+
+    // When enabled, an episode/chapter that has crossed its auto-sync threshold no longer
+    // produces a Continue Watching/Reading card. Default OFF: the existing behaviour keeps
+    // the card until the episode actually finishes (or the chapter is left), which is the
+    // less surprising default for existing users; this is an opt-in cleanup.
+    private val _hideContinueAfterSync = MutableStateFlow(false)
+    val hideContinueAfterSync: StateFlow<Boolean> = _hideContinueAfterSync.asStateFlow()
 
     private val _forwardSkipSeconds = MutableStateFlow(10)
     val forwardSkipSeconds: StateFlow<Int> = _forwardSkipSeconds.asStateFlow()
@@ -370,6 +378,7 @@ class UserPreferences(context: Context) {
         _preferEnglishTitles.value = sharedPreferences.getBoolean(KEY_PREFER_ENGLISH_TITLES, true)
 
         _trackingPercentage.value = sharedPreferences.getInt(KEY_TRACKING_PERCENTAGE, 85)
+        _hideContinueAfterSync.value = sharedPreferences.getBoolean(KEY_HIDE_CONTINUE_AFTER_SYNC, false)
         _forwardSkipSeconds.value = sharedPreferences.getInt(KEY_FORWARD_SKIP_SECONDS, 10)
         _backwardSkipSeconds.value = sharedPreferences.getInt(KEY_BACKWARD_SKIP_SECONDS, 10)
         _hideNavbarText.value = sharedPreferences.getBoolean(KEY_HIDE_NAVBAR_TEXT, false)
@@ -587,6 +596,11 @@ class UserPreferences(context: Context) {
         val validPercentage = percentage.coerceIn(50, 100)
         _trackingPercentage.value = validPercentage
         sharedPreferences.edit { putInt(KEY_TRACKING_PERCENTAGE, validPercentage) }
+    }
+
+    fun setHideContinueAfterSync(enabled: Boolean) {
+        _hideContinueAfterSync.value = enabled
+        sharedPreferences.edit { putBoolean(KEY_HIDE_CONTINUE_AFTER_SYNC, enabled) }
     }
 
     fun setForwardSkipSeconds(seconds: Int) {

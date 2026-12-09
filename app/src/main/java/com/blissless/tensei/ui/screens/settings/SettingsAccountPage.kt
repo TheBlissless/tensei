@@ -142,6 +142,7 @@ import com.blissless.tensei.viewmodel.setDefaultMagnetExtension
 import com.blissless.tensei.viewmodel.setDefaultStreamExtension
 import com.blissless.tensei.viewmodel.setDefaultSubtitleLang
 import com.blissless.tensei.viewmodel.setTrackingPercentage
+import com.blissless.tensei.viewmodel.setHideContinueAfterSync
 import com.blissless.tensei.viewmodel.setAutoCrossSync
 import com.blissless.tensei.viewmodel.setAutoCrossSyncDirection
 import com.blissless.tensei.viewmodel.crossProviderReviewLoading
@@ -207,6 +208,7 @@ internal fun AccountSettingsPage(
     val loginProvider by viewModel.loginProvider.collectAsState(initial = LoginProvider.NONE)
     val trackingPercentage by viewModel.trackingPercentage.collectAsState(initial = 85)
     val mangaSyncThreshold by viewModel.mangaSyncThreshold.collectAsState()
+    val hideContinueAfterSync by viewModel.hideContinueAfterSync.collectAsState(initial = false)
     val discordRichPresence by viewModel.discordRichPresence.collectAsState(initial = false)
     val discordHideSmallImage by viewModel.discordHideSmallImage.collectAsState(initial = false)
     val discordHideButtons by viewModel.discordHideButtons.collectAsState(initial = false)
@@ -356,6 +358,18 @@ internal fun AccountSettingsPage(
                 onValueChange = { viewModel.setMangaSyncThreshold(it.toInt()) },
                 minLabel = stringResource(R.string.settings_value_percent, 75),
                 maxLabel = stringResource(R.string.settings_value_percent, 100)
+            )
+        }
+
+        // Once an episode/chapter has been auto-synced, the resume card has served its
+        // purpose for some users. Off by default so the established behaviour (keep the
+        // card until the media actually finishes) is unchanged unless opted into.
+        SettingsCard {
+            SettingsToggle(
+                title = stringResource(R.string.settings_hide_continue_after_sync_title),
+                description = stringResource(R.string.settings_hide_continue_after_sync_desc),
+                checked = hideContinueAfterSync,
+                onCheckedChange = { viewModel.setHideContinueAfterSync(it) }
             )
         }
 
