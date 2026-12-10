@@ -45,8 +45,8 @@
     <string name="settings_tracking_episode_desc">Auto-update anime progress when you\'ve watched this percentage</string>
     <string name="settings_tracking_manga">Manga Tracking</string>
     <string name="settings_tracking_manga_desc">Auto-update manga progress when you\'ve read this percentage</string>
-    <string name="settings_hide_continue_after_sync_title">Hide Continue Cards After Sync</string>
-    <string name="settings_hide_continue_after_sync_desc">Stop showing an episode or chapter in Continue Watching/Reading once it reaches its auto-sync percentage. Applies to both anime and manga.</string>
+    <string name="settings_hide_continue_after_sync_title">Hide Synced Cards</string>
+    <string name="settings_hide_continue_after_sync_desc">Hide entries in Continue Watching/Reading after they reach the auto-sync percentage.</string>
     <string name="settings_auto_sync_title">Automatic Sync</string>
     <string name="settings_auto_sync_desc">Sync AniList and MyAnimeList automatically without showing the sync dialog</string>
     <string name="settings_auto_sync_direction">Sync Direction</string>

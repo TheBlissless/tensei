@@ -958,8 +958,11 @@ item {
             cover = anime.cover,
             banner = anime.banner,
             progress = statusProgress,
-            totalEpisodes = totalEps,
+            totalEpisodes = displayData.episodes.takeIf { it > 0 } ?: totalEps,
             latestEpisode = displayData.latestEpisode,
+            // The dialog shows watched / aired / total for airing series, which needs the
+            // media status — without it airing anime fall back to watched / total.
+            status = displayData.status ?: anime.status ?: "",
             listStatus = statusToCheck ?: "",
             averageScore = anime.averageScore,
             userScore = effectiveUserScore,
