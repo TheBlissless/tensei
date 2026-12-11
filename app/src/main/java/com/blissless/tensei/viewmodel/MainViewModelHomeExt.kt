@@ -373,6 +373,10 @@ fun MainViewModel.updateExploreState(data: ExploreCacheData) {
     _sliceOfLifeAnime.value = data.sliceOfLifeAnime
     _mysteryAnime.value = data.mysteryAnime
     _sportsAnime.value = data.sportsAnime
+    _personalizedAnimeGenres.value = data.personalizedAnimeGenres
+    // Restored rows are keyed by slug; keep the fetch path in sync so a background
+    // refresh does not drop the personalization.
+    _preferredGenreSlugs.value = data.personalizedAnimeGenres.map { it.slug }
 }
 
 fun MainViewModel.loadAiringScheduleCache() {
@@ -413,7 +417,8 @@ fun MainViewModel.saveExploreDataToCache() = cacheManager.saveExploreDataToCache
     supernaturalAnime = _supernaturalAnime.value,
     sliceOfLifeAnime = _sliceOfLifeAnime.value,
     mysteryAnime = _mysteryAnime.value,
-    sportsAnime = _sportsAnime.value
+    sportsAnime = _sportsAnime.value,
+    personalizedAnimeGenres = _personalizedAnimeGenres.value
 ))
 
 fun MainViewModel.refreshHome(force: Boolean = false) {

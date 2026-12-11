@@ -47,6 +47,9 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
 
     companion object {
         internal const val CACHE_DURATION_MS = 7 * 24 * 60 * 60 * 1000L
+        // Explore feeds change slowly and are cheap to keep; six hours keeps them fresh
+        // without refetching on every app open.
+        internal const val EXPLORE_CACHE_DURATION_MS = 6 * 60 * 60 * 1000L
         internal const val STREAM_CACHE_DURATION_MS = 24 * 60 * 60 * 1000L // 24 hours
         // Playback within this tail of the media counts as finished: no Continue Watching card.
         internal const val PLAYBACK_FINISHED_TAIL_MS = 10_000L

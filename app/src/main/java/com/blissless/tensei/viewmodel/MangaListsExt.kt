@@ -49,6 +49,8 @@ suspend fun MainViewModel.fetchMangaLists(): Boolean {
     val userId = _userId.value ?: return false
     val token = authToken.value ?: return false
     val lists = mangaRepository?.fetchUserMangaLists(userId, token) ?: return false
+    // Tracks don't keep genres, so capture the weighted genre signal from the raw response.
+    captureMangaGenreWeights(lists)
 
     // Merge AniList data with local tracks instead of blindly overwriting.
     // This prevents locally-tracked manga from disappearing when AniList returns
@@ -102,6 +104,8 @@ suspend fun MainViewModel.fetchMangaLists(): Boolean {
     // Reload from local (which now includes both local-only and AniList-synced tracks)
     loadLocalMangaTracking()
     reconcileAllCompletions()
+    hasLoadedUserLists = true
+    refreshPersonalizedGenresIfNeeded()
     saveHomeDataToCache()
     return true
 }

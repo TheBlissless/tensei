@@ -47,48 +47,69 @@ class KitsuExploreRepository(
         val anilistId: Int?
     )
 
-    suspend fun fetchAnimeExploreSections(): Map<String, List<ExploreMedia>> = withContext(Dispatchers.IO) {
+    suspend fun fetchAnimeExploreSections(genreSlugs: List<String> = emptyList()): Map<String, List<ExploreMedia>> = withContext(Dispatchers.IO) {
         val (season, year) = currentSeason()
-        val defs = listOf(
+        val baseDefs = listOf(
             "featured" to mapOf("filter[status]" to "current", "sort" to "-user_count"),
             "seasonal" to mapOf("filter[season]" to season, "filter[seasonYear]" to year.toString(), "sort" to "-user_count"),
             "topSeries" to mapOf("filter[subtype]" to "TV", "sort" to "-average_rating"),
-            "topMovies" to mapOf("filter[subtype]" to "movie", "sort" to "-average_rating"),
-            "action" to mapOf("filter[categories]" to "action", "sort" to "-user_count"),
-            "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
-            "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
-            "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
-            "scifi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
-            "adventure" to mapOf("filter[categories]" to "adventure", "sort" to "-user_count"),
-            "drama" to mapOf("filter[categories]" to "drama", "sort" to "-user_count"),
-            "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count"),
-            "sliceOfLife" to mapOf("filter[categories]" to "slice-of-life", "sort" to "-user_count"),
-            "mystery" to mapOf("filter[categories]" to "mystery", "sort" to "-user_count"),
-            "sports" to mapOf("filter[categories]" to "sports", "sort" to "-user_count")
+            "topMovies" to mapOf("filter[subtype]" to "movie", "sort" to "-average_rating")
         )
-        fetchSections(defs, "anime").mapValues { (_, items) -> items.map { it.toExploreMedia() } }.filterValues { it.isNotEmpty() }
+        val genreDefs = if (genreSlugs.isNotEmpty()) {
+            // Personalized rows: one row per user favourite genre, keyed by Kitsu slug.
+            genreSlugs.distinct().map { slug ->
+                slug to mapOf("filter[categories]" to slug, "sort" to "-user_count")
+            }
+        } else {
+            listOf(
+                "action" to mapOf("filter[categories]" to "action", "sort" to "-user_count"),
+                "adventure" to mapOf("filter[categories]" to "adventure", "sort" to "-user_count"),
+                "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
+                "drama" to mapOf("filter[categories]" to "drama", "sort" to "-user_count"),
+                "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
+                "mystery" to mapOf("filter[categories]" to "mystery", "sort" to "-user_count"),
+                "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
+                "scifi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
+                "sliceOfLife" to mapOf("filter[categories]" to "slice-of-life", "sort" to "-user_count"),
+                "sports" to mapOf("filter[categories]" to "sports", "sort" to "-user_count"),
+                "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count")
+            )
+        }
+        fetchSections(baseDefs + genreDefs, "anime")
+            .mapValues { (_, items) -> items.map { it.toExploreMedia() } }
+            .filterValues { it.isNotEmpty() }
     }
 
-    suspend fun fetchMangaExploreSections(): Map<String, List<MangaExploreMedia>> = withContext(Dispatchers.IO) {
-        val defs = listOf(
+    suspend fun fetchMangaExploreSections(genreSlugs: List<String> = emptyList()): Map<String, List<MangaExploreMedia>> = withContext(Dispatchers.IO) {
+        val baseDefs = listOf(
             "trending" to mapOf("sort" to "-user_count"),
             "popular" to mapOf("sort" to "-user_count"),
             "topRated" to mapOf("sort" to "-average_rating"),
-            "favourites" to mapOf("sort" to "-favorites_count"),
-            "action" to mapOf("filter[categories]" to "action", "sort" to "-user_count"),
-            "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
-            "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
-            "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
-            "sci-fi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
-            "seinen" to mapOf("filter[categories]" to "seinen", "sort" to "-user_count"),
-            "adventure" to mapOf("filter[categories]" to "adventure", "sort" to "-user_count"),
-            "drama" to mapOf("filter[categories]" to "drama", "sort" to "-user_count"),
-            "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count"),
-            "sliceOfLife" to mapOf("filter[categories]" to "slice-of-life", "sort" to "-user_count"),
-            "mystery" to mapOf("filter[categories]" to "mystery", "sort" to "-user_count"),
-            "sports" to mapOf("filter[categories]" to "sports", "sort" to "-user_count")
+            "favourites" to mapOf("sort" to "-favorites_count")
         )
-        fetchSections(defs, "manga").mapValues { (_, items) -> items.map { it.toMangaExploreMedia() } }.filterValues { it.isNotEmpty() }
+        val genreDefs = if (genreSlugs.isNotEmpty()) {
+            genreSlugs.distinct().map { slug ->
+                slug to mapOf("filter[categories]" to slug, "sort" to "-user_count")
+            }
+        } else {
+            listOf(
+                "action" to mapOf("filter[categories]" to "action", "sort" to "-user_count"),
+                "adventure" to mapOf("filter[categories]" to "adventure", "sort" to "-user_count"),
+                "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
+                "drama" to mapOf("filter[categories]" to "drama", "sort" to "-user_count"),
+                "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
+                "mystery" to mapOf("filter[categories]" to "mystery", "sort" to "-user_count"),
+                "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
+                "sci-fi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
+                "seinen" to mapOf("filter[categories]" to "seinen", "sort" to "-user_count"),
+                "sliceOfLife" to mapOf("filter[categories]" to "slice-of-life", "sort" to "-user_count"),
+                "sports" to mapOf("filter[categories]" to "sports", "sort" to "-user_count"),
+                "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count")
+            )
+        }
+        fetchSections(baseDefs + genreDefs, "manga")
+            .mapValues { (_, items) -> items.map { it.toMangaExploreMedia() } }
+            .filterValues { it.isNotEmpty() }
     }
 
     private suspend fun fetchSections(defs: List<Pair<String, Map<String, String>>>, mediaType: String): Map<String, List<KitsuItem>> = coroutineScope {

@@ -31,7 +31,8 @@ data class MalAnimeNode(
     val title: String = "",
     val main_picture: MalPicture? = null,
     val num_episodes: Int = 0,
-    val alternative_titles: MalAlternativeTitles? = null
+    val alternative_titles: MalAlternativeTitles? = null,
+    val genres: List<String> = emptyList()
 )
 
 @Serializable
@@ -68,7 +69,8 @@ data class MalMangaNode(
     val num_chapters: Int = 0,
     val num_volumes: Int = 0,
     val alternative_titles: MalAlternativeTitles? = null,
-    val status: String? = null
+    val status: String? = null,
+    val genres: List<String> = emptyList()
 )
 
 @Serializable

@@ -130,6 +130,8 @@ import androidx.compose.ui.text.style.TextAlign
 import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.Job
 import com.blissless.tensei.ui.components.TenseiErrorBanner
+import com.blissless.tensei.ui.components.kitsuGenreIcon
+import com.blissless.tensei.ui.components.kitsuGenreLabel
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.viewmodel.retryExploreFromMalFallback
@@ -185,6 +187,7 @@ fun AnimeScreen(
     val sliceOfLifeAnime by viewModel.sliceOfLifeAnime.collectAsState()
     val mysteryAnime by viewModel.mysteryAnime.collectAsState()
     val sportsAnime by viewModel.sportsAnime.collectAsState()
+    val personalizedGenres by viewModel.personalizedAnimeGenres.collectAsState()
     val isLoading by viewModel.isLoadingExplore.collectAsState()
     val apiError by viewModel.apiError.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
@@ -871,20 +874,27 @@ fun AnimeScreen(
                 LoadingPlaceholder()
             }
 
-            // Genre Sections (alphabetical order)
-            val genreSections = listOf(
-                Triple(stringResource(R.string.explore_genre_action), filteredActionAnime, Icons.Default.Whatshot),
-                Triple(stringResource(R.string.explore_genre_adventure), filteredAdventureAnime, Icons.Default.Landscape),
-                Triple(stringResource(R.string.explore_genre_comedy), filteredComedyAnime, Icons.Default.SentimentSatisfied),
-                Triple(stringResource(R.string.explore_genre_drama), filteredDramaAnime, Icons.Default.Theaters),
-                Triple(stringResource(R.string.explore_genre_fantasy), filteredFantasyAnime, Icons.Default.AutoAwesome),
-                Triple(stringResource(R.string.explore_genre_mystery), filteredMysteryAnime, Icons.Default.Search),
-                Triple(stringResource(R.string.explore_genre_romance), filteredRomanceAnime, Icons.Default.Favorite),
-                Triple(stringResource(R.string.explore_genre_scifi), filteredScifiAnime, Icons.Default.Explore),
-                Triple(stringResource(R.string.explore_genre_slice_of_life), filteredSliceOfLifeAnime, Icons.Default.LocalCafe),
-                Triple(stringResource(R.string.explore_genre_sports), filteredSportsAnime, Icons.Default.SportsSoccer),
-                Triple(stringResource(R.string.explore_genre_supernatural), filteredSupernaturalAnime, Icons.Default.NightsStay)
-            )
+            // Genre Sections — personalized rows from the user's lists when available,
+            // otherwise the fixed alphabetical fallback rows.
+            val genreSections = if (personalizedGenres.isNotEmpty()) {
+                personalizedGenres.map { row ->
+                    Triple(kitsuGenreLabel(row.slug), row.items, kitsuGenreIcon(row.slug))
+                }
+            } else {
+                listOf(
+                    Triple(stringResource(R.string.explore_genre_action), filteredActionAnime, Icons.Default.Whatshot),
+                    Triple(stringResource(R.string.explore_genre_adventure), filteredAdventureAnime, Icons.Default.Landscape),
+                    Triple(stringResource(R.string.explore_genre_comedy), filteredComedyAnime, Icons.Default.SentimentSatisfied),
+                    Triple(stringResource(R.string.explore_genre_drama), filteredDramaAnime, Icons.Default.Theaters),
+                    Triple(stringResource(R.string.explore_genre_fantasy), filteredFantasyAnime, Icons.Default.AutoAwesome),
+                    Triple(stringResource(R.string.explore_genre_mystery), filteredMysteryAnime, Icons.Default.Search),
+                    Triple(stringResource(R.string.explore_genre_romance), filteredRomanceAnime, Icons.Default.Favorite),
+                    Triple(stringResource(R.string.explore_genre_scifi), filteredScifiAnime, Icons.Default.Explore),
+                    Triple(stringResource(R.string.explore_genre_slice_of_life), filteredSliceOfLifeAnime, Icons.Default.LocalCafe),
+                    Triple(stringResource(R.string.explore_genre_sports), filteredSportsAnime, Icons.Default.SportsSoccer),
+                    Triple(stringResource(R.string.explore_genre_supernatural), filteredSupernaturalAnime, Icons.Default.NightsStay)
+                )
+            }
             genreSections.forEachIndexed { index, (genreTitle, genreList, genreIcon) ->
                 GenreSection(
                     title = genreTitle,

@@ -311,7 +311,7 @@ class MalApiService(context: Context) {
 
             while (true) {
                 val fields =
-                    "list_status{status,score,num_episodes_watched,updated_at},title,main_picture,num_episodes,alternative_titles"
+                    "list_status{status,score,num_episodes_watched,updated_at},title,main_picture,num_episodes,alternative_titles,genres"
                 var url =
                     "$MAL_API_BASE/users/@me/animelist?fields=$fields&limit=$pageSize&offset=$offset&nsfw=true&sort=list_updated_at"
                 if (status != null) {
@@ -421,7 +421,8 @@ class MalApiService(context: Context) {
                             title = title,
                             main_picture = MalPicture(medium = mediumPic, large = largePic),
                             num_episodes = totalEpisodes,
-                            alternative_titles = if (altTitleEn != null) MalAlternativeTitles(en = altTitleEn) else null
+                            alternative_titles = if (altTitleEn != null) MalAlternativeTitles(en = altTitleEn) else null,
+                            genres = parseGenres(block)
                         ),
                         list_status = if (status != null) MalListStatus(
                             status = status,
@@ -449,7 +450,7 @@ class MalApiService(context: Context) {
 
             while (true) {
                 val fields =
-                    "list_status{status,score,num_chapters_read,num_volumes_read,updated_at},title,main_picture,num_chapters,num_volumes,alternative_titles,status"
+                    "list_status{status,score,num_chapters_read,num_volumes_read,updated_at},title,main_picture,num_chapters,num_volumes,alternative_titles,status,genres"
                 var url =
                     "$MAL_API_BASE/users/@me/mangalist?fields=$fields&limit=$pageSize&offset=$offset&nsfw=true&sort=list_updated_at"
                 if (status != null) {
@@ -739,7 +740,8 @@ class MalApiService(context: Context) {
                             main_picture = MalPicture(medium = mediumPic, large = largePic),
                             num_chapters = totalChapters,
                             num_volumes = totalVolumes,
-                            alternative_titles = if (altTitleEn != null) MalAlternativeTitles(en = altTitleEn) else null
+                            alternative_titles = if (altTitleEn != null) MalAlternativeTitles(en = altTitleEn) else null,
+                            genres = parseGenres(block)
                         ),
                         list_status = if (status != null) MalMangaListStatus(
                             status = status,
@@ -759,8 +761,14 @@ class MalApiService(context: Context) {
         return entries
     }
 
-    private fun findMatchingBrace(str: String, startIndex: Int): Int {
-        if (startIndex >= str.length || str[startIndex] != '{') return -1
+    /** Extracts the `genres` array of a MAL list node block (MAL genre names). */
+    private fun parseGenres(block: String): List<String> {
+        val array = Regex("\"genres\"\\s*:\\s*\\[([^\\]]*)]").find(block)?.groupValues?.get(1)
+            ?: return emptyList()
+        return Regex("\"([^\"]+)\"").findAll(array).map { it.groupValues[1] }.toList()
+    }
+
+    private fun findMatchingBrace(str: String, startIndex: Int): Int {        if (startIndex >= str.length || str[startIndex] != '{') return -1
         var braceCount = 1
         var i = startIndex + 1
         var inString = false

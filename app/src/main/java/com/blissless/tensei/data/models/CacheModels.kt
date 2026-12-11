@@ -111,6 +111,17 @@ data class AiringCacheData(
 )
 
 
+/**
+ * A genre row built from the signed-in user's favourite genres. [slug] is the Kitsu
+ * category slug (e.g. "science-fiction") and is also used to look up the localized label.
+ */
+@Serializable
+data class ExploreGenreRow(
+    val slug: String,
+    val items: List<ExploreAnime>
+)
+
+
 @Serializable
 data class ExploreCacheData(
     val featuredAnime: List<ExploreAnime>,
@@ -130,7 +141,12 @@ data class ExploreCacheData(
     val supernaturalAnime: List<ExploreAnime> = emptyList(),
     val sliceOfLifeAnime: List<ExploreAnime> = emptyList(),
     val mysteryAnime: List<ExploreAnime> = emptyList(),
-    val sportsAnime: List<ExploreAnime> = emptyList()
+    val sportsAnime: List<ExploreAnime> = emptyList(),
+    /**
+     * Genre rows picked from the user's own anime/manga lists, in preference order.
+     * Empty means personalization is off and the default genre rows above are used.
+     */
+    val personalizedAnimeGenres: List<ExploreGenreRow> = emptyList()
 )
 
 

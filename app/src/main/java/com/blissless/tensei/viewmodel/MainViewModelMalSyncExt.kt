@@ -279,8 +279,9 @@ internal suspend fun MainViewModel.fetchMalList(): Boolean {
                 latestEpisode = cachedAnime.latestEpisode ?: cachedAnime.nextAiringEpisode?.let { it - 1 },
                 status = cachedAnime.status ?: "",
                 averageScore = cachedAnime.averageScore,
-                genres = cachedAnime.genres,
+                genres = cachedAnime.genres.ifEmpty { entry.node.genres },
                 listStatus = mapFromMalStatus(status),
+                userScore = entry.list_status?.score?.takeIf { it > 0 },
                 malId = malId,
                 format = cachedAnime.format,
                 updatedAt = updatedAt
@@ -293,7 +294,9 @@ internal suspend fun MainViewModel.fetchMalList(): Boolean {
                 cover = entry.node.main_picture?.large ?: entry.node.main_picture?.medium ?: "",
                 progress = progress,
                 totalEpisodes = entry.node.num_episodes,
+                genres = entry.node.genres,
                 listStatus = mapFromMalStatus(status),
+                userScore = entry.list_status?.score?.takeIf { it > 0 },
                 malId = malId,
                 updatedAt = updatedAt
             )
@@ -329,6 +332,8 @@ internal suspend fun MainViewModel.fetchMalList(): Boolean {
     }
 
     loadMalFavoritesFromCache()
+    hasLoadedUserLists = true
+    refreshPersonalizedGenresIfNeeded()
     saveHomeDataToCache()
     return true
 }

@@ -28,6 +28,7 @@ import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.DetailedAnimeStaffEdge
 import com.blissless.tensei.data.models.StaffData
 import com.blissless.tensei.data.models.ExploreCacheData
+import com.blissless.tensei.data.models.ExploreGenreRow
 import com.blissless.tensei.data.models.ExploreMedia
 import com.blissless.tensei.data.models.HomeCacheData
 import com.blissless.tensei.data.models.LocalAnimeEntry
@@ -343,6 +344,8 @@ class MainViewModel : ViewModel() {
 
     internal var syncJob: Job? = null
     internal var favoriteSyncJob: Job? = null
+    /** Debounces Explore refetches after a list refresh changes the user's top genres. */
+    internal var personalizationRefreshJob: Job? = null
 
     // MAL sync methods — implementations live in viewmodel/MainViewModelMalSyncExt.kt
     // (fun startApiRetryLoop, queueSync, executeFavoriteSyncs, executePendingSyncs,
@@ -500,6 +503,22 @@ class MainViewModel : ViewModel() {
 
     internal val _sportsAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
     val sportsAnime: StateFlow<List<ExploreAnime>> = _sportsAnime.asStateFlow()
+
+    /**
+     * Genre rows selected from the user's own anime/manga lists (Kitsu slugs, in
+     * preference order). When non-empty these replace the fixed genre rows above.
+     */
+    internal val _personalizedAnimeGenres = MutableStateFlow<List<ExploreGenreRow>>(emptyList())
+    val personalizedAnimeGenres: StateFlow<List<ExploreGenreRow>> = _personalizedAnimeGenres.asStateFlow()
+
+    /** Kitsu slugs used by the most recent personalized fetch (restored from cache). */
+    internal val _preferredGenreSlugs = MutableStateFlow<List<String>>(emptyList())
+
+    /** Genre weights captured from the last AniList manga fetch (tracks don't store genres). */
+    internal val _mangaGenreWeights = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** True once a provider list fetch has completed this process, so preferences may be recomputed. */
+    internal var hasLoadedUserLists: Boolean = false
 
     // Schedule
     internal val _airingSchedule = MutableStateFlow<Map<Int, List<AiringScheduleAnime>>>(emptyMap())
@@ -901,6 +920,9 @@ class MainViewModel : ViewModel() {
         // the total episode count of a FINISHED series. This catches series the user finished
         // elsewhere (AniList website, another client) whose status hasn't been refreshed locally.
         reconcileAllAnimeCompletions()
+
+        hasLoadedUserLists = true
+        refreshPersonalizedGenresIfNeeded()
 
         saveHomeDataToCache()
         return true

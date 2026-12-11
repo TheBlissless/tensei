@@ -67,6 +67,7 @@ internal suspend fun MainViewModel.fetchMalMangaList() {
 
     val entries = malApiService.getMangaList()
     val localTracker = mangaTrackManager ?: return
+    captureMalMangaGenreWeights(entries)
 
     for (entry in entries) {
         val malId = entry.node.id
@@ -89,6 +90,8 @@ internal suspend fun MainViewModel.fetchMalMangaList() {
     loadLocalMangaTracking()
     reconcileAllCompletions()
     loadMalMangaFavoritesFromCache()
+    hasLoadedUserLists = true
+    refreshPersonalizedGenresIfNeeded()
     saveHomeDataToCache()
 }
 

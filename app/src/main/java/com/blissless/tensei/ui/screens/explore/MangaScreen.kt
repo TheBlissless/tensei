@@ -140,6 +140,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import java.util.Locale
 import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.TenseiErrorBanner
+import com.blissless.tensei.ui.components.kitsuGenreIcon
+import com.blissless.tensei.ui.components.kitsuGenreLabel
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -376,47 +378,10 @@ fun MangaScreen(
 
             // No "Manga" header — sections flow directly.
             if (mangaExploreSections.isNotEmpty()) {
-                val sectionLabelMap = mapOf(
-                    "trending" to stringResource(R.string.explore_trending_now),
-                    "popular" to stringResource(R.string.explore_most_popular),
-                    "topRated" to stringResource(R.string.explore_top_rated),
-                    "favourites" to stringResource(R.string.explore_most_favourited),
-                    "action" to stringResource(R.string.explore_genre_action),
-                    "adventure" to stringResource(R.string.explore_genre_adventure),
-                    "romance" to stringResource(R.string.explore_genre_romance),
-                    "comedy" to stringResource(R.string.explore_genre_comedy),
-                    "drama" to stringResource(R.string.explore_genre_drama),
-                    "fantasy" to stringResource(R.string.explore_genre_fantasy),
-                    "mystery" to stringResource(R.string.explore_genre_mystery),
-                    "sci-fi" to stringResource(R.string.explore_genre_scifi),
-                    "seinen" to stringResource(R.string.explore_genre_seinen),
-                    "sliceOfLife" to stringResource(R.string.explore_genre_slice_of_life),
-                    "sports" to stringResource(R.string.explore_genre_sports),
-                    "supernatural" to stringResource(R.string.explore_genre_supernatural)
-                )
-                val mangaSectionOrder = listOf(
-                    "trending", "popular", "topRated", "favourites",
-                    "action", "adventure", "comedy", "drama", "fantasy", "mystery",
-                    "romance", "sci-fi", "seinen", "sliceOfLife", "sports", "supernatural"
-                )
-                val mangaSectionIconMap = mapOf(
-                    "trending" to Icons.Default.Whatshot,
-                    "popular" to Icons.Default.Favorite,
-                    "topRated" to Icons.Default.Star,
-                    "favourites" to Icons.Default.Bookmark,
-                    "action" to Icons.Default.Whatshot,
-                    "adventure" to Icons.Default.Landscape,
-                    "romance" to Icons.Default.Favorite,
-                    "comedy" to Icons.Default.SentimentSatisfied,
-                    "drama" to Icons.Default.Theaters,
-                    "fantasy" to Icons.Default.AutoAwesome,
-                    "mystery" to Icons.Default.Search,
-                    "sci-fi" to Icons.Default.Explore,
-                    "seinen" to Icons.AutoMirrored.Filled.MenuBook,
-                    "sliceOfLife" to Icons.Default.LocalCafe,
-                    "sports" to Icons.Default.SportsSoccer,
-                    "supernatural" to Icons.Default.NightsStay
-                )
+                val baseKeys = listOf("trending", "popular", "topRated", "favourites")
+                // Base rows first, then any genre rows in the order they were fetched.
+                // Personalized rows are keyed by Kitsu slugs (e.g. "science-fiction").
+                val mangaSectionOrder = baseKeys + mangaExploreSections.keys.filterNot { it in baseKeys }
 
                 // Featured carousel fed by the trending section (limited to 10 items).
                 val trendingList = mangaExploreSections["trending"].orEmpty().take(10)
@@ -452,7 +417,24 @@ fun MangaScreen(
                 mangaSectionOrder.forEachIndexed { sectionIndex, key ->
                     val list = mangaExploreSections[key].orEmpty()
                     if (list.isNotEmpty()) {
-                        val label = sectionLabelMap[key] ?: key.replaceFirstChar { it.uppercase() }
+                        val label = when (key) {
+                            "trending" -> stringResource(R.string.explore_trending_now)
+                            "popular" -> stringResource(R.string.explore_most_popular)
+                            "topRated" -> stringResource(R.string.explore_top_rated)
+                            "favourites" -> stringResource(R.string.explore_most_favourited)
+                            "sci-fi" -> kitsuGenreLabel("science-fiction")
+                            "sliceOfLife" -> kitsuGenreLabel("slice-of-life")
+                            else -> kitsuGenreLabel(key)
+                        }
+                        val sectionIcon = when (key) {
+                            "trending" -> Icons.Default.Whatshot
+                            "popular" -> Icons.Default.Favorite
+                            "topRated" -> Icons.Default.Star
+                            "favourites" -> Icons.Default.Bookmark
+                            "sci-fi" -> kitsuGenreIcon("science-fiction")
+                            "sliceOfLife" -> kitsuGenreIcon("slice-of-life")
+                            else -> kitsuGenreIcon(key)
+                        }
                         SectionTitle(
                             label,
                             list.size,
@@ -460,7 +442,7 @@ fun MangaScreen(
                             onClick = {
                                 openMangaCategory(
                                     label,
-                                    mangaSectionIconMap[key] ?: Icons.AutoMirrored.Filled.MenuBook,
+                                    sectionIcon,
                                     list
                                 )
                             }

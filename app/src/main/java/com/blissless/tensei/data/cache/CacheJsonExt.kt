@@ -92,7 +92,7 @@ fun CacheManager.saveExploreDataToCache(data: ExploreCacheData) {
 
 fun CacheManager.loadExploreDataFromCache(): ExploreCacheData? {
     val cachedData = sharedPreferences.getString(CacheManager.CACHE_EXPLORE_DATA, null)
-    if (cachedData != null && isCacheValid(CacheManager.CACHE_EXPLORE_TIME)) {
+    if (cachedData != null && isCacheValid(CacheManager.CACHE_EXPLORE_TIME, CacheManager.EXPLORE_CACHE_DURATION_MS)) {
         return try {
             json.decodeFromString<ExploreCacheData>(cachedData)
         } catch (e: Exception) { ErrorHandler.report("CacheManager", "operation failed, returning null", e); null }
@@ -111,7 +111,7 @@ fun CacheManager.saveMangaExploreToCache(sections: Map<String, List<MangaExplore
 
 fun CacheManager.loadMangaExploreFromCache(): Map<String, List<MangaExploreMedia>>? {
     val cachedData = sharedPreferences.getString(CacheManager.CACHE_MANGA_EXPLORE_DATA, null)
-    if (cachedData != null && isCacheValid(CacheManager.CACHE_MANGA_EXPLORE_TIME)) {
+    if (cachedData != null && isCacheValid(CacheManager.CACHE_MANGA_EXPLORE_TIME, CacheManager.EXPLORE_CACHE_DURATION_MS)) {
         return try {
             json.decodeFromString<Map<String, List<MangaExploreMedia>>>(cachedData)
         } catch (e: Exception) { ErrorHandler.report("CacheManager", "operation failed, returning null", e); null }

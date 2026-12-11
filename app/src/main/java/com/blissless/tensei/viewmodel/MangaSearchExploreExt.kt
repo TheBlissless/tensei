@@ -42,6 +42,7 @@ import kotlin.math.roundToInt
 import org.json.JSONObject
 import com.blissless.tensei.data.cache.saveMangaExploreToCache
 import com.blissless.tensei.data.cache.loadMangaExploreFromCache
+import com.blissless.tensei.data.cache.loadExploreDataFromCache
 import com.blissless.tensei.data.manga.fetchMangaExploreFromMal
 
 // Manga search and explore: simple + advanced search, explore fetching
@@ -117,7 +118,11 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false, force: Bool
     val token = authToken.value
     var usedMalFallback = false
     var usedKitsu = false
-    var sections = runCatching { kitsuExploreRepository?.fetchMangaExploreSections().orEmpty() }.getOrDefault(emptyMap())
+    // Personalize the genre rows from the user's lists when they are already loaded.
+    val preferredGenres = preferredGenreSlugsForFetch()
+    var sections = runCatching {
+        kitsuExploreRepository?.fetchMangaExploreSections(preferredGenres).orEmpty()
+    }.getOrDefault(emptyMap())
     if (sections.isNotEmpty()) {
         usedKitsu = true
     } else {
@@ -142,6 +147,12 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false, force: Bool
                 sections = merged
             }
         }
+    }
+    // Discard rows built from an outdated genre set; refetch with the newest preferences.
+    if (usedKitsu && preferredGenreSlugsForFetch() != preferredGenres) {
+        if (!silent) _isLoadingManga.value = false
+        fetchMangaExplore(silent = silent, force = true)
+        return
     }
     // Only overwrite existing data with a successful fetch - never wipe cached sections
     // with an empty response (network hiccup or API outage).
@@ -180,5 +191,14 @@ fun MainViewModel.restoreMangaExploreFromCache() {
     val cached = cacheManager.loadMangaExploreFromCache()
     if (!cached.isNullOrEmpty()) {
         _mangaExploreSections.value = cached
+    }
+    // The manga feed is personalized together with anime. On a cold start the manga
+    // restore can run before the anime feed restore, so make sure the genre slugs from
+    // the (still valid) anime cache are known before the manga refetch is scheduled.
+    if (_preferredGenreSlugs.value.isEmpty() && _personalizedAnimeGenres.value.isEmpty()) {
+        cacheManager.loadExploreDataFromCache()?.personalizedAnimeGenres?.takeIf { it.isNotEmpty() }?.let { rows ->
+            _personalizedAnimeGenres.value = rows
+            _preferredGenreSlugs.value = rows.map { it.slug }
+        }
     }
 }

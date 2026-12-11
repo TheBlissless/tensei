@@ -245,6 +245,7 @@ fun MainViewModel.logout() {
         _malAvatar.value = null
     }
     cacheManager.clearAllCaches()
+    clearPersonalization()
     _loginProvider.value = LoginProvider.NONE
     _userId.value = null; _userName.value = null; _userAvatar.value = null
     _userBanner.value = null; _userBio.value = null; _userSiteUrl.value = null; _userCreatedAt.value = null
@@ -267,6 +268,7 @@ fun MainViewModel.logoutProvider(target: LoginProvider) {
             userPreferences.clearToken()
             clearMangaUserData()
             cacheManager.clearAllCaches()
+            clearPersonalization()
             _userId.value = null; _userName.value = null; _userAvatar.value = null
             _userBanner.value = null; _userBio.value = null; _userSiteUrl.value = null; _userCreatedAt.value = null
             _currentlyWatching.value = emptyList(); _planningToWatch.value = emptyList()
@@ -290,6 +292,7 @@ fun MainViewModel.logoutProvider(target: LoginProvider) {
             _malUsername.value = null
             _malAvatar.value = null
             val anilistStillLoggedIn = userPreferences.authToken.value != null
+            if (!anilistStillLoggedIn) clearPersonalization()
             _loginProvider.value = if (anilistStillLoggedIn) LoginProvider.ANILIST else LoginProvider.NONE
         }
         LoginProvider.BOTH, LoginProvider.NONE -> {}
