@@ -76,6 +76,7 @@ import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.SectionAccentWidth
+import com.blissless.tensei.ui.theme.ratingBadgeColor
 import com.blissless.tensei.ui.theme.SectionStripeShape
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -347,6 +348,7 @@ fun HomeAnimeCard(
                         TenseiScrimChip(
                             text = rating.toString(),
                             leadingIcon = Icons.Default.Star,
+                            color = ratingBadgeColor(),
                         )
                     }
                 }

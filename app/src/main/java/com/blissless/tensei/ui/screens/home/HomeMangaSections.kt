@@ -115,6 +115,7 @@ import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.artworkGradient
+import com.blissless.tensei.ui.theme.ratingBadgeColor
 import com.blissless.tensei.ui.components.ContinueWatchingEpisodeRow
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.components.AppIconCircle
@@ -214,6 +215,7 @@ internal fun MangaHorizontalRow(
                                 TenseiScrimChip(
                                     text = rating.toString(),
                                     leadingIcon = Icons.Default.Star,
+                                    color = ratingBadgeColor(),
                                     modifier = Modifier.align(Alignment.TopEnd)
                                 )
                             }

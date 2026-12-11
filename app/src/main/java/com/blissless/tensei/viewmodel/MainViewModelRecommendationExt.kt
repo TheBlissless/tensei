@@ -59,9 +59,30 @@ private fun addGenres(scores: MutableMap<String, Int>, genres: List<String>, wei
 }
 
 /**
- * The ten Kitsu genre slugs that best describe the user's combined anime + manga
- * history. Returns an empty list when there is no usable list data (logged out/first run),
- * which makes the Explore screens fall back to their default genre rows.
+ * The five fixed genre rows shown above the personalized rows, in alphabetical order.
+ * They stay available on both Explore screens even when list data is missing.
+ */
+internal val FIXED_GENRE_SLUGS = listOf("action", "comedy", "drama", "fantasy", "romance")
+
+/**
+ * Orders the fixed five alphabetical genre rows first, followed by up to [limit]
+ * personalized genres. Returns an empty list when no personalized genre is left,
+ * which makes the Explore screens fall back to their complete fixed row set.
+ */
+private fun orderGenreSlugs(slugs: List<String>, limit: Int = 10): List<String> {
+    val personalized = slugs.filterNot { it in FIXED_GENRE_SLUGS }.distinct().take(limit)
+    return if (personalized.isEmpty()) emptyList() else FIXED_GENRE_SLUGS + personalized
+}
+
+/** Normalizes a cached slug list into the display/fetch order used by Explore. */
+internal fun normalizeGenreSlugs(slugs: List<String>, limit: Int = 10): List<String> =
+    orderGenreSlugs(slugs, limit)
+
+/**
+ * The top [limit] Kitsu genre slugs that best describe the user's combined anime + manga
+ * history, excluding the five fixed genre rows. Returns an empty list when there is no
+ * usable list data (logged out/first run), which makes the Explore screens fall back to
+ * their default genre rows.
  */
 internal fun MainViewModel.computeTopGenreSlugs(limit: Int = 10): List<String> {
     val scores = mutableMapOf<String, Int>()
@@ -104,10 +125,12 @@ internal fun MainViewModel.computeTopGenreSlugs(limit: Int = 10): List<String> {
         addMangaList(_mangaDropped.value, statusWeight("DROPPED"))
     }
 
-    return scores.entries
-        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-        .take(limit)
-        .map { it.key }
+    return orderGenreSlugs(
+        scores.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key },
+        limit
+    )
 }
 
 /** Genre slugs to use for the next Kitsu fetch. */
@@ -116,7 +139,10 @@ internal fun MainViewModel.preferredGenreSlugsForFetch(): List<String> {
     if (computed.isNotEmpty() || hasLoadedUserLists) {
         _preferredGenreSlugs.value = computed
     }
-    return _preferredGenreSlugs.value
+    val current = _preferredGenreSlugs.value
+    val normalized = normalizeGenreSlugs(current)
+    if (normalized != current) _preferredGenreSlugs.value = normalized
+    return normalized
 }
 
 /**

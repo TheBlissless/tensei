@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // Raw status hues. Used only where a plain Map<Color> is required (library
 // breakdowns). Prefer [statusColor], which is theme-aware.
@@ -103,4 +104,35 @@ val SurfaceWhite = Color(0xFFF8F8F8)
 
 /** The jigsaw piece blue of the app icon — brand accent for on-dark surfaces. */
 val AppIconBlue = Color(0xFF1B6BA4)
+
+/** Lighter variant of the app blue, used on dark surfaces. */
+val AppIconBlueLight = Color(0xFF60A5FA)
+
+/**
+ * The player-scrubber blue, adjusted for the current surface lightness.
+ *
+ * The scrubber uses the dark brand blue on light panels; on dark panels the lighter
+ * variant keeps the same accent readable. This mirrors the player's menu accent.
+ */
+@Composable
+@ReadOnlyComposable
+fun accentBlueOnSurface(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) AppIconBlue else AppIconBlueLight
+
+/**
+ * Highlight accent for section headers and schedule chrome.
+ *
+ * Semi-monochrome uses the player-scrubber blue; every other colour mode keeps
+ * the Material primary so the existing palettes are unchanged.
+ */
+@Composable
+@ReadOnlyComposable
+fun highlightAccentColor(): Color =
+    if (tenseiColors.semiMonochrome) accentBlueOnSurface() else MaterialTheme.colorScheme.primary
+
+/** Rating-chip colour: yellow in semi-monochrome, plain white over artwork otherwise. */
+@Composable
+@ReadOnlyComposable
+fun ratingBadgeColor(): Color =
+    if (tenseiColors.semiMonochrome) tenseiColors.rating else onArtworkColor()
 
