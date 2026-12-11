@@ -483,6 +483,24 @@ class MainViewModel : ViewModel() {
     internal val _scifiAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
     val scifiAnime: StateFlow<List<ExploreAnime>> = _scifiAnime.asStateFlow()
 
+    internal val _adventureAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val adventureAnime: StateFlow<List<ExploreAnime>> = _adventureAnime.asStateFlow()
+
+    internal val _dramaAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val dramaAnime: StateFlow<List<ExploreAnime>> = _dramaAnime.asStateFlow()
+
+    internal val _supernaturalAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val supernaturalAnime: StateFlow<List<ExploreAnime>> = _supernaturalAnime.asStateFlow()
+
+    internal val _sliceOfLifeAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val sliceOfLifeAnime: StateFlow<List<ExploreAnime>> = _sliceOfLifeAnime.asStateFlow()
+
+    internal val _mysteryAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val mysteryAnime: StateFlow<List<ExploreAnime>> = _mysteryAnime.asStateFlow()
+
+    internal val _sportsAnime = MutableStateFlow<List<ExploreAnime>>(emptyList())
+    val sportsAnime: StateFlow<List<ExploreAnime>> = _sportsAnime.asStateFlow()
+
     // Schedule
     internal val _airingSchedule = MutableStateFlow<Map<Int, List<AiringScheduleAnime>>>(emptyMap())
     val airingSchedule: StateFlow<Map<Int, List<AiringScheduleAnime>>> = _airingSchedule.asStateFlow()

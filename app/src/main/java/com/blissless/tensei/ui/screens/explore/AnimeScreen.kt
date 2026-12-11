@@ -40,13 +40,19 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.filled.SignalWifiOff
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Info
@@ -173,6 +179,12 @@ fun AnimeScreen(
     val comedyAnime by viewModel.comedyAnime.collectAsState()
     val fantasyAnime by viewModel.fantasyAnime.collectAsState()
     val scifiAnime by viewModel.scifiAnime.collectAsState()
+    val adventureAnime by viewModel.adventureAnime.collectAsState()
+    val dramaAnime by viewModel.dramaAnime.collectAsState()
+    val supernaturalAnime by viewModel.supernaturalAnime.collectAsState()
+    val sliceOfLifeAnime by viewModel.sliceOfLifeAnime.collectAsState()
+    val mysteryAnime by viewModel.mysteryAnime.collectAsState()
+    val sportsAnime by viewModel.sportsAnime.collectAsState()
     val isLoading by viewModel.isLoadingExplore.collectAsState()
     val apiError by viewModel.apiError.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
@@ -192,13 +204,22 @@ fun AnimeScreen(
     val filteredComedyAnime = comedyAnime
     val filteredFantasyAnime = fantasyAnime
     val filteredScifiAnime = scifiAnime
+    val filteredAdventureAnime = adventureAnime
+    val filteredDramaAnime = dramaAnime
+    val filteredSupernaturalAnime = supernaturalAnime
+    val filteredSliceOfLifeAnime = sliceOfLifeAnime
+    val filteredMysteryAnime = mysteryAnime
+    val filteredSportsAnime = sportsAnime
 
     // True once the AniList API has returned anything at all (anime batch or manga sections).
     val hasAnyExploreData = filteredFeaturedAnime.isNotEmpty() || filteredSeasonalAnime.isNotEmpty() ||
         filteredTopSeries.isNotEmpty() || filteredTopMovies.isNotEmpty() ||
         filteredActionAnime.isNotEmpty() || filteredRomanceAnime.isNotEmpty() ||
         filteredComedyAnime.isNotEmpty() || filteredFantasyAnime.isNotEmpty() ||
-        filteredScifiAnime.isNotEmpty()
+        filteredScifiAnime.isNotEmpty() || filteredAdventureAnime.isNotEmpty() ||
+        filteredDramaAnime.isNotEmpty() || filteredSupernaturalAnime.isNotEmpty() ||
+        filteredSliceOfLifeAnime.isNotEmpty() || filteredMysteryAnime.isNotEmpty() ||
+        filteredSportsAnime.isNotEmpty()
 
     val exploreDataSource by viewModel.exploreDataSource.collectAsState()
 
@@ -853,10 +874,16 @@ fun AnimeScreen(
             // Genre Sections (alphabetical order)
             val genreSections = listOf(
                 Triple(stringResource(R.string.explore_genre_action), filteredActionAnime, Icons.Default.Whatshot),
+                Triple(stringResource(R.string.explore_genre_adventure), filteredAdventureAnime, Icons.Default.Landscape),
                 Triple(stringResource(R.string.explore_genre_comedy), filteredComedyAnime, Icons.Default.SentimentSatisfied),
+                Triple(stringResource(R.string.explore_genre_drama), filteredDramaAnime, Icons.Default.Theaters),
                 Triple(stringResource(R.string.explore_genre_fantasy), filteredFantasyAnime, Icons.Default.AutoAwesome),
+                Triple(stringResource(R.string.explore_genre_mystery), filteredMysteryAnime, Icons.Default.Search),
                 Triple(stringResource(R.string.explore_genre_romance), filteredRomanceAnime, Icons.Default.Favorite),
-                Triple(stringResource(R.string.explore_genre_scifi), filteredScifiAnime, Icons.Default.Explore)
+                Triple(stringResource(R.string.explore_genre_scifi), filteredScifiAnime, Icons.Default.Explore),
+                Triple(stringResource(R.string.explore_genre_slice_of_life), filteredSliceOfLifeAnime, Icons.Default.LocalCafe),
+                Triple(stringResource(R.string.explore_genre_sports), filteredSportsAnime, Icons.Default.SportsSoccer),
+                Triple(stringResource(R.string.explore_genre_supernatural), filteredSupernaturalAnime, Icons.Default.NightsStay)
             )
             genreSections.forEachIndexed { index, (genreTitle, genreList, genreIcon) ->
                 GenreSection(

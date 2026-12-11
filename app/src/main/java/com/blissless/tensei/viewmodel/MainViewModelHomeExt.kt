@@ -367,6 +367,12 @@ fun MainViewModel.updateExploreState(data: ExploreCacheData) {
     _comedyAnime.value = data.comedyAnime
     _fantasyAnime.value = data.fantasyAnime
     _scifiAnime.value = data.scifiAnime
+    _adventureAnime.value = data.adventureAnime
+    _dramaAnime.value = data.dramaAnime
+    _supernaturalAnime.value = data.supernaturalAnime
+    _sliceOfLifeAnime.value = data.sliceOfLifeAnime
+    _mysteryAnime.value = data.mysteryAnime
+    _sportsAnime.value = data.sportsAnime
 }
 
 fun MainViewModel.loadAiringScheduleCache() {
@@ -401,7 +407,13 @@ fun MainViewModel.saveExploreDataToCache() = cacheManager.saveExploreDataToCache
     romanceAnime = _romanceAnime.value,
     comedyAnime = _comedyAnime.value,
     fantasyAnime = _fantasyAnime.value,
-    scifiAnime = _scifiAnime.value
+    scifiAnime = _scifiAnime.value,
+    adventureAnime = _adventureAnime.value,
+    dramaAnime = _dramaAnime.value,
+    supernaturalAnime = _supernaturalAnime.value,
+    sliceOfLifeAnime = _sliceOfLifeAnime.value,
+    mysteryAnime = _mysteryAnime.value,
+    sportsAnime = _sportsAnime.value
 ))
 
 fun MainViewModel.refreshHome(force: Boolean = false) {

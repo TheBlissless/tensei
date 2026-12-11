@@ -13,6 +13,12 @@
     <string name="explore_genre_romance">Romance</string>
     <string name="explore_genre_scifi">Sci-Fi</string>
     <string name="explore_genre_seinen">Seinen</string>
+    <string name="explore_genre_adventure">Adventure</string>
+    <string name="explore_genre_drama">Drama</string>
+    <string name="explore_genre_supernatural">Supernatural</string>
+    <string name="explore_genre_slice_of_life">Slice of Life</string>
+    <string name="explore_genre_mystery">Mystery</string>
+    <string name="explore_genre_sports">Sports</string>
     <string name="explore_format_movie">Movie</string>
     <string name="explore_format_series">Series</string>
     <string name="explore_format_novel">Novel</string>

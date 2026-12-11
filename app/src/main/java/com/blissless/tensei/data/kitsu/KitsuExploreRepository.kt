@@ -58,7 +58,13 @@ class KitsuExploreRepository(
             "romance" to mapOf("filter[categories]" to "romance", "sort" to "-user_count"),
             "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
             "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
-            "scifi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count")
+            "scifi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
+            "adventure" to mapOf("filter[categories]" to "adventure", "sort" to "-user_count"),
+            "drama" to mapOf("filter[categories]" to "drama", "sort" to "-user_count"),
+            "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count"),
+            "sliceOfLife" to mapOf("filter[categories]" to "slice-of-life", "sort" to "-user_count"),
+            "mystery" to mapOf("filter[categories]" to "mystery", "sort" to "-user_count"),
+            "sports" to mapOf("filter[categories]" to "sports", "sort" to "-user_count")
         )
         fetchSections(defs, "anime").mapValues { (_, items) -> items.map { it.toExploreMedia() } }.filterValues { it.isNotEmpty() }
     }
@@ -74,7 +80,13 @@ class KitsuExploreRepository(
             "comedy" to mapOf("filter[categories]" to "comedy", "sort" to "-user_count"),
             "fantasy" to mapOf("filter[categories]" to "fantasy", "sort" to "-user_count"),
             "sci-fi" to mapOf("filter[categories]" to "science-fiction", "sort" to "-user_count"),
-            "seinen" to mapOf("filter[categories]" to "seinen", "sort" to "-user_count")
+            "seinen" to mapOf("filter[categories]" to "seinen", "sort" to "-user_count"),
+            "adventure" to mapOf("filter[categories]" to "adventure", "sort" to "-user_count"),
+            "drama" to mapOf("filter[categories]" to "drama", "sort" to "-user_count"),
+            "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count"),
+            "sliceOfLife" to mapOf("filter[categories]" to "slice-of-life", "sort" to "-user_count"),
+            "mystery" to mapOf("filter[categories]" to "mystery", "sort" to "-user_count"),
+            "sports" to mapOf("filter[categories]" to "sports", "sort" to "-user_count")
         )
         fetchSections(defs, "manga").mapValues { (_, items) -> items.map { it.toMangaExploreMedia() } }.filterValues { it.isNotEmpty() }
     }

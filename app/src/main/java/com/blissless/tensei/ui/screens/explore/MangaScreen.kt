@@ -47,12 +47,17 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.filled.SignalWifiOff
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Info
@@ -377,15 +382,22 @@ fun MangaScreen(
                     "topRated" to stringResource(R.string.explore_top_rated),
                     "favourites" to stringResource(R.string.explore_most_favourited),
                     "action" to stringResource(R.string.explore_genre_action),
+                    "adventure" to stringResource(R.string.explore_genre_adventure),
                     "romance" to stringResource(R.string.explore_genre_romance),
                     "comedy" to stringResource(R.string.explore_genre_comedy),
+                    "drama" to stringResource(R.string.explore_genre_drama),
                     "fantasy" to stringResource(R.string.explore_genre_fantasy),
+                    "mystery" to stringResource(R.string.explore_genre_mystery),
                     "sci-fi" to stringResource(R.string.explore_genre_scifi),
-                    "seinen" to stringResource(R.string.explore_genre_seinen)
+                    "seinen" to stringResource(R.string.explore_genre_seinen),
+                    "sliceOfLife" to stringResource(R.string.explore_genre_slice_of_life),
+                    "sports" to stringResource(R.string.explore_genre_sports),
+                    "supernatural" to stringResource(R.string.explore_genre_supernatural)
                 )
                 val mangaSectionOrder = listOf(
                     "trending", "popular", "topRated", "favourites",
-                    "action", "comedy", "fantasy", "romance", "sci-fi", "seinen"
+                    "action", "adventure", "comedy", "drama", "fantasy", "mystery",
+                    "romance", "sci-fi", "seinen", "sliceOfLife", "sports", "supernatural"
                 )
                 val mangaSectionIconMap = mapOf(
                     "trending" to Icons.Default.Whatshot,
@@ -393,11 +405,17 @@ fun MangaScreen(
                     "topRated" to Icons.Default.Star,
                     "favourites" to Icons.Default.Bookmark,
                     "action" to Icons.Default.Whatshot,
+                    "adventure" to Icons.Default.Landscape,
                     "romance" to Icons.Default.Favorite,
                     "comedy" to Icons.Default.SentimentSatisfied,
+                    "drama" to Icons.Default.Theaters,
                     "fantasy" to Icons.Default.AutoAwesome,
+                    "mystery" to Icons.Default.Search,
                     "sci-fi" to Icons.Default.Explore,
-                    "seinen" to Icons.AutoMirrored.Filled.MenuBook
+                    "seinen" to Icons.AutoMirrored.Filled.MenuBook,
+                    "sliceOfLife" to Icons.Default.LocalCafe,
+                    "sports" to Icons.Default.SportsSoccer,
+                    "supernatural" to Icons.Default.NightsStay
                 )
 
                 // Featured carousel fed by the trending section (limited to 10 items).

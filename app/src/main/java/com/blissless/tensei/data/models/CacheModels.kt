@@ -123,7 +123,14 @@ data class ExploreCacheData(
     val romanceAnime: List<ExploreAnime>,
     val comedyAnime: List<ExploreAnime>,
     val fantasyAnime: List<ExploreAnime>,
-    val scifiAnime: List<ExploreAnime>
+    val scifiAnime: List<ExploreAnime>,
+    /** Extra Kitsu-driven genre rows — defaults keep older caches loadable. */
+    val adventureAnime: List<ExploreAnime> = emptyList(),
+    val dramaAnime: List<ExploreAnime> = emptyList(),
+    val supernaturalAnime: List<ExploreAnime> = emptyList(),
+    val sliceOfLifeAnime: List<ExploreAnime> = emptyList(),
+    val mysteryAnime: List<ExploreAnime> = emptyList(),
+    val sportsAnime: List<ExploreAnime> = emptyList()
 )
 
 

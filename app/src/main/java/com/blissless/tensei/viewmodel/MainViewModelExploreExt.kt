@@ -139,6 +139,12 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
             val comedyMapped = (kitsuSections["comedy"] ?: emptyList()).map { mapExploreMedia(it) }
             val fantasyMapped = (kitsuSections["fantasy"] ?: emptyList()).map { mapExploreMedia(it) }
             val scifiMapped = (kitsuSections["scifi"] ?: emptyList()).map { mapExploreMedia(it) }
+            val adventureMapped = (kitsuSections["adventure"] ?: emptyList()).map { mapExploreMedia(it) }
+            val dramaMapped = (kitsuSections["drama"] ?: emptyList()).map { mapExploreMedia(it) }
+            val supernaturalMapped = (kitsuSections["supernatural"] ?: emptyList()).map { mapExploreMedia(it) }
+            val sliceOfLifeMapped = (kitsuSections["sliceOfLife"] ?: emptyList()).map { mapExploreMedia(it) }
+            val mysteryMapped = (kitsuSections["mystery"] ?: emptyList()).map { mapExploreMedia(it) }
+            val sportsMapped = (kitsuSections["sports"] ?: emptyList()).map { mapExploreMedia(it) }
 
             if (seasonalMapped.isNotEmpty()) _featuredAnime.value = seasonalMapped
             if (featuredMapped.isNotEmpty()) _seasonalAnime.value = featuredMapped
@@ -149,6 +155,12 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
             if (comedyMapped.isNotEmpty()) _comedyAnime.value = comedyMapped
             if (fantasyMapped.isNotEmpty()) _fantasyAnime.value = fantasyMapped
             if (scifiMapped.isNotEmpty()) _scifiAnime.value = scifiMapped
+            if (adventureMapped.isNotEmpty()) _adventureAnime.value = adventureMapped
+            if (dramaMapped.isNotEmpty()) _dramaAnime.value = dramaMapped
+            if (supernaturalMapped.isNotEmpty()) _supernaturalAnime.value = supernaturalMapped
+            if (sliceOfLifeMapped.isNotEmpty()) _sliceOfLifeAnime.value = sliceOfLifeMapped
+            if (mysteryMapped.isNotEmpty()) _mysteryAnime.value = mysteryMapped
+            if (sportsMapped.isNotEmpty()) _sportsAnime.value = sportsMapped
 
             // Persist the Kitsu snapshot exactly like the AniList path below does. Without
             // this the cache kept the pre-Kitsu (AniList) sections forever, so every cold
