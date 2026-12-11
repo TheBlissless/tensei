@@ -70,6 +70,7 @@
     <string name="explore_episode_count_one">%1$d ep</string>
     <string name="explore_episode_count_other">%1$d eps</string>
     <string name="explore_chapter_short">Ch. %1$d</string>
+    <string name="explore_ongoing">Ongoing</string>
     <string name="explore_anime_not_found">Anime not found - ID: %1$d</string>
     <string name="explore_error">Error: %1$s</string>
 </resources>

@@ -164,7 +164,13 @@ internal fun MangaHorizontalRow(
     ) {
         itemsIndexed(mangaList) { _, manga ->
             val displayTitle = if (preferEnglishTitles && !manga.titleEnglish.isNullOrEmpty()) manga.titleEnglish else manga.title
+            // Ongoing series have no meaningful total: the track's count is whatever the
+            // reader's chapter-list fetch ported over, so the rail shows the user's
+            // current chapter over "?" instead of a possibly-stale number.
+            val isOngoing = manga.status == "RELEASING"
             val progressText = when {
+                isOngoing && manga.progress > 0 -> stringResource(R.string.home_chapters_progress_ongoing, manga.progress)
+                isOngoing -> stringResource(R.string.home_ongoing)
                 manga.totalChapters > 0 && manga.progress > 0 -> "${manga.progress} / ${manga.totalChapters}"
                 manga.totalChapters > 0 -> stringResource(R.string.home_chapter_count, manga.totalChapters)
                 manga.progress > 0 -> stringResource(R.string.home_chapter_number, manga.progress)
@@ -291,6 +297,9 @@ private fun MangaContinueReadingCard(
     val progressLabel = when {
         currentPage != null -> stringResource(R.string.home_page_of, currentPage, pageTotal)
         hasScrollProgress -> stringResource(R.string.home_percent_read, (scrollProgress * 100).toInt())
+        // Ongoing series: the user's chapter over "?" — the track's total is just the
+        // count the reader's chapter-list fetch ported over, never a confirmed final.
+        manga.status == "RELEASING" -> stringResource(R.string.home_chapters_progress_ongoing, manga.progress)
         manga.totalChapters > 0 -> stringResource(R.string.home_chapters_progress, manga.progress, manga.totalChapters)
         else -> stringResource(R.string.home_reading)
     }

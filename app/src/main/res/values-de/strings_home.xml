@@ -26,6 +26,8 @@
     <string name="home_chapter_number">Kap. %1$d</string>
     <string name="home_chapter_count">%1$d Kap.</string>
     <string name="home_chapters_progress">%1$d / %2$d Kap.</string>
+    <string name="home_chapters_progress_ongoing">%1$d / ?</string>
+    <string name="home_ongoing">Laufend</string>
     <string name="home_page_of">Seite %1$d von %2$d</string>
     <string name="home_percent_read">%1$d%% gelesen</string>
     <string name="home_reading">Am Lesen</string>

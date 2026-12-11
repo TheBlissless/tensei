@@ -132,6 +132,7 @@ import kotlinx.coroutines.Job
 import com.blissless.tensei.ui.components.TenseiErrorBanner
 import com.blissless.tensei.ui.components.kitsuGenreIcon
 import com.blissless.tensei.ui.components.kitsuGenreLabel
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.viewmodel.retryExploreFromMalFallback
@@ -994,7 +995,9 @@ private fun GenreSection(
     if (animeList.isEmpty() && !isLoading) return
 
     Column {
-        SectionTitle(title, animeList.size, isOled, onClick = onSectionClick)
+        // Genre rows carry the player-scrubber blue accent in semi-monochrome so they
+        // stand out from the neutral seasonal / top-rated headers above them.
+        SectionTitle(title, animeList.size, isOled, accent = highlightAccentColor(), onClick = onSectionClick)
         if (animeList.isNotEmpty()) {
             ExploreAnimeHorizontalList(
                 animeList = animeList,

@@ -59,6 +59,9 @@ internal fun toMangaMedia(track: MangaTrack): MangaMedia {
         progress = track.progress.toInt(),
         totalChapters = track.totalChapters,
         totalVolumes = track.totalVolumes,
+        // AniList media status (RELEASING / FINISHED / ...). The Home rows need it to
+        // tell ongoing series, whose total chapter count is never final.
+        status = track.mediaStatus ?: "",
         listStatus = track.status,
         listEntryId = track.listEntryId,
         malId = track.malId,

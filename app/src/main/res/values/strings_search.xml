@@ -33,6 +33,7 @@
     <string name="search_load_more">Load More</string>
     <string name="search_anime_not_found">Anime not found</string>
     <string name="search_chapter_count">%1$d ch.</string>
+    <string name="search_ongoing">Ongoing</string>
     <string name="search_episode_count">%1$d eps</string>
     <string name="search_select_genres">Select Genres</string>
     <string name="search_select_tags">Select Tags</string>

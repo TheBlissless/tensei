@@ -88,6 +88,7 @@ import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.statusColor
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.theme.StatusLabels
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -485,10 +486,12 @@ fun ScheduleScreen(
                             }
                         },
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    // Schedule chrome picks up the player-scrubber blue in semi-monochrome:
+                    // the selected day's fill and today's border both read as one accent.
+                    color = if (isSelected) highlightAccentColor() else MaterialTheme.colorScheme.surface,
                     tonalElevation = if (isSelected) 0.dp else 2.dp,
                     border = when {
-                        isToday -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                        isToday -> BorderStroke(2.dp, highlightAccentColor())
                         isSelected -> null
                         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     }

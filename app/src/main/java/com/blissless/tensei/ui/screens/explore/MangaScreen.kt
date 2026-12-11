@@ -117,6 +117,7 @@ import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.manga.MangaStatusDialog
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.tenseiColors
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.util.ErrorHandler
 import com.blissless.tensei.viewmodel.fetchMangaExplore
 import com.blissless.tensei.viewmodel.isLoadingManga
@@ -435,10 +436,14 @@ fun MangaScreen(
                             "sliceOfLife" -> kitsuGenreIcon("slice-of-life")
                             else -> kitsuGenreIcon(key)
                         }
+                        // Genre rows carry the player-scrubber blue accent in semi-monochrome;
+                        // the four base rows (trending/popular/top-rated/favourites) keep the
+                        // Material primary like the anime screen's seasonal headers.
                         SectionTitle(
                             label,
                             list.size,
                             isOled,
+                            accent = if (key !in baseKeys) highlightAccentColor() else MaterialTheme.colorScheme.primary,
                             onClick = {
                                 openMangaCategory(
                                     label,

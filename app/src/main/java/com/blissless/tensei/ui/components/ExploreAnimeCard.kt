@@ -277,8 +277,11 @@ fun ExploreAnimeCard(
         playButtonContainerColor
     }
 
-    val episodeText = remember(anime.latestEpisode, anime.episodes) {
+    // Ongoing anime carry an "Ongoing" badge instead of an episode count: while a series
+    // is releasing the number is provisional, so a label reads clearer than "Ep 12".
+    val episodeText = remember(anime.latestEpisode, anime.episodes, anime.status) {
         when {
+            anime.status == "RELEASING" -> context.getString(R.string.explore_ongoing)
             anime.latestEpisode != null && anime.latestEpisode > 0 -> context.getString(R.string.explore_episode_short, anime.latestEpisode)
             anime.episodes > 0 -> context.getString(
                 if (anime.episodes == 1) R.string.explore_episode_count_one else R.string.explore_episode_count_other,

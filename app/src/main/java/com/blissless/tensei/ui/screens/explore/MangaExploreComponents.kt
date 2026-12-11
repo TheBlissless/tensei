@@ -302,14 +302,22 @@ internal fun MangaExploreHorizontalRow(
                             }
                         }
 
-                        manga.chapters?.let { ch ->
+                        // Ongoing manga carry an "Ongoing" badge instead of a chapter count:
+                        // while the series is releasing the count is provisional.
+                        val chapterCount = manga.chapters
+                        val chapterBadgeText = when {
+                            manga.status == "RELEASING" -> stringResource(R.string.explore_ongoing)
+                            chapterCount != null && chapterCount > 0 -> stringResource(R.string.explore_chapter_short, chapterCount)
+                            else -> null
+                        }
+                        if (chapterBadgeText != null) {
                             Surface(
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 color = Color.Black.copy(alpha = 0.65f)
                             ) {
                                 Text(
-                                    text = stringResource(R.string.explore_chapter_short, ch),
+                                    text = chapterBadgeText,
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,

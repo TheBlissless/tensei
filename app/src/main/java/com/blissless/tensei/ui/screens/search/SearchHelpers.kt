@@ -195,5 +195,8 @@ internal fun animeMeta(anime: ExploreAnime): String = listOfNotNull(
 internal fun mangaMeta(manga: MangaExploreMedia): String = listOfNotNull(
     manga.format?.replace("_", " "),
     (manga.seasonYear ?: manga.startDate?.year)?.toString(),
-    manga.chapters?.takeIf { it > 0 }?.let { stringResource(R.string.search_chapter_count, it) },
+    // Ongoing manga show "Ongoing" in place of the chapter count — while a series
+    // is releasing the count is provisional (and usually missing from AniList).
+    if (manga.status == "RELEASING") stringResource(R.string.search_ongoing)
+    else manga.chapters?.takeIf { it > 0 }?.let { stringResource(R.string.search_chapter_count, it) },
 ).joinToString("  \u2022  ")

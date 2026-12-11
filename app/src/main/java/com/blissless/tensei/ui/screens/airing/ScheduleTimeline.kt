@@ -88,6 +88,8 @@ import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.statusColor
+import com.blissless.tensei.ui.theme.highlightAccentColor
+import com.blissless.tensei.ui.theme.tenseiColors
 import com.blissless.tensei.ui.theme.StatusLabels
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -218,9 +220,15 @@ private fun HourHeaderItem(timeString: String) {
     val dotSize = 14.dp
     val primaryColor = MaterialTheme.colorScheme.primary
     val isMonochrome = primaryColor.red == primaryColor.green && primaryColor.green == primaryColor.blue
-    val dotColor = if (isMonochrome && primaryColor.red > 0.5f) Color.White
-        else if (isMonochrome) MaterialTheme.colorScheme.onSurface
-        else MaterialTheme.colorScheme.secondary
+    // Semi-monochrome swaps the neutral timeline dot for the player-scrubber blue so the
+    // hours read like the day chips above them; other colour modes keep the old neutral
+    // handling.
+    val dotColor = when {
+        tenseiColors.semiMonochrome -> highlightAccentColor()
+        isMonochrome && primaryColor.red > 0.5f -> Color.White
+        isMonochrome -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.secondary
+    }
 
     var rowHeightPx by remember { mutableFloatStateOf(0f) }
 
