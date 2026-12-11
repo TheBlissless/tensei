@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.SignalWifiOff
@@ -97,6 +98,7 @@ import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
 import com.blissless.tensei.ui.dialogs.OfflineFavoritesDialog
+import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.screens.manga.MangaStatusDialog
 import com.blissless.tensei.ui.screens.episode.RichEpisodeScreen
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
@@ -175,7 +177,7 @@ internal fun MangaHorizontalRow(
                     modifier = Modifier
                         .height(195.dp)
                         .clip(Radius.posterShape)
-                        .clickable { onMangaClick(manga) }
+                        .clickable { onMangaInfoClick(manga) }
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AsyncImage(
@@ -208,12 +210,13 @@ internal fun MangaHorizontalRow(
                                     )
                                 }
                             }
-                            FilledTonalIconButton(
-                                onClick = { onMangaInfoClick(manga) },
-                                modifier = Modifier.align(Alignment.TopEnd).size(30.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.Black.copy(alpha = 0.5f), contentColor = Color.White)
-                            ) { Icon(imageVector = Icons.Outlined.Info, contentDescription = stringResource(R.string.home_info_content_description), modifier = Modifier.size(16.dp)) }
+                            userScoreToDisplay(manga.userScore)?.takeIf { it > 0 }?.let { rating ->
+                                TenseiScrimChip(
+                                    text = rating.toString(),
+                                    leadingIcon = Icons.Default.Star,
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                )
+                            }
                         }
                     }
                 }

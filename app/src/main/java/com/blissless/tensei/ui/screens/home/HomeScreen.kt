@@ -486,8 +486,8 @@ fun HomeScreen(
                     if (isLoading && allListsEmpty && activeMangaContinueReading.isEmpty()) {
                         LoadingSkeleton()
                     } else {
-                        val onAnimeClick: (AnimeMedia, HomeAnimeCardBounds?) -> Unit = { anime, _ -> selectedAnime = anime; showEpisodeSheet = true }
-                        val onInfoClick: (AnimeMedia, HomeAnimeCardBounds?) -> Unit = { anime, bounds ->
+                        // Tapping any anime card on Home always opens its detailed screen.
+                        val onAnimeClick: (AnimeMedia, HomeAnimeCardBounds?) -> Unit = { anime, bounds ->
                             val cardBounds = bounds?.let {
                                 MainViewModel.CardBounds(anime.id, anime.cover, it.bounds)
                             }
@@ -497,6 +497,7 @@ fun HomeScreen(
                             if (firstAnime == null) firstAnime = anime
                             showDetailedAnimeScreen = true
                         }
+                        val onInfoClick: (AnimeMedia, HomeAnimeCardBounds?) -> Unit = onAnimeClick
 
                         Column {
                             if (continueWatchingEpisodes.isNotEmpty()) {

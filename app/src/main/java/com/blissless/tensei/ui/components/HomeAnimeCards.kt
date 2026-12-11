@@ -30,7 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -72,6 +72,7 @@ import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.ContinueWatchingEntry
 import com.blissless.tensei.data.models.TmdbEpisode
+import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.SectionAccentWidth
@@ -242,10 +243,6 @@ horizontalArrangement = Arrangement.spacedBy(Spacing.railItem),
                         onClick = { bounds ->
                             viewModel?.setHomeAnimeCardBounds(anime.id, anime.cover, bounds?.bounds)
                             onAnimeClick(anime, bounds)
-                        },
-                        onInfoClick = { bounds ->
-                            viewModel?.setHomeAnimeCardBounds(anime.id, anime.cover, bounds?.bounds)
-                            onInfoClick(anime, bounds)
                         }
                     )
                 }
@@ -266,7 +263,6 @@ fun HomeAnimeCard(
     disableMaterialColors: Boolean = false,
     showProgressBar: Boolean = true,
     onClick: (HomeAnimeCardBounds?) -> Unit,
-    onInfoClick: (HomeAnimeCardBounds?) -> Unit = {}
 ) {
     val context = LocalContext.current
     var cardBounds by remember { mutableStateOf<android.graphics.RectF?>(null) }
@@ -336,7 +332,7 @@ fun HomeAnimeCard(
                         .background(artworkGradient(0f, 0.85f))
                 )
 
-                // Top Row: Episode Counter (left) + Info Button (right)
+                // Top Row: episode counter (left) + the user's own list rating (right).
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -347,13 +343,12 @@ fun HomeAnimeCard(
                 ) {
                     TenseiScrimChip(text = progressText)
 
-                    TenseiOverlayAction(
-                        icon = Icons.Outlined.Info,
-                        contentDescription = stringResource(R.string.comp_anime_info),
-                        onClick = {
-                            onInfoClick(cardBounds?.let { HomeAnimeCardBounds(anime.id, anime.cover, it) })
-                        },
-                    )
+                    userScoreToDisplay(anime.userScore)?.takeIf { it > 0 }?.let { rating ->
+                        TenseiScrimChip(
+                            text = rating.toString(),
+                            leadingIcon = Icons.Default.Star,
+                        )
+                    }
                 }
 
                 // Bottom progress bar
