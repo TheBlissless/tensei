@@ -139,9 +139,14 @@ fun RichEpisodeScreen(
     // AniList leaves `episodes` null for long-running airing series (One Piece),
     // and stale/offline list entries carry no nextAiringEpisode — both count
     // signals then read 0 and the sheet collapsed to a single card that even
-    // refused to play ("episode has not aired yet"). When the entry knows
-    // nothing, ask AniList directly for the count once.
-    val needsAniListCount = anime.totalEpisodes <= 0 && (anime.latestEpisode ?: 0) <= 0
+    // refused to play ("episode has not aired yet"). MAL list entries never carry
+    // airing data either, so a releasing show without a latest-episode count also
+    // asks AniList for it — otherwise unaired episodes render as playable. The
+    // lookup queries AniList by its own id, so it is skipped for bare MAL-id
+    // entries (that id would resolve to an unrelated series in AniList numbering).
+    val idIsAniList = anime.malId != anime.id
+    val needsAniListCount = idIsAniList && (anime.latestEpisode ?: 0) <= 0 &&
+            (anime.totalEpisodes <= 0 || anime.status == "RELEASING")
     var anilistEpisodeCount by remember { mutableStateOf<Pair<Int?, Int?>?>(null) }
     var anilistCountDone by remember { mutableStateOf(!needsAniListCount) }
     LaunchedEffect(anime.id) {
@@ -350,9 +355,11 @@ fun RichEpisodeScreen(
         } else 0
         maxOf(metadataEpisodeCount, tmdbMax, extensionMax, magnetMax)
     }
-    // "Released" floor for the playable/aired check: AniList's count when the list
-    // entry had none, or however many episodes TMDB actually lists.
-    val airedFloor = maxOf(released, tmdbCountFloor)
+    // "Released" floor for the playable/aired check: strictly the latest episode
+    // AniList/MAL say has aired. TMDB routinely lists future episodes before they
+    // broadcast — those must stay greyed out, so the TMDB count may only be trusted
+    // when no tracker count is available at all (offline entry, failed lookup).
+    val airedFloor = if (released > 0) released else tmdbCountFloor
     val displayEpisodes = remember(tmdbEpisodes, effectiveEpisodeCount, spoilerCutoff, isMagnetActive, isMagnetReady, isExtensionReady, selectedExtensionPkg, isStreamActive) {
         val base = tmdbEpisodes.filter { it.episode <= effectiveEpisodeCount && it.episode <= spoilerCutoff }
         when {

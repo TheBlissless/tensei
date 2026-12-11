@@ -17,10 +17,8 @@
     <string name="settings_group_account_desc">Login, tracking, and sync settings</string>
     <string name="settings_group_general">General</string>
     <string name="settings_group_general_desc">Startup screen and content preferences</string>
-    <string name="settings_group_stream">Stream Settings</string>
-    <string name="settings_group_stream_desc">Streaming method, audio, and buffering</string>
     <string name="settings_group_player">Player Settings</string>
-    <string name="settings_group_player_desc">Playback controls and skipping</string>
+    <string name="settings_group_player_desc">Streaming, playback controls, and skipping</string>
     <string name="settings_group_reader">Reader Settings</string>
     <string name="settings_group_reader_desc">Manga reading preferences</string>
     <string name="settings_group_extensions">Extensions</string>

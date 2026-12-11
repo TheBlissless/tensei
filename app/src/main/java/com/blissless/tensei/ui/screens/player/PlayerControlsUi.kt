@@ -301,7 +301,8 @@ fun BoxScope.PlayerControlsUi(
                                 Box {
                                     Surface(
                                         shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
-                                        color = if (isCompact) Color.Transparent else Color.Black.copy(alpha = 0.5f),
+                                        color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+                                        border = if (isCompact) null else PlayerGlassBorder,
                                         onClick = { s.showServerMenu = true }
                                     ) {
                                     Row(
@@ -432,7 +433,8 @@ fun BoxScope.PlayerControlsUi(
                                 Box {
                                     Surface(
                                         shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
-                                        color = if (isCompact) Color.Transparent else Color.Black.copy(alpha = 0.5f),
+                                        color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+                                        border = if (isCompact) null else PlayerGlassBorder,
                                         onClick = { s.showSubtitleMenu = true }
                                     ) {
                                         Row(
@@ -569,16 +571,25 @@ fun BoxScope.PlayerControlsUi(
 
                             // Fullscreen toggle — placed directly right of the settings icon
                             // in both the fullscreen and the minimized (compact) top bar.
-                            IconButton(
-                                onClick = { toggleFullscreen() },
-                                modifier = Modifier.size(if (isCompact) 30.dp else 40.dp)
+                            // Glassy chrome like its neighbours (compact keeps the bare icon).
+                            Surface(
+                                shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
+                                color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+                                border = if (isCompact) null else PlayerGlassBorder,
+                                onClick = { toggleFullscreen() }
                             ) {
-                                Icon(
-                                    imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                    contentDescription = if (isFullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_fullscreen),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(if (isCompact) 18.dp else 24.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = if (isCompact) 6.dp else 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                        contentDescription = if (isFullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_fullscreen),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(if (isCompact) 14.dp else 18.dp)
+                                    )
+                                }
                             }
 
                         }
@@ -600,7 +611,7 @@ fun BoxScope.PlayerControlsUi(
                     ) {
                         IconButton(
                             onClick = { onPreviousEpisode?.invoke() },
-                            modifier = Modifier.size(if (isCompact) 40.dp else 56.dp).then(if (!isCompact) Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape) else Modifier).alpha(if (onPreviousEpisode != null && !isLoadingStream && !s.isChangingServer) 1f else 0.3f),
+                            modifier = Modifier.size(if (isCompact) 40.dp else 56.dp).then(if (!isCompact) Modifier.playerGlass(CircleShape) else Modifier).alpha(if (onPreviousEpisode != null && !isLoadingStream && !s.isChangingServer) 1f else 0.3f),
                             enabled = onPreviousEpisode != null && !isLoadingStream && !s.isChangingServer
                         ) {
                             Icon(Icons.Default.SkipPrevious, stringResource(R.string.player_previous_episode), tint = Color.White, modifier = Modifier.size(if (isCompact) 24.dp else 32.dp))
@@ -616,7 +627,7 @@ fun BoxScope.PlayerControlsUi(
                                     if (s.isPlaying) engine.pause() else engine.play()
                                 }
                             },
-                            modifier = Modifier.size(if (isCompact) 52.dp else 72.dp).then(if (!isCompact) Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape) else Modifier)
+                            modifier = Modifier.size(if (isCompact) 52.dp else 72.dp).then(if (!isCompact) Modifier.playerGlass(CircleShape) else Modifier)
                         ) {
                             if (s.isBuffering || s.isOffline) {
                                 CircularProgressIndicator(
@@ -638,7 +649,7 @@ fun BoxScope.PlayerControlsUi(
                             onClick = {
                                 onNextEpisode?.invoke()
                             },
-                            modifier = Modifier.size(if (isCompact) 40.dp else 56.dp).then(if (!isCompact) Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape) else Modifier).alpha(if (onNextEpisode != null && !isLatestEpisode && !isLoadingStream && !s.isChangingServer) 1f else 0.3f),
+                            modifier = Modifier.size(if (isCompact) 40.dp else 56.dp).then(if (!isCompact) Modifier.playerGlass(CircleShape) else Modifier).alpha(if (onNextEpisode != null && !isLatestEpisode && !isLoadingStream && !s.isChangingServer) 1f else 0.3f),
                             enabled = onNextEpisode != null && !isLatestEpisode && !isLoadingStream && !s.isChangingServer
                         ) {
                             Icon(Icons.Default.SkipNext, stringResource(R.string.player_next_episode), tint = Color.White, modifier = Modifier.size(if (isCompact) 24.dp else 32.dp))

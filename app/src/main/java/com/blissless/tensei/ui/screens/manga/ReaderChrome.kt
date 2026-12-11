@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
@@ -60,6 +62,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.theme.GlassBorder
+import com.blissless.tensei.ui.theme.GlassScrim
+import com.blissless.tensei.ui.theme.glass
 
 /** Which reader bottom sheet is open (or none). */
 enum class ReaderSheet { READING, DISPLAY }
@@ -115,20 +120,27 @@ internal fun ReaderChrome(
                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                         )
                     )
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    // Matches the chapter list's back button exactly: the list
+                    // starts its header row at 16dp from the edge and 12dp below
+                    // the status bar, so the reader's back arrow sits at the
+                    // same spot in both screens.
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.size(48.dp).glass(CircleShape),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = Color.White,
                         )
                     }
-                    // Translucent pill behind the titles so the manga name
+                    // Frosted-glass pill behind the titles so the manga name
                     // stays legible in vertical mode (and everywhere else)
                     // even over a busy page behind the gradient.
                     Surface(
@@ -136,7 +148,8 @@ internal fun ReaderChrome(
                             .weight(1f)
                             .padding(horizontal = 4.dp),
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        color = GlassScrim,
+                        border = GlassBorder,
                     ) {
                         Column(
                             modifier = Modifier
@@ -147,7 +160,7 @@ internal fun ReaderChrome(
                             Text(
                                 text = mangaTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.75f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -155,7 +168,7 @@ internal fun ReaderChrome(
                                 Text(
                                     text = chapterTitle,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -186,13 +199,14 @@ internal fun ReaderChrome(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                    color = GlassScrim,
+                    border = GlassBorder,
                 ) {
                     Text(
                         text = "$currentPage / $totalPages",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.White,
                     )
                 }
             }
@@ -203,12 +217,15 @@ internal fun ReaderChrome(
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
             ) {
+                // Frosted-glass panel, same chrome as the player's floating
+                // controls: translucent scrim plus light rim over the page.
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = GlassScrim,
+                    border = GlassBorder,
                     tonalElevation = 0.dp,
-                    shadowElevation = 6.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -227,6 +244,11 @@ internal fun ReaderChrome(
                                 onValueChange = { onPageChange(it.toInt()) },
                                 valueRange = 1f..totalPages.coerceAtLeast(1).toFloat(),
                                 modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                                ),
                             )
                             ChromeIconButton(
                                 icon = Icons.Filled.KeyboardArrowRight,
@@ -235,29 +257,23 @@ internal fun ReaderChrome(
                                 onClick = onNextChapter,
                             )
                         }
-                        // Row 2 — two buttons that open the sheets
+                        // Row 2 — two glass buttons that open the sheets
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilledTonalButton(
+                            GlassPillButton(
+                                label = stringResource(R.string.reader_sheet_reading),
+                                icon = Icons.Filled.Tune,
+                                modifier = Modifier.weight(1f),
                                 onClick = { onOpenSheet(ReaderSheet.READING) },
+                            )
+                            GlassPillButton(
+                                label = stringResource(R.string.reader_sheet_display),
+                                icon = Icons.Filled.Settings,
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(20.dp),
-                            ) {
-                                Icon(Icons.Filled.Tune, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.reader_sheet_reading))
-                            }
-                            FilledTonalButton(
                                 onClick = { onOpenSheet(ReaderSheet.DISPLAY) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(20.dp),
-                            ) {
-                                Icon(Icons.Filled.Settings, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.reader_sheet_display))
-                            }
+                            )
                         }
                     }
                 }
@@ -530,12 +546,50 @@ private fun ChromeIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
+            // The buttons sit inside the frosted-glass pill, so they keep
+            // plain white glyphs like the player's compact controls.
             tint = when {
-                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                active -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                !enabled -> Color.White.copy(alpha = 0.3f)
+                active -> Color.White
+                else -> Color.White.copy(alpha = 0.85f)
             },
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+/** A light glass insert button, used inside the reader's frosted-glass pill. */
+@Composable
+private fun GlassPillButton(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White.copy(alpha = 0.12f),
+        border = GlassBorder,
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
 }

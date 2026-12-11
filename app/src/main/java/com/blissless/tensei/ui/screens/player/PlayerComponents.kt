@@ -292,7 +292,7 @@ internal fun SkipButtonsOverlay(
                 SkipIconButton(
                     icon = Icons.Default.FastForward,
                     label = stringResource(R.string.player_skip_opening),
-                    backgroundColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
+                    backgroundColor = PlayerGlassScrim,
                     iconTint = androidx.compose.ui.graphics.Color.White,
                     isCompact = isCompact,
                     onClick = onSkipOpening
@@ -302,7 +302,7 @@ internal fun SkipButtonsOverlay(
                 SkipIconButton(
                     icon = androidx.compose.material.icons.Icons.Default.SkipNext,
                     label = if (isLatestEpisode || !creditsAtEnd) stringResource(R.string.player_skip_ending) else stringResource(R.string.player_next_episode_short),
-                    backgroundColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
+                    backgroundColor = PlayerGlassScrim,
                     iconTint = androidx.compose.ui.graphics.Color.White,
                     isCompact = isCompact,
                     onClick = onSkipEnding
@@ -330,7 +330,7 @@ internal fun AutoplayRow(
 ) {
     Row(
         modifier = Modifier
-            .background(if (isCompact) Color.Transparent else Color.Black.copy(alpha = 0.5f), shape = RoundedCornerShape(if (isCompact) 6.dp else 14.dp)),
+            .then(if (isCompact) Modifier else Modifier.playerGlass(shape = RoundedCornerShape(14.dp))),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
@@ -395,7 +395,8 @@ internal fun PlaybackSpeedSelector(
     Box {
         Surface(
             shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
-            color = if (isCompact) Color.Transparent else Color.Black.copy(alpha = 0.5f),
+            color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+            border = if (isCompact) null else PlayerGlassBorder,
             onClick = { onShowMenuChange(true) }
         ) {
             Row(
@@ -458,7 +459,8 @@ internal fun ResizeButton(
 ) {
     Surface(
         shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
-        color = if (isCompact) Color.Transparent else Color.Black.copy(alpha = 0.5f),
+        color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+        border = if (isCompact) null else PlayerGlassBorder,
         onClick = onClick
     ) {
         Row(
@@ -516,7 +518,8 @@ internal fun PlayerSettingsButton(
     Box {
         Surface(
             shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
-            color = if (isCompact) Color.Transparent else Color.Black.copy(alpha = 0.5f),
+            color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+            border = if (isCompact) null else PlayerGlassBorder,
             onClick = { onShowMenuChange(true) }
         ) {
             Row(

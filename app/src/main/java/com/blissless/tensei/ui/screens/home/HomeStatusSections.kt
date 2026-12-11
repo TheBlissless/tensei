@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
@@ -450,10 +449,8 @@ internal fun HomeStatusListOverlay(
     mangaDropped: List<com.blissless.tensei.data.models.MangaMedia>,
     showStatusColors: Boolean,
     preferEnglishTitles: Boolean,
-    onPlayEpisode: (com.blissless.tensei.data.models.AnimeMedia, Int, String?) -> Unit,
     onMangaClick: (com.blissless.tensei.data.models.MangaMedia) -> Unit,
     onMangaInfoClick: (com.blissless.tensei.data.models.MangaMedia) -> Unit,
-    onMangaContinueReadingClick: (com.blissless.tensei.data.models.MangaMedia) -> Unit,
     onEpisodeSheetAnime: (com.blissless.tensei.data.models.AnimeMedia) -> Unit,
     onStatusDialogAnime: (com.blissless.tensei.data.models.AnimeMedia) -> Unit,
     onInfoClick: (com.blissless.tensei.data.models.AnimeMedia, com.blissless.tensei.ui.components.HomeAnimeCardBounds?) -> Unit,
@@ -529,26 +526,15 @@ internal fun HomeStatusListOverlay(
             isManga = statusListIsManga,
             showStatusColors = showStatusColors,
             preferEnglishTitles = preferEnglishTitles,
-            onAnimeClick = { anime, _ -> onEpisodeSheetAnime(anime) },
-            onPlayClick = { anime ->
-                val lt = statusListType
-                if (lt == "CURRENT") {
-                    val nextEp = anime.progress + 1
-                    val released = anime.latestEpisode ?: anime.totalEpisodes
-                    if (anime.latestEpisode != null && nextEp > released) {
-                        context.toast(context.getString(R.string.home_episode_not_aired))
-                    } else {
-                        onPlayEpisode(anime, nextEp, null)
-                    }
-                } else {
-                    onPlayEpisode(anime, 1, null)
-                }
-            },
+            // Pressing a card opens the detailed screen; the card's play button
+            // opens the episode sheet / reader chapter list (the handlers swap
+            // roles compared to the old wiring, where pressing started playback
+            // and the info button opened the detail screen).
+            onAnimeClick = onInfoClick,
+            onPlayClick = { anime -> onEpisodeSheetAnime(anime) },
             onStatusClick = { anime -> onStatusDialogAnime(anime) },
-            onInfoClick = onInfoClick,
-            onMangaClick = { manga -> onMangaClick(manga) },
-            onMangaInfoClick = onMangaInfoClick,
-            onMangaContinueReadingClick = onMangaContinueReadingClick,
+            onMangaClick = { manga -> onMangaInfoClick(manga) },
+            onMangaChaptersClick = { manga -> onMangaClick(manga) },
             onMangaStatusClick = onMangaStatusClick,
             onBackClick = onClose,
             onDismiss = onClose

@@ -386,7 +386,7 @@ fun MainScreen(
     }
     val onNoExtension: () -> Unit = {
         showSettings = true
-        pendingSettingsGroup = if (extUiState.extensions.isEmpty()) "extensions" else "stream"
+        pendingSettingsGroup = if (extUiState.extensions.isEmpty()) "extensions" else "player"
     }
     val onNoMangaExtension: () -> Unit = {
         showSettings = true
@@ -849,11 +849,6 @@ fun MainScreen(
                             } else {
                                 onPlayEpisode(anime, nextEp, null)
                             }
-                        },
-                        onInfoClick = { anime, bounds ->
-                            viewModel.setHomeAnimeCardBounds(anime.id, anime.cover, bounds?.bounds)
-                            selectedAnimeState = anime
-                            showDetailedAnimeScreen = true
                         },
                         onStatusClick = { anime ->
                             viewModel.setExploreAnimeCardBounds(anime.id, anime.cover, null)

@@ -1,6 +1,7 @@
 package com.blissless.tensei.ui.screens.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -36,7 +37,7 @@ fun SkipIconButton(
             // (fullscreen) layout keeps the background box for visibility against busy scenes.
             modifier = Modifier
                 .size(if (isCompact) 36.dp else 48.dp)
-                .then(if (isCompact) Modifier else Modifier.background(backgroundColor, shape = MaterialTheme.shapes.small))
+                .then(if (isCompact) Modifier else Modifier.background(backgroundColor, shape = MaterialTheme.shapes.small).border(1.dp, PlayerGlassRim, MaterialTheme.shapes.small))
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(if (isCompact) 20.dp else 28.dp))
         }

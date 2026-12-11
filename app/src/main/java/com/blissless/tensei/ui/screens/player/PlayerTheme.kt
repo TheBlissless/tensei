@@ -2,11 +2,17 @@ package com.blissless.tensei.ui.screens.player
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.blissless.tensei.ui.theme.GlassBorder
+import com.blissless.tensei.ui.theme.GlassRim
+import com.blissless.tensei.ui.theme.GlassScrim
+import com.blissless.tensei.ui.theme.glass
 import com.blissless.tensei.ui.theme.tenseiColors
 
 /** The app's accent blue, for controls drawn on the player's dark panels. */
@@ -14,6 +20,24 @@ internal val PlayerAccentBlue = Color(0xFF60A5FA)
 
 /** Darker variant of the accent blue, readable as text on a light panel. */
 internal val PlayerAccentBlueDark = Color(0xFF1B6BA4)
+
+// The player's glass chrome now lives in ui.theme (shared with the reader
+// chrome); these aliases keep the player-side call sites unchanged.
+/** Frosted-glass scrim behind a floating player button. */
+internal val PlayerGlassScrim = GlassScrim
+
+/** Light rim that makes a floating button read as a glass panel over the video. */
+internal val PlayerGlassRim = GlassRim
+
+/** BorderStroke form of [PlayerGlassRim], for Material3 Surface buttons. */
+internal val PlayerGlassBorder = GlassBorder
+
+/**
+ * Glassy chrome for a floating player button: a translucent dark scrim plus a
+ * light rim, so the button reads as a frosted-glass panel over the video
+ * instead of a flat black shape.
+ */
+internal fun Modifier.playerGlass(shape: Shape): Modifier = glass(shape)
 
 /**
  * Width of a player menu, never wider than the screen.

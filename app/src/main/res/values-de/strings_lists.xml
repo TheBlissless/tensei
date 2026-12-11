@@ -28,7 +28,10 @@
     <string name="lists_no_manga_in_this_list">Keine Manga in dieser Liste</string>
     <string name="lists_no_anime_in_this_list">Keine Anime in dieser Liste</string>
     <string name="lists_change_status">Status ändern</string>
-    <string name="lists_info">Info</string>
+    <string name="lists_rating_show_user">Deine Bewertungen anzeigen</string>
+    <string name="lists_rating_show_public">AniList/MAL-Bewertungen anzeigen</string>
+    <string name="lists_rating_you">Du</string>
+    <string name="lists_rating_avg">Ø</string>
     <string name="lists_sort_last_updated">Zuletzt aktualisiert</string>
     <string name="lists_sort_a_z">A-Z</string>
     <string name="lists_sort_z_a">Z-A</string>

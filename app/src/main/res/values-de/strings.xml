@@ -18,10 +18,8 @@
     <string name="settings_group_account_desc">Anmeldung, Tracking und Synchronisierung</string>
     <string name="settings_group_general">Allgemein</string>
     <string name="settings_group_general_desc">Startbildschirm und Inhaltseinstellungen</string>
-    <string name="settings_group_stream">Stream-Einstellungen</string>
-    <string name="settings_group_stream_desc">Streaming-Methode, Audio und Pufferung</string>
     <string name="settings_group_player">Player-Einstellungen</string>
-    <string name="settings_group_player_desc">Wiedergabesteuerung und Überspringen</string>
+    <string name="settings_group_player_desc">Streaming, Wiedergabesteuerung und Überspringen</string>
     <string name="settings_group_reader">Leser-Einstellungen</string>
     <string name="settings_group_reader_desc">Einstellungen fürs Mangalesen</string>
     <string name="settings_group_extensions">Erweiterungen</string>

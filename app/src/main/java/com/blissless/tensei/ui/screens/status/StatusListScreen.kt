@@ -2,6 +2,7 @@ package com.blissless.tensei.ui.screens.status
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,23 +12,25 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
@@ -36,7 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Update
@@ -67,6 +70,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +86,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +100,7 @@ import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
+import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.theme.tenseiColors
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -133,11 +140,9 @@ fun StatusListScreen(
     preferEnglishTitles: Boolean = true,
     onAnimeClick: (AnimeMedia, HomeAnimeCardBounds?) -> Unit = { _, _ -> },
     onPlayClick: (AnimeMedia) -> Unit = {},
-    onInfoClick: (AnimeMedia, HomeAnimeCardBounds?) -> Unit = { _, _ -> },
     onStatusClick: (AnimeMedia) -> Unit = {},
     onMangaClick: (MangaMedia) -> Unit = {},
-    onMangaInfoClick: (MangaMedia) -> Unit = {},
-    onMangaContinueReadingClick: (MangaMedia) -> Unit = {},
+    onMangaChaptersClick: (MangaMedia) -> Unit = {},
     onMangaStatusClick: (MangaMedia) -> Unit = {},
     onBackClick: () -> Unit = {},
     onDismiss: () -> Unit = {}
@@ -157,14 +162,17 @@ fun StatusListScreen(
     var selectedSort by remember { mutableStateOf(SortOption.LAST_UPDATED) }
     var showSortSheet by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    // Which rating the cards show: the user's own list rating (default, hidden
+    // while unrated) or the AniList/MAL average. Toggled from the app bar.
+    var showUserRating by remember { mutableStateOf(true) }
 
-    val displayAnimeList = remember(animeList, searchQuery, selectedSort) {
+    val displayAnimeList = remember(animeList, searchQuery, selectedSort, showUserRating) {
         val filtered = if (searchQuery.isBlank()) animeList
         else animeList.filter {
             val t = if (preferEnglishTitles && !it.titleEnglish.isNullOrEmpty()) it.titleEnglish else it.title
             t.contains(searchQuery, ignoreCase = true)
         }
-        when (selectedSort) {
+        val sorted = when (selectedSort) {
             SortOption.LAST_UPDATED -> filtered.sortedByDescending { it.updatedAt }
             SortOption.ALPHABETICAL_A_Z -> filtered.sortedBy {
                 (if (preferEnglishTitles && !it.titleEnglish.isNullOrEmpty()) it.titleEnglish else it.title).lowercase()
@@ -180,19 +188,33 @@ fun StatusListScreen(
             SortOption.EPISODES_LEAST -> filtered.sortedBy {
                 if (it.totalEpisodes > 0) it.totalEpisodes else it.latestEpisode ?: 0
             }
-            SortOption.SCORE_HIGH -> filtered.sortedByDescending { it.averageScore ?: Int.MIN_VALUE }
-            SortOption.SCORE_LOW -> filtered.sortedBy { it.averageScore ?: Int.MAX_VALUE }
+            // Score sorting follows the app-bar rating toggle: the user's own
+            // rating while it is shown (unrated entries sink to the bottom),
+            // the AniList/MAL average otherwise.
+            SortOption.SCORE_HIGH ->
+                if (showUserRating) filtered.sortedByDescending { userScoreToDisplay(it.userScore) ?: 0 }
+                else filtered.sortedByDescending { it.averageScore ?: Int.MIN_VALUE }
+            SortOption.SCORE_LOW ->
+                if (showUserRating) filtered.sortedBy { userScoreToDisplay(it.userScore) ?: Int.MAX_VALUE }
+                else filtered.sortedBy { it.averageScore ?: Int.MAX_VALUE }
         }
+        // While the user's own ratings are shown, the entries they rated
+        // always lead the list, whatever the sort; the unrated ones follow in
+        // the chosen order.
+        if (showUserRating) {
+            val (rated, unrated) = sorted.partition { userScoreToDisplay(it.userScore) != null }
+            rated + unrated
+        } else sorted
     }
 
     val mangaTitleOf: (MangaMedia) -> String = { manga ->
         if (preferEnglishTitles && !manga.titleEnglish.isNullOrEmpty()) manga.titleEnglish else manga.title
     }
 
-    val displayMangaList = remember(mangaList, searchQuery, selectedSort, preferEnglishTitles) {
+    val displayMangaList = remember(mangaList, searchQuery, selectedSort, preferEnglishTitles, showUserRating) {
         val filtered = if (searchQuery.isBlank()) mangaList
         else mangaList.filter { mangaTitleOf(it).contains(searchQuery, ignoreCase = true) }
-        when (selectedSort) {
+        val sorted = when (selectedSort) {
             SortOption.LAST_UPDATED -> filtered.sortedByDescending { it.updatedAt }
             SortOption.ALPHABETICAL_A_Z -> filtered.sortedBy { mangaTitleOf(it).lowercase() }
             SortOption.ALPHABETICAL_Z_A -> filtered.sortedByDescending { mangaTitleOf(it).lowercase() }
@@ -204,12 +226,28 @@ fun StatusListScreen(
             SortOption.EPISODES_LEAST -> filtered.sortedBy {
                 if (it.totalChapters > 0) it.totalChapters else it.latestChapter?.toInt() ?: 0
             }
-            SortOption.SCORE_HIGH -> filtered.sortedByDescending { it.averageScore ?: Int.MIN_VALUE }
-            SortOption.SCORE_LOW -> filtered.sortedBy { it.averageScore ?: Int.MAX_VALUE }
+            // Score sorting follows the app-bar rating toggle (see the anime list).
+            SortOption.SCORE_HIGH ->
+                if (showUserRating) filtered.sortedByDescending { userScoreToDisplay(it.userScore) ?: 0 }
+                else filtered.sortedByDescending { it.averageScore ?: Int.MIN_VALUE }
+            SortOption.SCORE_LOW ->
+                if (showUserRating) filtered.sortedBy { userScoreToDisplay(it.userScore) ?: Int.MAX_VALUE }
+                else filtered.sortedBy { it.averageScore ?: Int.MAX_VALUE }
         }
+        // While the user's own ratings are shown, the entries they rated
+        // always lead the list, whatever the sort (see the anime list).
+        if (showUserRating) {
+            val (rated, unrated) = sorted.partition { userScoreToDisplay(it.userScore) != null }
+            rated + unrated
+        } else sorted
     }
 
-    val gridState = rememberLazyGridState()
+    // The grid anchors its scroll to the first visible card's key, so a
+    // re-order would drag the view along to wherever that card landed. A
+    // fresh state per rating mode and sort always restarts at the top.
+    val gridState = rememberSaveable(showUserRating, selectedSort, saver = LazyGridState.Saver) {
+        LazyGridState()
+    }
     val scope = rememberCoroutineScope()
     val scrollToTop = {
         scope.launch { gridState.animateScrollToItem(0) }
@@ -281,6 +319,14 @@ fun StatusListScreen(
                     }
                 },
                 actions = {
+                    // Rating switch, left of the sort button: the labeled
+                    // You/Avg pill slides between the user's own rating and
+                    // the AniList/MAL average on the cards.
+                    RatingToggle(
+                        showUserRating = showUserRating,
+                        onUserSelected = { showUserRating = true },
+                        onPublicSelected = { showUserRating = false },
+                    )
                     IconButton(onClick = { focusManager.clearFocus(); showSortSheet = true }) {
                         Icon(
                              imageVector = Icons.AutoMirrored.Filled.Sort,
@@ -421,9 +467,9 @@ fun StatusListScreen(
                                     listType = listType,
                                     showStatusColors = showStatusColors,
                                     preferEnglishTitles = preferEnglishTitles,
+                                    showUserRating = showUserRating,
                                     onClick = { onMangaClick(manga) },
-                                    onInfoClick = { onMangaInfoClick(manga) },
-                                    onContinueReadingClick = { onMangaContinueReadingClick(manga) },
+                                    onChaptersClick = { onMangaChaptersClick(manga) },
                                     onStatusClick = { onMangaStatusClick(manga) }
                                 )
                             }
@@ -484,9 +530,9 @@ fun StatusListScreen(
                                     listType = listType,
                                     showStatusColors = showStatusColors,
                                     preferEnglishTitles = preferEnglishTitles,
+                                    showUserRating = showUserRating,
                                     onClick = { bounds -> onAnimeClick(anime, bounds) },
                                     onPlayClick = { onPlayClick(anime) },
-                                    onInfoClick = { bounds -> onInfoClick(anime, bounds) },
                                     onStatusClick = { onStatusClick(anime) }
                                 )
                             }
@@ -515,7 +561,7 @@ fun StatusListScreen(
                         val isSelected = option == selectedSort
                         val displayLabel = option.displayLabel(isManga)
                         Surface(
-                            onClick = { focusManager.clearFocus(); selectedSort = option; showSortSheet = false; scrollToTop() },
+                            onClick = { focusManager.clearFocus(); selectedSort = option; showSortSheet = false },
                             color = if (isSelected) iconTint.copy(alpha = 0.12f) else Color.Transparent,
                             shape = RoundedCornerShape(0.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -553,5 +599,92 @@ fun StatusListScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * The app-bar rating switch: a labeled pill that slides its thumb between
+ * the user's own rating ("You") and the AniList/MAL average ("Avg"). Tapping
+ * a side selects it directly, so the thumb glides to the tapped side instead
+ * of flipping an abstract on/off state.
+ */
+@Composable
+private fun RatingToggle(
+    showUserRating: Boolean,
+    onUserSelected: () -> Unit,
+    onPublicSelected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sideWidth = 42.dp
+    val height = 34.dp
+    // 0f = user side, 1f = public side; the spring makes the thumb glide
+    // instead of snapping between the two states.
+    val thumbProgress by animateFloatAsState(
+        targetValue = if (showUserRating) 0f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "ratingToggleThumb",
+    )
+    Box(
+        modifier = modifier
+            .size(width = sideWidth * 2, height = height)
+            .clip(RoundedCornerShape(height / 2))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+    ) {
+        // Sliding thumb under the active side's label.
+        Box(
+            modifier = Modifier
+                .padding(3.dp)
+                .offset(x = sideWidth * thumbProgress)
+                .fillMaxHeight()
+                .width(sideWidth - 6.dp)
+                .clip(RoundedCornerShape((height - 6.dp) / 2))
+                .background(MaterialTheme.colorScheme.primary),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            RatingToggleSide(
+                label = stringResource(R.string.lists_rating_you),
+                contentDescription = stringResource(R.string.lists_rating_show_user),
+                selected = showUserRating,
+                onClick = onUserSelected,
+                modifier = Modifier.weight(1f),
+            )
+            RatingToggleSide(
+                label = stringResource(R.string.lists_rating_avg),
+                contentDescription = stringResource(R.string.lists_rating_show_public),
+                selected = !showUserRating,
+                onClick = onPublicSelected,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RatingToggleSide(
+    label: String,
+    contentDescription: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Crossfading tint keeps the label swap gentle when the thumb slides on.
+    val tint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "ratingToggleSideTint",
+    )
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+        )
     }
 }

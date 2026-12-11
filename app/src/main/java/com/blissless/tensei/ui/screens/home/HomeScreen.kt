@@ -663,10 +663,8 @@ fun HomeScreen(
             mangaDropped = effectiveMangaDropped,
             showStatusColors = showStatusColors,
             preferEnglishTitles = preferEnglishTitles,
-            onPlayEpisode = onPlayEpisode,
             onMangaClick = onMangaClick,
             onMangaInfoClick = onMangaInfoClick,
-            onMangaContinueReadingClick = onMangaContinueReadingClick,
             onEpisodeSheetAnime = { anime -> selectedAnime = anime; showEpisodeSheet = true },
             onStatusDialogAnime = { anime -> selectedAnime = anime; showStatusDialog = true },
             onInfoClick = { anime, bounds ->

@@ -175,7 +175,7 @@ import com.blissless.tensei.util.ErrorHandler
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.util.longToast
 
-// Player settings: skip intro/outro, autoplay, swipe gestures.
+// Player settings: streaming sources, skip intro/outro, autoplay, swipe gestures.
 
 
 
@@ -184,9 +184,11 @@ import com.blissless.tensei.util.longToast
 @Composable
 internal fun PlayerSettingsPage(
     viewModel: MainViewModel,
+    preferredCategory: String,
     autoSkipOpening: Boolean,
     autoSkipEnding: Boolean,
     autoPlayNextEpisode: Boolean,
+    onNavigateToExtensions: () -> Unit,
     onBack: () -> Unit
 ) {
     val forwardSkipSeconds by viewModel.forwardSkipSeconds.collectAsState(initial = 10)
@@ -198,33 +200,14 @@ internal fun PlayerSettingsPage(
     val context = LocalContext.current
 
     SettingsPageScaffold(title = stringResource(R.string.settings_group_player), onBack = onBack) {
-        SectionHeader(stringResource(R.string.settings_section_skip_controls))
-        SettingsCard {
-            SettingsSliderRow(
-                title = stringResource(R.string.settings_skip_forward),
-                description = stringResource(R.string.settings_skip_forward_desc),
-                value = forwardSkipSeconds.toFloat(),
-                valueRange = 5f..30f,
-                valueLabel = stringResource(R.string.settings_value_seconds, forwardSkipSeconds),
-                onValueChange = { viewModel.setForwardSkipSeconds((round(it / 5f) * 5f).toInt()) },
-                minLabel = stringResource(R.string.settings_value_seconds, 5),
-                maxLabel = stringResource(R.string.settings_value_seconds, 30),
-                leadingIcon = Icons.Default.FastForward
-            )
-        }
-        SettingsCard {
-            SettingsSliderRow(
-                title = stringResource(R.string.settings_skip_backward),
-                description = stringResource(R.string.settings_skip_backward_desc),
-                value = backwardSkipSeconds.toFloat(),
-                valueRange = 5f..30f,
-                valueLabel = stringResource(R.string.settings_value_seconds, backwardSkipSeconds),
-                onValueChange = { viewModel.setBackwardSkipSeconds((round(it / 5f) * 5f).toInt()) },
-                minLabel = stringResource(R.string.settings_value_seconds, 5),
-                maxLabel = stringResource(R.string.settings_value_seconds, 30),
-                leadingIcon = Icons.Default.FastRewind
-            )
-        }
+        // Streaming sections first (method, extensions, audio) — the stream
+        // group used to be a separate settings page before the merge. Buffering
+        // closes the page (see BufferSettingsSections at the bottom).
+        StreamSettingsSections(
+            viewModel = viewModel,
+            preferredCategory = preferredCategory,
+            onNavigateToExtensions = onNavigateToExtensions
+        )
 
         SectionHeader(stringResource(R.string.settings_section_automation))
         SettingsCard {
@@ -254,6 +237,34 @@ internal fun PlayerSettingsPage(
             )
         }
 
+        SectionHeader(stringResource(R.string.settings_section_skip_controls))
+        SettingsCard {
+            SettingsSliderRow(
+                title = stringResource(R.string.settings_skip_forward),
+                description = stringResource(R.string.settings_skip_forward_desc),
+                value = forwardSkipSeconds.toFloat(),
+                valueRange = 5f..30f,
+                valueLabel = stringResource(R.string.settings_value_seconds, forwardSkipSeconds),
+                onValueChange = { viewModel.setForwardSkipSeconds((round(it / 5f) * 5f).toInt()) },
+                minLabel = stringResource(R.string.settings_value_seconds, 5),
+                maxLabel = stringResource(R.string.settings_value_seconds, 30),
+                leadingIcon = Icons.Default.FastForward
+            )
+        }
+        SettingsCard {
+            SettingsSliderRow(
+                title = stringResource(R.string.settings_skip_backward),
+                description = stringResource(R.string.settings_skip_backward_desc),
+                value = backwardSkipSeconds.toFloat(),
+                valueRange = 5f..30f,
+                valueLabel = stringResource(R.string.settings_value_seconds, backwardSkipSeconds),
+                onValueChange = { viewModel.setBackwardSkipSeconds((round(it / 5f) * 5f).toInt()) },
+                minLabel = stringResource(R.string.settings_value_seconds, 5),
+                maxLabel = stringResource(R.string.settings_value_seconds, 30),
+                leadingIcon = Icons.Default.FastRewind
+            )
+        }
+
         SectionHeader(stringResource(R.string.settings_section_swipe))
         SettingsCard {
             SettingsToggle(
@@ -275,5 +286,8 @@ internal fun PlayerSettingsPage(
                 onCheckedChange = { viewModel.setSwipeSwap(it) }
             )
         }
+
+        // Buffering closes the page — it is the most advanced fine-tuning.
+        BufferSettingsSections(viewModel = viewModel)
     }
 }

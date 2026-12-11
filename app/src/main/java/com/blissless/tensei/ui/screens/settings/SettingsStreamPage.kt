@@ -176,22 +176,27 @@ import com.blissless.tensei.util.toast
 import com.blissless.tensei.util.longToast
 
 // Streaming settings: stream method, extension pickers, sub/dub,
-// buffering and proxy configuration.
+// buffering and proxy configuration. Rendered as the first sections of
+// the merged Player settings page (stream and player used to be
+// separate groups before they were combined into one).
 
 
 
-// â”€â”€â”€ Stream Settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Stream Settings ───────────────────────────────────────────────────────
 
+/**
+ * The stream-related sections of the merged Player settings page: stream
+ * method, extension pickers, sub/dub, and buffering.
+ *
+ * Emits SectionHeader/SettingsCard rows (plus its pickers as dialogs), so it
+ * composes directly into the Player settings page's scaffold column.
+ */
 @Composable
-internal fun StreamSettingsPage(
+internal fun StreamSettingsSections(
     viewModel: MainViewModel,
     preferredCategory: String,
-    onNavigateToExtensions: () -> Unit,
-    onBack: () -> Unit
+    onNavigateToExtensions: () -> Unit
 ) {
-    val bufferAheadSeconds by viewModel.bufferAheadSeconds.collectAsState(initial = 30)
-    val bufferSizeMb by viewModel.bufferSizeMb.collectAsState(initial = 100)
-    val showBufferIndicator by viewModel.showBufferIndicator.collectAsState(initial = true)
     val defaultExtPackage by viewModel.defaultExtensionPackage.collectAsState()
     val defaultSubtitleLang by viewModel.defaultSubtitleLang.collectAsState()
     val streamMethod by viewModel.streamMethod.collectAsState()
@@ -209,121 +214,83 @@ internal fun StreamSettingsPage(
         viewModel.loadAvailableStreamExtensions()
     }
 
-    SettingsPageScaffold(title = stringResource(R.string.settings_group_stream), onBack = onBack) {
-        SectionHeader(stringResource(R.string.settings_section_stream_method))
-        SettingsCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SettingsChoiceChip(label = "Tensei", isSelected = streamMethod == "magnet", onClick = { viewModel.setStreamMethod("magnet") })
-                SettingsChoiceChip(label = stringResource(R.string.settings_stream_external), isSelected = streamMethod == "direct", onClick = { viewModel.setStreamMethod("direct") })
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.settings_stream_method_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-            )
+    SectionHeader(stringResource(R.string.settings_section_stream_method))
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingsChoiceChip(label = "Tensei", isSelected = streamMethod == "magnet", onClick = { viewModel.setStreamMethod("magnet") })
+            SettingsChoiceChip(label = stringResource(R.string.settings_stream_external), isSelected = streamMethod == "direct", onClick = { viewModel.setStreamMethod("direct") })
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.settings_stream_method_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        )
+    }
 
-        SectionHeader(stringResource(R.string.settings_section_extensions))
-        SettingsCard {
-            ClickableSettingsRow(
-                onClick = {
-                    if (streamMethod == "direct") {
-                        if (defaultExtPackage.isEmpty() && extUiState.extensions.isEmpty()) {
-                            onNavigateToExtensions()
-                        } else {
-                            showExtPicker = true
-                        }
+    SectionHeader(stringResource(R.string.settings_section_extensions))
+    SettingsCard {
+        ClickableSettingsRow(
+            onClick = {
+                if (streamMethod == "direct") {
+                    if (defaultExtPackage.isEmpty() && extUiState.extensions.isEmpty()) {
+                        onNavigateToExtensions()
                     } else {
                         showExtPicker = true
                     }
-                },
-                icon = Icons.Default.Extension,
-                title = stringResource(R.string.settings_default_extension),
-                subtitle = if (streamMethod == "direct") {
-                    if (defaultExtPackage.isNotEmpty())
-                        extUiState.extensions.find { it.packageName == defaultExtPackage }?.name ?: defaultExtPackage
-                    else stringResource(R.string.common_none)
                 } else {
-                    val streamName = defaultStreamExtension?.takeIf { it.isNotBlank() }?.let { auth -> streamExtensions.find { it.second == auth }?.first }
-                    if (streamName != null) streamName
-                    else {
-                        val name = defaultMagnetExtension?.takeIf { it.isNotBlank() }?.let { auth -> magnetExtensions.find { it.second == auth }?.first }
-                        name ?: defaultMagnetExtension?.takeIf { it.isNotBlank() } ?: stringResource(R.string.common_none)
-                    }
+                    showExtPicker = true
                 }
-            )
-        }
-        SettingsCard {
-            ClickableSettingsRow(
-                onClick = { showSubtitleLangPicker = true },
-                icon = Icons.Default.Subtitles,
-                title = stringResource(R.string.settings_default_subtitle_lang),
-                subtitle = defaultSubtitleLang
-            )
-        }
-
-        SectionHeader(stringResource(R.string.settings_section_audio))
-        SettingsCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SettingsChoiceChip(label = "SUB", isSelected = preferredCategory == "sub", onClick = { viewModel.setPreferredCategory("sub") })
-                SettingsChoiceChip(label = "DUB", isSelected = preferredCategory == "dub", onClick = { viewModel.setPreferredCategory("dub") })
+            },
+            icon = Icons.Default.Extension,
+            title = stringResource(R.string.settings_default_extension),
+            subtitle = if (streamMethod == "direct") {
+                if (defaultExtPackage.isNotEmpty())
+                    extUiState.extensions.find { it.packageName == defaultExtPackage }?.name ?: defaultExtPackage
+                else stringResource(R.string.common_none)
+            } else {
+                val streamName = defaultStreamExtension?.takeIf { it.isNotBlank() }?.let { auth -> streamExtensions.find { it.second == auth }?.first }
+                if (streamName != null) streamName
+                else {
+                    val name = defaultMagnetExtension?.takeIf { it.isNotBlank() }?.let { auth -> magnetExtensions.find { it.second == auth }?.first }
+                    name ?: defaultMagnetExtension?.takeIf { it.isNotBlank() } ?: stringResource(R.string.common_none)
+                }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.settings_preferred_audio_category),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                stringResource(R.string.settings_preferred_audio_category_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-            )
-        }
+        )
+    }
+    SettingsCard {
+        ClickableSettingsRow(
+            onClick = { showSubtitleLangPicker = true },
+            icon = Icons.Default.Subtitles,
+            title = stringResource(R.string.settings_default_subtitle_lang),
+            subtitle = defaultSubtitleLang
+        )
+    }
 
-        SectionHeader(stringResource(R.string.settings_section_buffer))
-        SettingsCard {
-            SettingsSliderRow(
-                title = stringResource(R.string.settings_buffer_ahead),
-                description = stringResource(R.string.settings_buffer_ahead_desc),
-                value = bufferAheadSeconds.toFloat(),
-                valueRange = 0f..300f,
-                valueLabel = stringResource(R.string.settings_value_seconds, bufferAheadSeconds),
-                onValueChange = { viewModel.setBufferAheadSeconds((round(it / 10f) * 10f).toInt()) },
-                minLabel = stringResource(R.string.settings_value_seconds, 0),
-                maxLabel = stringResource(R.string.settings_value_seconds, 300),
-                leadingIcon = Icons.Default.PlayArrow
-            )
+    SectionHeader(stringResource(R.string.settings_section_audio))
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingsChoiceChip(label = "SUB", isSelected = preferredCategory == "sub", onClick = { viewModel.setPreferredCategory("sub") })
+            SettingsChoiceChip(label = "DUB", isSelected = preferredCategory == "dub", onClick = { viewModel.setPreferredCategory("dub") })
         }
-        SettingsCard {
-            SettingsSliderRow(
-                title = stringResource(R.string.settings_buffer_size),
-                description = stringResource(R.string.settings_buffer_size_desc),
-                value = bufferSizeMb.toFloat(),
-                valueRange = 50f..500f,
-                valueLabel = stringResource(R.string.settings_value_mb, bufferSizeMb),
-                onValueChange = { viewModel.setBufferSizeMb((round(it / 25f) * 25f).toInt()) },
-                minLabel = stringResource(R.string.settings_value_mb, 50),
-                maxLabel = stringResource(R.string.settings_value_mb, 500),
-                leadingIcon = Icons.Default.Memory
-            )
-        }
-        SettingsCard {
-            SettingsToggle(
-                title = stringResource(R.string.settings_buffer_indicator),
-                description = stringResource(R.string.settings_buffer_indicator_desc),
-                checked = showBufferIndicator,
-                onCheckedChange = { viewModel.setShowBufferIndicator(it) }
-            )
-        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.settings_preferred_audio_category),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            stringResource(R.string.settings_preferred_audio_category_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        )
     }
 
     if (showExtPicker) {
@@ -523,6 +490,56 @@ internal fun StreamSettingsPage(
                 }
             },
             confirmButton = { TextButton(onClick = { showSubtitleLangPicker = false }) { Text(stringResource(R.string.common_cancel)) } }
+        )
+    }
+}
+
+// ─── Buffer Settings ────────────────────────────────────────────────────────
+
+/**
+ * The buffering sections of the merged Player settings page: buffer-ahead,
+ * buffer size and the buffer indicator. Rendered at the very bottom of the
+ * player page, below the playback sections.
+ */
+@Composable
+internal fun BufferSettingsSections(viewModel: MainViewModel) {
+    val bufferAheadSeconds by viewModel.bufferAheadSeconds.collectAsState(initial = 30)
+    val bufferSizeMb by viewModel.bufferSizeMb.collectAsState(initial = 100)
+    val showBufferIndicator by viewModel.showBufferIndicator.collectAsState(initial = true)
+
+    SectionHeader(stringResource(R.string.settings_section_buffer))
+    SettingsCard {
+        SettingsSliderRow(
+            title = stringResource(R.string.settings_buffer_ahead),
+            description = stringResource(R.string.settings_buffer_ahead_desc),
+            value = bufferAheadSeconds.toFloat(),
+            valueRange = 0f..300f,
+            valueLabel = stringResource(R.string.settings_value_seconds, bufferAheadSeconds),
+            onValueChange = { viewModel.setBufferAheadSeconds((round(it / 10f) * 10f).toInt()) },
+            minLabel = stringResource(R.string.settings_value_seconds, 0),
+            maxLabel = stringResource(R.string.settings_value_seconds, 300),
+            leadingIcon = Icons.Default.PlayArrow
+        )
+    }
+    SettingsCard {
+        SettingsSliderRow(
+            title = stringResource(R.string.settings_buffer_size),
+            description = stringResource(R.string.settings_buffer_size_desc),
+            value = bufferSizeMb.toFloat(),
+            valueRange = 50f..500f,
+            valueLabel = stringResource(R.string.settings_value_mb, bufferSizeMb),
+            onValueChange = { viewModel.setBufferSizeMb((round(it / 25f) * 25f).toInt()) },
+            minLabel = stringResource(R.string.settings_value_mb, 50),
+            maxLabel = stringResource(R.string.settings_value_mb, 500),
+            leadingIcon = Icons.Default.Memory
+        )
+    }
+    SettingsCard {
+        SettingsToggle(
+            title = stringResource(R.string.settings_buffer_indicator),
+            description = stringResource(R.string.settings_buffer_indicator_desc),
+            checked = showBufferIndicator,
+            onCheckedChange = { viewModel.setShowBufferIndicator(it) }
         )
     }
 }

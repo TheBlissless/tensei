@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +94,8 @@ import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.animeEpisodeProgressText
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
+import com.blissless.tensei.ui.dialogs.userScoreToDisplay
+import com.blissless.tensei.ui.theme.ratingBadgeColor
 import com.blissless.tensei.ui.theme.tenseiColors
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -108,9 +109,9 @@ internal fun StatusListAnimeCard(
     listType: String,
     showStatusColors: Boolean,
     preferEnglishTitles: Boolean,
+    showUserRating: Boolean = true,
     onClick: (HomeAnimeCardBounds?) -> Unit,
     onPlayClick: () -> Unit,
-    onInfoClick: (HomeAnimeCardBounds?) -> Unit,
     onStatusClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -195,7 +196,36 @@ internal fun StatusListAnimeCard(
                         )
                     }
 
-                    if (anime.averageScore != null && anime.averageScore > 0) {
+                    // Rating (right): the user's own list rating by default (none while
+                    // unrated), or the AniList/MAL average when the toggle in the app bar
+                    // switches the list to public ratings.
+                    if (showUserRating) {
+                        userScoreToDisplay(anime.userScore)?.takeIf { it > 0 }?.let { rating ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.65f)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = ratingBadgeColor(),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = rating.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ratingBadgeColor(),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    } else if (anime.averageScore != null && anime.averageScore > 0) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = Color.Black.copy(alpha = 0.65f)
@@ -222,7 +252,8 @@ internal fun StatusListAnimeCard(
                     )
                 }
 
-                // Bottom Row: Edit Status Button (left) + Info Button (right)
+                // Bottom Row: Edit Status Button (left) + Play Button (right). The card
+                // itself opens the detailed screen; the play button opens the episode list.
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -249,7 +280,7 @@ internal fun StatusListAnimeCard(
                     Spacer(modifier = Modifier.weight(1f))
 
                     FilledTonalIconButton(
-                        onClick = { onInfoClick(cardBounds?.let { HomeAnimeCardBounds(anime.id, anime.cover, it) }) },
+                        onClick = onPlayClick,
                         modifier = Modifier.size(32.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -258,9 +289,9 @@ internal fun StatusListAnimeCard(
                         )
                     ) {
                         Icon(
-                             imageVector = Icons.Outlined.Info,
-                             contentDescription = stringResource(R.string.lists_info),
-                             modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = stringResource(R.string.lists_play),
+                            modifier = Modifier.size(18.dp)
                          )
                     }
                 }
@@ -292,9 +323,9 @@ internal fun StatusListMangaCard(
     listType: String,
     showStatusColors: Boolean,
     preferEnglishTitles: Boolean,
+    showUserRating: Boolean = true,
     onClick: () -> Unit,
-    onInfoClick: () -> Unit,
-    onContinueReadingClick: () -> Unit,
+    onChaptersClick: () -> Unit,
     onStatusClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -352,7 +383,37 @@ internal fun StatusListMangaCard(
                         }
                     }
 
-                    if (manga.averageScore != null && manga.averageScore > 0) {
+                    // Rating (top right): the user's own list rating by default (none
+                    // while unrated), or the AniList/MAL average when the toggle in the
+                    // app bar switches the list to public ratings.
+                    if (showUserRating) {
+                        userScoreToDisplay(manga.userScore)?.takeIf { it > 0 }?.let { rating ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.65f),
+                                modifier = Modifier.align(Alignment.TopEnd)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = ratingBadgeColor(),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = rating.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ratingBadgeColor(),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    } else if (manga.averageScore != null && manga.averageScore > 0) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = Color.Black.copy(alpha = 0.65f),
@@ -380,7 +441,8 @@ internal fun StatusListMangaCard(
                     )
                 }
 
-                // Bottom Row: Edit Status Button (left) + Info Button (right)
+                // Bottom Row: Edit Status Button (left) + Play Button (right). The card
+                // itself opens the detailed screen; the play button opens the chapter list.
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -407,7 +469,7 @@ internal fun StatusListMangaCard(
                     Spacer(modifier = Modifier.weight(1f))
 
                     FilledTonalIconButton(
-                        onClick = onInfoClick,
+                        onClick = onChaptersClick,
                         modifier = Modifier.size(32.dp),
                         shape = RoundedCornerShape(10.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -416,9 +478,9 @@ internal fun StatusListMangaCard(
                         )
                     ) {
                         Icon(
-                             imageVector = Icons.Outlined.Info,
-                             contentDescription = stringResource(R.string.lists_info),
-                             modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = stringResource(R.string.lists_play),
+                            modifier = Modifier.size(18.dp)
                          )
                     }
                 }

@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Contrast
@@ -203,8 +202,9 @@ fun SettingsScreen(
         SettingsGroup("appearance", stringResource(R.string.settings_group_appearance), stringResource(R.string.settings_group_appearance_desc), Icons.Default.Palette),
         SettingsGroup("account", stringResource(R.string.settings_group_account), stringResource(R.string.settings_group_account_desc), Icons.Default.Person),
         SettingsGroup("general", stringResource(R.string.settings_group_general), stringResource(R.string.settings_group_general_desc), Icons.Default.Settings),
-        SettingsGroup("stream", stringResource(R.string.settings_group_stream), stringResource(R.string.settings_group_stream_desc), Icons.Default.PlayArrow),
-        SettingsGroup("player", stringResource(R.string.settings_group_player), stringResource(R.string.settings_group_player_desc), Icons.Default.Subscriptions),
+        // Stream settings were merged into the player group: method, extensions,
+        // audio and buffering now lead the player page, followed by playback.
+        SettingsGroup("player", stringResource(R.string.settings_group_player), stringResource(R.string.settings_group_player_desc), Icons.Default.PlayArrow),
         SettingsGroup("reader", stringResource(R.string.settings_group_reader), stringResource(R.string.settings_group_reader_desc), Icons.Default.Bookmark),
         SettingsGroup("extensions", stringResource(R.string.settings_group_extensions), stringResource(R.string.settings_group_extensions_desc), Icons.Default.Extension),
         SettingsGroup("cache", stringResource(R.string.settings_group_cache), stringResource(R.string.settings_group_cache_desc), Icons.Default.Storage),
@@ -237,9 +237,10 @@ fun SettingsScreen(
                 "appearance" -> AppearanceSettingsPage(viewModel = viewModel, onBack = { selectedGroup = null })
                 "account" -> AccountSettingsPage(viewModel = viewModel, onBack = { selectedGroup = null })
                 "general" -> GeneralSettingsPage(viewModel = viewModel, onBack = { selectedGroup = null })
-                "stream" -> StreamSettingsPage(viewModel = viewModel,
-                    preferredCategory = preferredCategory, onNavigateToExtensions = { selectedGroup = "extensions" }, onBack = { selectedGroup = null })
-                "player" -> PlayerSettingsPage(viewModel = viewModel, autoSkipOpening = autoSkipOpening, autoSkipEnding = autoSkipEnding, autoPlayNextEpisode = autoPlayNextEpisode, onBack = { selectedGroup = null })
+                "player" -> PlayerSettingsPage(viewModel = viewModel,
+                    preferredCategory = preferredCategory,
+                    autoSkipOpening = autoSkipOpening, autoSkipEnding = autoSkipEnding, autoPlayNextEpisode = autoPlayNextEpisode,
+                    onNavigateToExtensions = { selectedGroup = "extensions" }, onBack = { selectedGroup = null })
                 "reader" -> ReaderSettingsPage(viewModel = viewModel, onBack = { selectedGroup = null })
                 "extensions" -> ExtensionsSettingsPage(viewModel = viewModel, onBack = { selectedGroup = null })
                 "cache" -> CacheSettingsPage(viewModel = viewModel, context = LocalContext.current, onBack = { selectedGroup = null })
