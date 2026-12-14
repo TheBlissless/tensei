@@ -328,45 +328,39 @@ internal fun AutoplayRow(
     isCompact: Boolean = false,
     isOled: Boolean = false,
 ) {
-    Row(
-        modifier = Modifier
-            .then(if (isCompact) Modifier else Modifier.playerGlass(shape = RoundedCornerShape(14.dp))),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
+        color = if (isCompact) Color.Transparent else PlayerGlassScrim,
+        border = if (isCompact) null else PlayerGlassBorder,
+        onClick = { onAutoPlayChange(!autoPlayNextEpisode) }
     ) {
-        Surface(
-            onClick = { onAutoPlayChange(!autoPlayNextEpisode) },
-            color = Color.Transparent
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (isCompact) 8.dp else 12.dp,
+                vertical = if (isCompact) 6.dp else 8.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 8.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(
-                    start = if (isCompact) 4.dp else 12.dp,
-                    end = if (isCompact) 4.dp else 12.dp,
-                    top = if (isCompact) 3.dp else 8.dp,
-                    bottom = if (isCompact) 3.dp else 8.dp
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.player_autoplay),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Box(modifier = Modifier.size(if (isCompact) 14.dp else 20.dp), contentAlignment = Alignment.Center) {
-                    Switch(
-                        checked = autoPlayNextEpisode,
-                        onCheckedChange = onAutoPlayChange,
-                        modifier = Modifier.scale(if (isCompact) 0.35f else 0.5f),
-                        colors = SwitchDefaults.colors(
-                            // Accent-coloured track: the switch floats over the video, so it uses
-                            // the player's (always light) accent instead of the theme's primary.
-                            checkedTrackColor = playerAccentColor(),
-                            checkedThumbColor = if (isOled) Color.Black else Color.White,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.3f),
-                            uncheckedThumbColor = Color.White
-                        )
+            Text(
+                text = stringResource(R.string.player_autoplay),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Box(modifier = Modifier.size(if (isCompact) 14.dp else 20.dp), contentAlignment = Alignment.Center) {
+                Switch(
+                    checked = autoPlayNextEpisode,
+                    onCheckedChange = onAutoPlayChange,
+                    modifier = Modifier.scale(if (isCompact) 0.35f else 0.5f),
+                    colors = SwitchDefaults.colors(
+                        // Accent-coloured track: the switch floats over the video, so it uses
+                        // the player's (always light) accent instead of the theme's primary.
+                        checkedTrackColor = playerAccentColor(),
+                        checkedThumbColor = if (isOled) Color.Black else Color.White,
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.3f),
+                        uncheckedThumbColor = Color.White
                     )
-                }
+                )
             }
         }
     }
@@ -665,7 +659,9 @@ internal fun SkipIndicatorOverlay(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                modifier = Modifier.size(56.dp).background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape),
+                modifier = Modifier
+                    .size(56.dp)
+                    .playerGlass(androidx.compose.foundation.shape.CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
