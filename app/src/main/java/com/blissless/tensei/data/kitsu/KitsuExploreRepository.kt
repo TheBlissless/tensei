@@ -175,9 +175,11 @@ class KitsuExploreRepository(
                 ?: attrs["canonicalTitle"]?.jsonPrimitive?.contentOrNull
                 ?: return@mapNotNull null
             val poster = attrs["posterImage"]?.jsonObject?.let { p ->
-                p["large"]?.jsonPrimitive?.contentOrNull
+                p["original"]?.jsonPrimitive?.contentOrNull
+                    ?: p["large"]?.jsonPrimitive?.contentOrNull
                     ?: p["medium"]?.jsonPrimitive?.contentOrNull
-                    ?: p["original"]?.jsonPrimitive?.contentOrNull
+                    ?: p["small"]?.jsonPrimitive?.contentOrNull
+                    ?: p["tiny"]?.jsonPrimitive?.contentOrNull
             }
             val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt()
             val count = attrs[countField]?.jsonPrimitive?.intOrNull
