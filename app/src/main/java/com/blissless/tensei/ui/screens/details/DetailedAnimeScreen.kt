@@ -427,20 +427,24 @@ fun DetailedAnimeScreen(
             dismissOnClickOutside = false
         )
     ) {
+        // Built from displayData (the fetched detail, falling back to the passed-in
+        // list entry) so late-loaded fields — most importantly the banner, which the
+        // episode screen uses as its hero background — reach the episode selection
+        // even when the caller only had list data (e.g. schedule rows ship no banner).
         val animeMedia = AnimeMedia(
-            id = anime.id,
-            title = anime.title,
-            titleEnglish = anime.titleEnglish,
-            cover = anime.cover,
-            banner = anime.banner,
+            id = displayData.id,
+            title = displayData.title,
+            titleEnglish = displayData.titleEnglish,
+            cover = displayData.cover,
+            banner = displayData.banner,
             progress = displayProgress,
-            totalEpisodes = anime.episodes,
-            latestEpisode = anime.latestEpisode,
-            status = anime.status ?: "",
-            averageScore = anime.averageScore,
-            genres = anime.genres,
+            totalEpisodes = displayData.episodes,
+            latestEpisode = displayData.latestEpisode,
+            status = displayData.status ?: "",
+            averageScore = displayData.averageScore,
+            genres = displayData.genres,
             listStatus = "",
-            format = anime.format
+            format = displayData.format
         )
         if (showEpisodeSelection) {
             RichEpisodeScreen(

@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,7 +33,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -243,6 +244,23 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val gridState = rememberLazyGridState()
+
+    // Staggered entrance for the results grid: reset while a search runs, then
+    // replay when the first page lands so the cards fade in / rise / settle
+    // 40ms apart — the same entrance the discovery view and the schedule
+    // timeline use. Loading another page never restarts it (it is keyed on
+    // `isSearching`, which stays false during pagination), so appended cards
+    // render settled instead of re-animating the whole grid.
+    val resultsIntro = remember { Animatable(1f) }
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            resultsIntro.snapTo(0f)
+        } else if (hasSearched && (results.isNotEmpty() || mangaResults.isNotEmpty())) {
+            resultsIntro.animateTo(1f, tween(550))
+        } else {
+            resultsIntro.snapTo(1f)
+        }
+    }
 
     // Tag catalogue is fetched lazily and can be retried. `getAllTags` no longer
     // caches an empty/failed response, so opening the Tags sheet after a network
@@ -700,7 +718,7 @@ fun SearchScreen(
                         isLoadingMore = isLoadingMore,
                         onLoadMore = { loadMore() },
                     ) {
-                        items(filteredMangaResults, key = { it.id }) { manga ->
+                        itemsIndexed(filteredMangaResults, key = { _, it -> it.id }) { index, manga ->
                             val title = if (preferEnglishTitles && !manga.title.english.isNullOrBlank()) manga.title.english
                             else manga.title.romaji ?: stringResource(R.string.explore_unknown)
                             val cover = manga.coverImage?.large ?: manga.coverImage?.medium ?: ""
@@ -713,7 +731,9 @@ fun SearchScreen(
                                 statusLabel = resolvedStatusLabel(trackStatus, isManga = true, show = showMangaStatusColors),
                                 statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
                                 statusKey = trackStatus,
-                                onClick = { commitRecent(filters.query); onMangaClick(manga) }
+                                onClick = { commitRecent(filters.query); onMangaClick(manga) },
+                                intro = resultsIntro.value,
+                                introIndex = index,
                             )
                         }
                     }
@@ -726,7 +746,7 @@ fun SearchScreen(
                         isLoadingMore = isLoadingMore,
                         onLoadMore = { loadMore() },
                     ) {
-                        items(unifiedResults, key = { it.stableKey() }) { item ->
+                        itemsIndexed(unifiedResults, key = { _, it -> it.stableKey() }) { index, item ->
                             when (item) {
                                 is UnifiedSearchItem.Anime -> {
                                     val a = item.item
@@ -746,7 +766,9 @@ fun SearchScreen(
                                             selectedAnime = a
                                             firstAnime = a
                                             showDetailDialog = true
-                                        }
+                                        },
+                                        intro = resultsIntro.value,
+                                        introIndex = index,
                                     )
                                 }
                                 is UnifiedSearchItem.Manga -> {
@@ -763,7 +785,9 @@ fun SearchScreen(
                                         statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
                                         statusKey = trackStatus,
                                         typeMarker = false,
-                                        onClick = { commitRecent(filters.query); onMangaClick(m) }
+                                        onClick = { commitRecent(filters.query); onMangaClick(m) },
+                                        intro = resultsIntro.value,
+                                        introIndex = index,
                                     )
                                 }
                             }
@@ -778,7 +802,7 @@ fun SearchScreen(
                         isLoadingMore = isLoadingMore,
                         onLoadMore = { loadMore() },
                     ) {
-                        items(filteredResults, key = { it.id }) { anime ->
+                        itemsIndexed(filteredResults, key = { _, it -> it.id }) { index, anime ->
                             val trackStatus = savedAnimeMap[anime.id] ?: savedAnimeByMalMap[anime.malId ?: anime.id]
                             SearchPosterCard(
                                 title = animeTitle(anime, preferEnglishTitles),
@@ -794,7 +818,9 @@ fun SearchScreen(
                                     selectedAnime = anime
                                     firstAnime = anime
                                     showDetailDialog = true
-                                }
+                                },
+                                intro = resultsIntro.value,
+                                introIndex = index,
                             )
                         }
                     }

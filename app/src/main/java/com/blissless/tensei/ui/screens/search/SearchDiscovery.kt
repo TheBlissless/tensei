@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -89,7 +90,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
@@ -107,6 +107,7 @@ import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.TenseiSectionHeader
 import com.blissless.tensei.ui.components.shimmer
+import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
@@ -170,6 +171,10 @@ internal fun SearchDiscovery(
     val showAnimeTrending = searchType != "manga" && trendingAnime.isNotEmpty()
     val showMangaTrending = searchType != "anime" && trendingManga.isNotEmpty()
 
+    // Staggered entrance for the discovery view — same cinematic language as the
+    // schedule list: cards fade in, rise and settle 40ms apart as the screen opens.
+    val intro = rememberCinematicAnimation("search_discovery", isVisible = true, playOncePerSession = true)
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = navigationBarBottomPadding() + Spacing.lg),
@@ -221,13 +226,13 @@ internal fun SearchDiscovery(
                     contentPadding = PaddingValues(horizontal = Spacing.gutter),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    items(trendingAnime, key = { it.id }) { anime ->
+                    itemsIndexed(trendingAnime, key = { _, anime -> anime.id }) { index, anime ->
                         // Look up the user's list status for this anime (by AniList id, with
                         // MAL-id fallback for MAL-source results). Mirrors the actual search
                         // result grid path so the discovery trending cards render the same
                         // status badges.
                         val trackStatus = savedAnimeMap[anime.id] ?: savedAnimeByMalMap[anime.malId ?: anime.id]
-                        Box(modifier = Modifier.width(132.dp)) {
+                        Box(modifier = Modifier.width(Sizes.railPosterWidth)) {
                             SearchPosterCard(
                                 title = animeTitle(anime, preferEnglishTitles),
                                 cover = anime.cover,
@@ -237,6 +242,8 @@ internal fun SearchDiscovery(
                                 statusTint = resolvedStatusTint(trackStatus, showAnimeStatusColors),
                                 statusKey = trackStatus,
                                 onClick = { onAnimeClick(anime) },
+                                intro = intro,
+                                introIndex = index,
                             )
                         }
                     }
@@ -258,14 +265,14 @@ internal fun SearchDiscovery(
                     contentPadding = PaddingValues(horizontal = Spacing.gutter),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    items(trendingManga, key = { it.id }) { manga ->
+                    itemsIndexed(trendingManga, key = { _, manga -> manga.id }) { index, manga ->
                         val title = if (preferEnglishTitles && !manga.title.english.isNullOrBlank()) manga.title.english
                         else manga.title.romaji ?: stringResource(R.string.explore_unknown)
                         // Look up the user's list status for this manga (by AniList id, with
                         // MAL-id fallback). Mirrors the actual search result grid path so the
                         // discovery trending cards render the same status badges.
                         val trackStatus = mangaTrackMap[manga.id] ?: mangaTrackByMalMap[manga.idMal]
-                        Box(modifier = Modifier.width(132.dp)) {
+                        Box(modifier = Modifier.width(Sizes.railPosterWidth)) {
                             SearchPosterCard(
                                 title = title,
                                 cover = manga.coverImage?.large ?: manga.coverImage?.medium ?: "",
@@ -275,6 +282,8 @@ internal fun SearchDiscovery(
                                 statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
                                 statusKey = trackStatus,
                                 onClick = { onMangaClick(manga) },
+                                intro = intro,
+                                introIndex = index,
                             )
                         }
                     }

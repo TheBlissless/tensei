@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +65,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +84,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -112,6 +111,7 @@ import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.TenseiSectionHeader
+import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.Radius
@@ -121,6 +121,7 @@ import com.blissless.tensei.ui.theme.StatusLabels
 import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.artworkGradient
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.components.navigationBarBottomPadding
 import com.blissless.tensei.ui.theme.ratingColorOnArtwork
 import com.blissless.tensei.ui.theme.statusColorOnArtwork
@@ -164,6 +165,17 @@ internal fun SearchHeader(
     // search_query_hint string so any caller that doesn't pass it still compiles.
     placeholder: String = "",
 ) {
+    val accent = highlightAccentColor()
+    // The field rim and search glyph pick up the accent only while a query is
+    // being typed, mirroring the schedule screen's tonal chip language: neutral
+    // at rest, accent-tinted when active.
+    val isTyping = query.isNotEmpty()
+    val rimColor by animateColorAsState(
+        targetValue = if (isTyping) accent.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        animationSpec = tween(220),
+        label = "searchFieldRim",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -187,6 +199,7 @@ internal fun SearchHeader(
             modifier = Modifier.weight(1f).height(50.dp),
             shape = Radius.controlShape,
             color = searchContainerColor(isOled),
+            border = BorderStroke(1.dp, rimColor),
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(start = Spacing.md, end = Spacing.xs),
@@ -195,7 +208,7 @@ internal fun SearchHeader(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isTyping) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(Spacing.sm))
@@ -375,7 +388,12 @@ internal fun SearchFilterChipRow(
 }
 
 
-/** Pill-shaped filter chip that opens a bottom sheet. */
+/**
+ * Tonal rimmed filter chip that opens a bottom sheet. Same language as the
+ * schedule screen's chips: an 8dp-radius container with a hairline rim at
+ * rest and a translucent accent fill + accent rim while active, instead of
+ * the old fully-rounded pills.
+ */
 @Composable
 private fun FilterChip(
     label: String,
@@ -387,13 +405,14 @@ private fun FilterChip(
     // active sort direction is visible without opening the sheet.
     tailIcon: ImageVector? = Icons.Default.ArrowDropDown,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = highlightAccentColor()
     Surface(
-        shape = CircleShape,
-        color = if (active) accent.copy(alpha = 0.16f) else searchContainerColor(isOled),
+        shape = Radius.chipShape,
+        color = if (active) accent.copy(alpha = 0.14f) else searchContainerColor(isOled),
         border = BorderStroke(
             1.dp,
-            if (active) accent.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+            if (active) accent.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f),
         ),
         onClick = onClick,
     ) {
@@ -401,8 +420,8 @@ private fun FilterChip(
             modifier = Modifier.padding(
                 start = Spacing.md,
                 end = Spacing.sm,
-                top = Spacing.sm,
-                bottom = Spacing.sm,
+                top = 7.dp,
+                bottom = 7.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -415,12 +434,12 @@ private fun FilterChip(
             )
             if (count != null && count > 0) {
                 Spacer(Modifier.width(Spacing.xs))
-                Surface(shape = CircleShape, color = accent) {
+                Surface(shape = Radius.chipShape, color = accent.copy(alpha = 0.18f)) {
                     Text(
                         text = count.toString(),
                         style = TenseiType.badge,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -430,7 +449,7 @@ private fun FilterChip(
                     imageVector = tailIcon,
                     contentDescription = null,
                     tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -460,7 +479,7 @@ internal fun ResultsGrid(
             bottom = navigationBarBottomPadding() + Spacing.lg,
         ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
         modifier = Modifier.fillMaxSize(),
     ) {
         content()
@@ -471,17 +490,40 @@ internal fun ResultsGrid(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isLoadingMore) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = highlightAccentColor(),
+                        )
                     } else {
-                        TextButton(onClick = onLoadMore) {
-                            Text(stringResource(R.string.search_load_more), color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(Spacing.xs))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
+                        // Load-more follows the tonal chip language: translucent
+                        // accent fill inside an accent rim, matching the filter
+                        // chips and the schedule's action chips.
+                        val accent = highlightAccentColor()
+                        Surface(
+                            shape = Radius.chipShape,
+                            color = accent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                            onClick = onLoadMore,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_load_more),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accent,
+                                )
+                                Spacer(Modifier.width(Spacing.xs))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -491,6 +533,17 @@ internal fun ResultsGrid(
 }
 
 
+/**
+ * One search result: a translucent rimmed glass card (the schedule card
+ * recipe) whose artwork runs full-bleed under the card's top corners with
+ * the title / meta block in the glass body below.
+ *
+ * [intro] / [introIndex] drive the staggered entrance (0 → 1): each card
+ * fades in, rises a few dp and settles, staggered 40ms per index — the same
+ * language as the detail screen's rails and the schedule's timeline cards.
+ * The defaults render the card settled (no animation), so callers that
+ * don't care (e.g. sheets) keep the old behavior.
+ */
 @Composable
 internal fun SearchPosterCard(
     title: String,
@@ -508,117 +561,144 @@ internal fun SearchPosterCard(
     statusKey: String? = null,
     onClick: () -> Unit,
     typeMarker: Boolean? = null,
+    intro: Float = 1f,
+    introIndex: Int = 0,
 ) {
     val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(Radius.posterShape),
-        ) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(cover)
-                    .memoryCacheKey(cover)
-                    .diskCacheKey(cover)
-                    .crossfade(false)
-                    .build(),
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-
+    // The stagger is capped so even deep-grid cards still get animation time
+    // within the ~550ms intro window (an uncapped index could exceed it and
+    // pop in instead of settling).
+    val eased = if (intro >= 1f) 1f
+    else easeOutCubic(((intro * 1000f - minOf(introIndex, 10) * 40f) / 1000f).coerceIn(0f, 1f))
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = eased
+                scaleX = 0.94f + 0.06f * eased
+                scaleY = 0.94f + 0.06f * eased
+                translationY = (1f - eased) * 10.dp.toPx()
+            },
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        onClick = onClick,
+    ) {
+        Column {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .background(artworkGradient(0.45f, 0f)),
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .background(artworkGradient(0f, 0.72f)),
-            )
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(topStart = Radius.card, topEnd = Radius.card)),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(cover)
+                        .memoryCacheKey(cover)
+                        .diskCacheKey(cover)
+                        .crossfade(false)
+                        .build(),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-            // The status chip in the top-left corner is ALWAYS rendered when the card's media
-            // is in the user's list (statusText != null), independent of the show-status-colors
-            // setting. When the setting is OFF, statusTint arrives as Color.Transparent from
-            // resolvedStatusTint, so we fall back to onArtworkColor() (white) so the chip text
-            // is still readable against the cover art.
-            //
-            // The 3dp status stripe at TopCenter, on the other hand, only renders when the
-            // show-status-colors setting is ON (statusTint != Color.Transparent) — that gate
-            // is kept because the stripe is purely a color indication and a transparent stripe
-            // would be a no-op anyway.
-            val statusText = statusLabel
-            val hasStatusText = statusText != null
-            val hasStatusColor = hasStatusText && statusTint != Color.Transparent
-            // Chip color is computed theme-awarely from the raw statusKey, NOT from statusTint.
-            // statusColorOnArtwork already handles the monochrome theme internally:
-            //   - full MONOCHROME → onArtworkColor() (white)
-            //   - SEMI_MONOCHROME / MATERIAL → the proper status hue (green for Completed etc.)
-            // This means the chip always shows the correct color regardless of the show-status-
-            // colors SETTING (which only gates the 3dp line at TopCenter via hasStatusColor).
-            val statusChipColor = if (statusKey != null) statusColorOnArtwork(statusKey) else onArtworkColor()
-
-            if (hasStatusColor) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .height(3.dp)
-                        .background(statusTint),
+                        .height(44.dp)
+                        .background(artworkGradient(0.45f, 0f)),
                 )
-            }
-            if (hasStatusText) {
-                // Status badge in the LEFT corner (TopStart) with the same Spacing.sm padding
-                // as the rating badge uses at TopEnd — symmetric corners, the status chip on
-                // the left and the rating chip on the right.
-                TenseiScrimChip(
-                    text = statusText,
-                    color = statusChipColor,
-                    modifier = Modifier.align(Alignment.TopStart).padding(Spacing.sm),
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .background(artworkGradient(0f, 0.72f)),
                 )
-            }
 
-            score?.let {
-                TenseiScrimChip(
-                    text = "\u2605 ${String.format(Locale.US, "%.1f", it)}",
-                    color = ratingColorOnArtwork(),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.sm),
-                )
-            }
+                // The status chip in the top-left corner is ALWAYS rendered when the card's media
+                // is in the user's list (statusText != null), independent of the show-status-colors
+                // setting. When the setting is OFF, statusTint arrives as Color.Transparent from
+                // resolvedStatusTint, so we fall back to onArtworkColor() (white) so the chip text
+                // is still readable against the cover art.
+                //
+                // The 3dp status stripe at TopCenter, on the other hand, only renders when the
+                // show-status-colors setting is ON (statusTint != Color.Transparent) — that gate
+                // is kept because the stripe is purely a color indication and a transparent stripe
+                // would be a no-op anyway.
+                val statusText = statusLabel
+                val hasStatusText = statusText != null
+                val hasStatusColor = hasStatusText && statusTint != Color.Transparent
+                // Chip color is computed theme-awarely from the raw statusKey, NOT from statusTint.
+                // statusColorOnArtwork already handles the monochrome theme internally:
+                //   - full MONOCHROME → onArtworkColor() (white)
+                //   - SEMI_MONOCHROME / MATERIAL → the proper status hue (green for Completed etc.)
+                // This means the chip always shows the correct color regardless of the show-status-
+                // colors SETTING (which only gates the 3dp line at TopCenter via hasStatusColor).
+                val statusChipColor = if (statusKey != null) statusColorOnArtwork(statusKey) else onArtworkColor()
 
-            typeMarker?.let { isAnime ->
-                TenseiScrimChip(
-                    text = stringResource(if (isAnime) R.string.search_tab_anime else R.string.search_tab_manga),
-                    color = Color.White,
-                    leadingIcon = if (isAnime) Icons.Rounded.Movie else Icons.AutoMirrored.Rounded.MenuBook,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.sm),
-                )
+                if (hasStatusColor) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(statusTint),
+                    )
+                }
+                if (hasStatusText) {
+                    // Status badge in the LEFT corner (TopStart) with the same Spacing.sm padding
+                    // as the rating badge uses at TopEnd — symmetric corners, the status chip on
+                    // the left and the rating chip on the right.
+                    TenseiScrimChip(
+                        text = statusText,
+                        color = statusChipColor,
+                        modifier = Modifier.align(Alignment.TopStart).padding(Spacing.sm),
+                    )
+                }
+
+                score?.let {
+                    TenseiScrimChip(
+                        text = "\u2605 ${String.format(Locale.US, "%.1f", it)}",
+                        color = ratingColorOnArtwork(),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.sm),
+                    )
+                }
+
+                typeMarker?.let { isAnime ->
+                    TenseiScrimChip(
+                        text = stringResource(if (isAnime) R.string.search_tab_anime else R.string.search_tab_manga),
+                        color = Color.White,
+                        leadingIcon = if (isAnime) Icons.Rounded.Movie else Icons.AutoMirrored.Rounded.MenuBook,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.sm),
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            text = title,
-            style = TenseiType.cardTitle,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (meta.isNotBlank()) {
-            Spacer(Modifier.height(Spacing.xxs))
-            Text(
-                text = meta,
-                style = TenseiType.cardMeta,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = 10.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = TenseiType.cardTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (meta.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        text = meta,
+                        style = TenseiType.cardMeta,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -643,19 +723,42 @@ internal fun SearchResultsSkeleton() {
             bottom = navigationBarBottomPadding() + Spacing.lg,
         ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
         userScrollEnabled = false,
     ) {
         items(8) {
-            Column {
-                SkeletonBlock(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
-                    cornerRadius = Radius.poster,
-                )
-                Spacer(Modifier.height(Spacing.sm))
-                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.85f).height(12.dp))
-                Spacer(Modifier.height(Spacing.xs))
-                SkeletonBlock(modifier = Modifier.width(52.dp).height(9.dp))
+            // Mirrors the glass result card — rimmed translucent surface,
+            // full-bleed poster block, then the title/meta lines — so nothing
+            // reflows when the real cards land.
+            Surface(
+                shape = Radius.cardShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(topStart = Radius.card, topEnd = Radius.card))
+                    ) {
+                        SkeletonBlock(
+                            modifier = Modifier.fillMaxSize(),
+                            cornerRadius = 0.dp,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = 10.dp)
+                    ) {
+                        SkeletonBlock(
+                            modifier = Modifier.fillMaxWidth(0.85f).height(12.dp)
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        SkeletonBlock(modifier = Modifier.width(52.dp).height(9.dp))
+                    }
+                }
             }
         }
     }
@@ -685,14 +788,16 @@ internal fun DiscoveryPill(
     onClick: () -> Unit,
     icon: ImageVector? = null,
 ) {
+    // Same tonal rimmed chip as the filter row, so the discovery view reads as
+    // one system with the controls above it.
     Surface(
-        shape = CircleShape,
+        shape = Radius.chipShape,
         color = searchContainerColor(isOled),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)),
         onClick = onClick,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {

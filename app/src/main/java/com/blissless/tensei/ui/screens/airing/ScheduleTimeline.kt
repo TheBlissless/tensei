@@ -1,28 +1,18 @@
 package com.blissless.tensei.ui.screens.airing
 
-import android.annotation.SuppressLint
-import android.widget.Toast
-import com.blissless.tensei.data.models.MangaMedia
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,47 +20,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SignalWifiOff
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,49 +48,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AiringScheduleAnime
-import com.blissless.tensei.data.models.AnimeMedia
-import com.blissless.tensei.data.models.ExploreAnime
-import com.blissless.tensei.data.models.toDetailedAnimeData
-import com.blissless.tensei.ui.components.appIconDrawable
+import com.blissless.tensei.ui.components.SkeletonBlock
+import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
-import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
-import com.blissless.tensei.ui.theme.statusColor
-import com.blissless.tensei.ui.theme.highlightAccentColor
-import com.blissless.tensei.ui.theme.tenseiColors
+import com.blissless.tensei.ui.components.shimmer
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Sizes
+import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.StatusLabels
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.blissless.tensei.ui.theme.TenseiType
+import com.blissless.tensei.ui.theme.highlightAccentColor
+import com.blissless.tensei.ui.theme.statusColor
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.absoluteValue
-import kotlin.time.Duration.Companion.milliseconds
-import com.blissless.tensei.util.LocaleDate
-import com.blissless.tensei.util.toast
-import com.blissless.tensei.util.longToast
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import com.blissless.tensei.ui.components.AppIconCircle
-import com.blissless.tensei.ui.components.ExploreTopBarRow
-import com.blissless.tensei.ui.components.SearchCircleAction
-import com.blissless.tensei.ui.components.TenseiErrorBanner
-import com.blissless.tensei.ui.components.SkeletonBlock
-import com.blissless.tensei.ui.components.shimmer
-import com.blissless.tensei.ui.theme.Sizes
-import com.blissless.tensei.ui.theme.Spacing
-import com.blissless.tensei.ui.theme.Radius
-import com.blissless.tensei.ui.theme.TenseiType
-import com.blissless.tensei.ui.components.easeOutCubic
 
-// Airing timeline list: day/hour headers, anime items and loading skeleton.
+// Airing timeline list: day / hour headers, glass anime cards and the loading
+// skeleton. Visual language matches the modern detail screens: a thin timeline
+// spine with frosted accent beads, flat tonal chips and translucent rimmed
+// cards instead of elevated surfaces.
 
+/** X position of the vertical timeline spine, kept clear of the card content. */
+private val TimelineStripeX = 21.dp
 
+/** Diameter of the frosted accent bead that marks an hour on the spine. */
+private val TimelineBeadSize = 14.dp
 
 @Composable
 internal fun TimelineScheduleList(
@@ -180,55 +135,74 @@ internal fun TimelineScheduleList(
 }
 
 
+/**
+ * A day banner on the spine: an accent stripe, the uppercase day label in the
+ * shared section-header typography, a tonal TODAY chip and a hairline rule
+ * that fades the row out towards the trailing edge.
+ */
 @Composable
 private fun DayHeaderItem(dayName: String, isToday: Boolean) {
-    val stripeColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val accent = highlightAccentColor()
+    val stripeColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                val x = 21.dp.toPx()
-                val sw = 3.dp.toPx()
-                drawLine(stripeColor, Offset(x, size.height), Offset(x, 0f), sw)
+                val x = TimelineStripeX.toPx()
+                drawLine(stripeColor, Offset(x, size.height), Offset(x, 0f), 2.dp.toPx())
             }
-            .padding(start = 40.dp, end = 8.dp, top = 24.dp, bottom = 6.dp),
+            .padding(start = 40.dp, end = 16.dp, top = 26.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .clip(Radius.chipShape)
+                .background(accent)
+        )
+        Spacer(Modifier.width(10.dp))
         Text(
             dayName.uppercase(),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            style = TenseiType.sectionLabel.copy(fontSize = 15.sp),
+            color = MaterialTheme.colorScheme.onSurface
         )
         if (isToday) {
             Spacer(Modifier.width(10.dp))
-            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
-                Text(stringResource(R.string.schedule_today), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+            Surface(
+                shape = Radius.chipShape,
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+            ) {
+                Text(
+                    stringResource(R.string.schedule_today),
+                    style = TenseiType.badge,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        )
     }
 }
 
 
+/**
+ * An hour marker on the spine: a frosted accent bead (translucent fill inside
+ * a light accent ring) next to the bold time, replacing the old filled dot and
+ * arrow chevron.
+ */
 @Composable
 private fun HourHeaderItem(timeString: String) {
-    val stripeColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    val stripeX = 21.dp
-    val stripeWidth = 3.dp
-    val dotSize = 14.dp
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val isMonochrome = primaryColor.red == primaryColor.green && primaryColor.green == primaryColor.blue
-    // Semi-monochrome swaps the neutral timeline dot for the player-scrubber blue so the
-    // hours read like the day chips above them; other colour modes keep the old neutral
-    // handling.
-    val dotColor = when {
-        tenseiColors.semiMonochrome -> highlightAccentColor()
-        isMonochrome && primaryColor.red > 0.5f -> Color.White
-        isMonochrome -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.secondary
-    }
+    val accent = highlightAccentColor()
+    val stripeColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
 
     var rowHeightPx by remember { mutableFloatStateOf(0f) }
 
@@ -236,12 +210,11 @@ private fun HourHeaderItem(timeString: String) {
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                val x = stripeX.toPx()
-                val sw = stripeWidth.toPx()
+                val x = TimelineStripeX.toPx()
+                val sw = 2.dp.toPx()
                 val gap = 6.dp.toPx()
-                val halfDot = (dotSize / 2).toPx()
-                val contentTop = 10.dp.toPx()
-                val dotCenter = contentTop + rowHeightPx / 2f
+                val halfDot = (TimelineBeadSize / 2).toPx()
+                val dotCenter = 10.dp.toPx() + rowHeightPx / 2f
                 val dotTop = dotCenter - halfDot
                 val dotBottom = dotCenter + halfDot
                 drawLine(stripeColor, Offset(x, 0f), Offset(x, dotTop - gap), sw)
@@ -255,16 +228,15 @@ private fun HourHeaderItem(timeString: String) {
                 .onSizeChanged { rowHeightPx = it.height.toFloat() },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.width(stripeX - dotSize / 2))
-            Box(Modifier.size(dotSize).background(dotColor, CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(18.dp)
+            Spacer(Modifier.width(TimelineStripeX - TimelineBeadSize / 2))
+            Box(
+                modifier = Modifier
+                    .size(TimelineBeadSize)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.16f), CircleShape)
+                    .border(1.dp, accent.copy(alpha = 0.55f), CircleShape)
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 timeString,
                 style = MaterialTheme.typography.titleMedium,
@@ -276,6 +248,11 @@ private fun HourHeaderItem(timeString: String) {
 }
 
 
+/**
+ * One airing entry: a translucent glass card (rimmed, un-elevated) holding
+ * the cover, a two-line title, tonal episode / list-status chips, and a
+ * bottom-anchored row with the countdown and the big time readout.
+ */
 @Composable
 private fun TimelineAnimeItem(
     timeString: String,
@@ -289,40 +266,40 @@ private fun TimelineAnimeItem(
     cardTranslationY: Float,
     onClick: () -> Unit
 ) {
+    val accent = highlightAccentColor()
     val contentAlpha = if (isPast) 0.55f else 1f
-    val stripeColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    val stripeX = 21.dp
-    val stripeWidth = 3.dp
+    val stripeColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                val x = stripeX.toPx()
-                val sw = stripeWidth.toPx()
-                drawLine(stripeColor, Offset(x, size.height), Offset(x, 0f), sw)
+                val x = TimelineStripeX.toPx()
+                drawLine(stripeColor, Offset(x, size.height), Offset(x, 0f), 2.dp.toPx())
             }
             .padding(end = 12.dp, top = 8.dp, bottom = 8.dp)
     ) {
         Surface(
-            modifier = Modifier.padding(start = 38.dp, bottom = 4.dp).height(112.dp).graphicsLayer { scaleX = cardScale; scaleY = cardScale; alpha = cardAlpha; translationY = cardTranslationY },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            shadowElevation = 1.dp,
+            modifier = Modifier
+                .padding(start = 38.dp)
+                .height(132.dp)
+                .graphicsLayer { scaleX = cardScale; scaleY = cardScale; alpha = cardAlpha; translationY = cardTranslationY },
+            shape = RoundedCornerShape(Radius.card),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             onClick = onClick
         ) {
-            Box(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, end = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = Spacing.md, top = Spacing.md, end = Spacing.md),
                     verticalAlignment = Alignment.Top
                 ) {
                     AsyncImage(
                         model = anime.cover, contentDescription = anime.title, contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(68.dp).height(92.dp).clip(RoundedCornerShape(10.dp)).alpha(contentAlpha)
+                        modifier = Modifier.width(68.dp).height(106.dp).clip(RoundedCornerShape(Radius.poster)).alpha(contentAlpha)
                     )
 
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(Spacing.md))
 
                     Column(modifier = Modifier.weight(1f)) {
                         val displayTitle = if (preferEnglishTitles && !anime.titleEnglish.isNullOrEmpty()) anime.titleEnglish else anime.title
@@ -335,19 +312,19 @@ private fun TimelineAnimeItem(
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
                         )
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.sm))
 
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (anime.airingEpisode > 0) {
-                                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
-                                    Text(stringResource(R.string.schedule_episode, anime.airingEpisode), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+                                Surface(shape = Radius.chipShape, color = accent.copy(alpha = 0.12f)) {
+                                    Text(stringResource(R.string.schedule_episode, anime.airingEpisode), style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }
                             if (animeStatus != null) {
                                 val listStatusColor = statusColor(animeStatus)
                                 val statusLabel = StatusLabels[animeStatus] ?: animeStatus
-                                Surface(shape = RoundedCornerShape(6.dp), color = listStatusColor.copy(alpha = 0.12f)) {
+                                Surface(shape = Radius.chipShape, color = listStatusColor.copy(alpha = 0.12f)) {
                                     Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = listStatusColor, fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
@@ -357,7 +334,7 @@ private fun TimelineAnimeItem(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(start = 90.dp, end = 18.dp, bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(start = 92.dp, end = Spacing.lg, bottom = Spacing.sm),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -370,7 +347,7 @@ private fun TimelineAnimeItem(
                         Text(
                             stringResource(R.string.schedule_aired_ago, elapsedText),
                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         )
                     } else {
                         val secUntil = (anime.airingAt - currentTime).coerceAtLeast(0)
@@ -380,14 +357,13 @@ private fun TimelineAnimeItem(
                         }
                         Text(
                             stringResource(R.string.schedule_airing_in, timeUntilText),
-                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = accent
                         )
                     }
                     Text(
                         text = timeString,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isPast) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.primary
+                        style = TenseiType.statValue,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isPast) 0.4f else 1f)
                     )
                 }
             }
@@ -396,6 +372,11 @@ private fun TimelineAnimeItem(
 }
 
 
+/**
+ * Loading placeholder mirroring the glass timeline: accent-stripe day banners,
+ * frosted hour beads and rimmed glass cards, so nothing reflows when the data
+ * lands.
+ */
 @Composable
 internal fun ScheduleLoadingSkeleton() {
     LazyColumn(
@@ -404,80 +385,84 @@ internal fun ScheduleLoadingSkeleton() {
             .shimmer(),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        items(6) {
-            Box(
-                modifier = Modifier
-                    .padding(start = 16.dp, top = 24.dp, bottom = 6.dp)
-                    .width(60.dp)
-                    .height(20.dp)
-            ) {
-                SkeletonBlock(Modifier.fillMaxSize())
-            }
-
-            Box(
-                modifier = Modifier
-                    .padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
-                    .width(40.dp)
-                    .height(16.dp)
-            ) {
-                SkeletonBlock(Modifier.fillMaxSize())
-            }
-
+        items(3) {
+            // Day banner: stripe + label + hairline rule
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.Top
+                    .padding(start = 40.dp, end = 16.dp, top = 26.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.width(34.dp), contentAlignment = Alignment.TopCenter) {
+                SkeletonBlock(Modifier.width(3.dp).height(16.dp), cornerRadius = Radius.chip)
+                Spacer(Modifier.width(10.dp))
+                SkeletonBlock(Modifier.width(110.dp).height(14.dp))
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                )
+            }
+
+            // Hour marker: bead + time
+            Row(
+                modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonBlock(Modifier.size(TimelineBeadSize), cornerRadius = 7.dp)
+                Spacer(Modifier.width(12.dp))
+                SkeletonBlock(Modifier.width(48.dp).height(14.dp))
+            }
+
+            // Glass card
+            Surface(
+                modifier = Modifier
+                    .padding(start = 38.dp, top = 8.dp, bottom = 8.dp)
+                    .height(132.dp),
+                shape = RoundedCornerShape(Radius.card),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Spacing.md),
+                    verticalAlignment = Alignment.Top
+                ) {
                     SkeletonBlock(
                         Modifier
-                            .width(2.dp)
-                            .fillMaxHeight()
+                            .width(68.dp)
+                            .height(106.dp),
+                        cornerRadius = Radius.poster
                     )
-                }
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Spacer(Modifier.width(Spacing.md))
+                    Column(Modifier.weight(1f)) {
                         SkeletonBlock(
                             Modifier
-                                .width(68.dp)
-                                .height(92.dp),
-                            cornerRadius = Radius.poster
+                                .fillMaxWidth(0.85f)
+                                .height(16.dp)
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            SkeletonBlock(
-                                Modifier
-                                    .fillMaxWidth(0.8f)
-                                    .height(12.dp)
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            SkeletonBlock(
-                                Modifier
-                                    .fillMaxWidth(0.45f)
-                                    .height(12.dp)
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            SkeletonBlock(
-                                Modifier
-                                    .width(50.dp)
-                                    .height(18.dp)
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            SkeletonBlock(
-                                Modifier
-                                    .width(40.dp)
-                                    .height(14.dp)
-                            )
+                        Spacer(Modifier.height(6.dp))
+                        SkeletonBlock(
+                            Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(16.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SkeletonBlock(
+                            Modifier
+                                .width(54.dp)
+                                .height(22.dp),
+                            cornerRadius = Radius.chip
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SkeletonBlock(Modifier.width(88.dp).height(14.dp))
+                            SkeletonBlock(Modifier.width(56.dp).height(22.dp))
                         }
                     }
                 }

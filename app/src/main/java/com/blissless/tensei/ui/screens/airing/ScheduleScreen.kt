@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -472,6 +473,11 @@ fun ScheduleScreen(
                 val dayCount = filteredScheduleByDay[dayIndex]?.size ?: 0
                 val dateMillis = (startOfToday + pos * 86400L) * 1000L
                 val dateText = "${LocaleDate.dayOrdinal(LocaleDate.formatDayNumber(dateMillis, locale), locale)} ${LocaleDate.formatMonthAbbrev(dateMillis, locale)}"
+                // Glassy day chips: a translucent tonal fill inside a light rim,
+                // so the row reads as frosted panels over the page. The selected
+                // day and today carry the schedule accent as a stained-glass fill
+                // and rim; other days stay neutral.
+                val dayAccent = highlightAccentColor()
                 Surface(
                     modifier = Modifier
                         .width(100.dp)
@@ -485,15 +491,13 @@ fun ScheduleScreen(
                                 selectedDay = dayIndex
                             }
                         },
-                    shape = RoundedCornerShape(14.dp),
-                    // Schedule chrome picks up the player-scrubber blue in semi-monochrome:
-                    // the selected day's fill and today's border both read as one accent.
-                    color = if (isSelected) highlightAccentColor() else MaterialTheme.colorScheme.surface,
-                    tonalElevation = if (isSelected) 0.dp else 2.dp,
+                    shape = RoundedCornerShape(Radius.card),
+                    color = if (isSelected) dayAccent.copy(alpha = 0.16f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     border = when {
-                        isToday -> BorderStroke(2.dp, highlightAccentColor())
-                        isSelected -> null
-                        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        isSelected -> BorderStroke(1.dp, dayAccent.copy(alpha = 0.45f))
+                        isToday -> BorderStroke(1.dp, dayAccent.copy(alpha = 0.55f))
+                        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                     }
                 ) {
                     Column(
@@ -503,21 +507,18 @@ fun ScheduleScreen(
                     ) {
                         Text(
                             dayAbbreviations[dayIndex],
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            style = TenseiType.sectionLabel.copy(fontSize = 15.sp),
+                            color = if (isSelected) dayAccent else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             dateText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = TenseiType.cardMeta,
+                            color = if (isSelected) dayAccent.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             if (dayCount > 0) stringResource(R.string.schedule_day_count_airing, dayCount) else stringResource(R.string.schedule_day_count_none),
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                            style = TenseiType.badge,
+                            color = if (isSelected) dayAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                         )
                     }
                 }
@@ -539,11 +540,40 @@ fun ScheduleScreen(
 
                 if (timelineItems.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.schedule_empty_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (viewMode == 1) stringResource(R.string.schedule_empty_for_day) else stringResource(R.string.schedule_empty_found), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-                            Spacer(Modifier.height(16.dp))
-                            Text(stringResource(R.string.schedule_swipe_refresh), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                        // Empty state as a frosted glass panel instead of loose text,
+                        // matching the rimmed panels used across the detail redesign.
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 32.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(Radius.feature))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+                                .border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                    RoundedCornerShape(Radius.feature),
+                                )
+                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                stringResource(R.string.schedule_empty_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (viewMode == 1) stringResource(R.string.schedule_empty_for_day) else stringResource(R.string.schedule_empty_found),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                stringResource(R.string.schedule_swipe_refresh),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = highlightAccentColor()
+                            )
                         }
                     }
                 } else if (viewMode == 1) {

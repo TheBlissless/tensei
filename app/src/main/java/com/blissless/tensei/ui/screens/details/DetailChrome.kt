@@ -196,6 +196,14 @@ private fun DetailStatCell(
     stat: DetailStat,
     modifier: Modifier = Modifier,
 ) {
+    // Long values such as "113 / Ongoing" would overflow their third-width
+    // cell at the full 22sp stat size, so paired / wordy values drop to a
+    // compact readout while short ones ("8.1", "24m") keep the big style.
+    val valueStyle = if (stat.value.length > 6) {
+        TenseiType.statValue.copy(fontSize = 15.sp, lineHeight = 20.sp)
+    } else {
+        TenseiType.statValue
+    }
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -212,7 +220,7 @@ private fun DetailStatCell(
             }
             Text(
                 text = stat.value,
-                style = TenseiType.statValue,
+                style = valueStyle,
                 color = stat.accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
