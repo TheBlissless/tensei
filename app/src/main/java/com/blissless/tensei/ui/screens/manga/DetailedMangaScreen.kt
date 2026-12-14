@@ -1,39 +1,28 @@
 package com.blissless.tensei.ui.screens.manga
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import androidx.activity.compose.BackHandler
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import com.blissless.tensei.viewmodel.malMangaFavorites
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -41,69 +30,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description             
-import androidx.compose.material.icons.filled.EmojiEvents            
-import androidx.compose.material.icons.filled.Favorite                
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import com.blissless.tensei.ui.components.DetailRailSkeleton
-import com.blissless.tensei.ui.components.DetailSpecGridSkeleton
-import com.blissless.tensei.ui.components.DetailStatStripSkeleton
-import com.blissless.tensei.ui.components.DetailTextCardSkeleton
-import com.blissless.tensei.ui.components.RelatedMediaCard
-import com.blissless.tensei.ui.components.SkeletonPill
-import com.blissless.tensei.ui.components.SkeletonTextLine
-import com.blissless.tensei.ui.components.anilistAnnotated
-import com.blissless.tensei.ui.components.asRelatedMedia
-import com.blissless.tensei.ui.components.BannerOverlayText
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,24 +58,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -137,27 +76,33 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.data.models.MangaChapter
-import com.blissless.tensei.data.models.MangaCharacterNode
 import com.blissless.tensei.data.models.MangaDetail
 import com.blissless.tensei.data.models.MangaMedia
-import com.blissless.tensei.data.models.MangaRelation
-import com.blissless.tensei.data.models.MangaStaffEdge
-import com.blissless.tensei.data.models.MangaRankingEntry
 import com.blissless.tensei.data.models.TagData
+import com.blissless.tensei.ui.components.DetailRailSkeleton
+import com.blissless.tensei.ui.components.DetailSpecGridSkeleton
+import com.blissless.tensei.ui.components.DetailStatStripSkeleton
+import com.blissless.tensei.ui.components.DetailTextCardSkeleton
+import com.blissless.tensei.ui.components.TenseiSectionHeader
+import com.blissless.tensei.ui.components.anilistAnnotated
+import com.blissless.tensei.ui.screens.details.DetailBackdropHeight
+import com.blissless.tensei.ui.screens.details.DetailContentTopPadding
+import com.blissless.tensei.ui.screens.details.DetailGlassIconButton
+import com.blissless.tensei.ui.screens.details.DetailLoadingPill
+import com.blissless.tensei.ui.screens.details.DetailStat
+import com.blissless.tensei.ui.screens.details.DetailStatStrip
+import com.blissless.tensei.ui.screens.details.SpecEntry
+import com.blissless.tensei.ui.screens.details.SpecGrid
+import com.blissless.tensei.ui.screens.details.detailBackdropScrim
 import com.blissless.tensei.ui.screens.details.GenresCard
 import com.blissless.tensei.ui.screens.details.SynopsisCard
 import com.blissless.tensei.ui.screens.details.TagsCard
-import com.blissless.tensei.ui.screens.details.easeOut
 import com.blissless.tensei.ui.screens.details.formatDate
-import com.blissless.tensei.util.LocaleDate
-import com.blissless.tensei.ui.theme.StatusLabels
-import com.blissless.tensei.ui.theme.statusAccentFor
-import com.blissless.tensei.ui.theme.statusColor
-import com.blissless.tensei.ui.theme.tenseiColors
 import com.blissless.tensei.ui.theme.MangaStatusLabels
-import com.blissless.tensei.ui.dialogs.userScoreToDisplay
-import com.blissless.tensei.viewmodel.clearMangaDetail
+import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.tenseiColors
+import com.blissless.tensei.util.LocaleDate
+import com.blissless.tensei.viewmodel.malMangaFavorites
 import com.blissless.tensei.viewmodel.fetchMangaDetail
 import com.blissless.tensei.viewmodel.loadMangaChapters
 import com.blissless.tensei.viewmodel.mangaChapters
@@ -169,10 +114,8 @@ import com.blissless.tensei.viewmodel.isLoadingMangaChapters
 import com.blissless.tensei.viewmodel.mangaDetailSource
 import com.blissless.tensei.viewmodel.toggleMangaFavorite
 import com.blissless.tensei.viewmodel.favoritedMangaIds
-import com.blissless.tensei.viewmodel.updateMangaStatus
 import com.blissless.tensei.viewmodel.updateMangaScore
 import com.blissless.tensei.viewmodel.updateMangaProgress
-import com.blissless.tensei.viewmodel.removeMangaTracking
 import com.blissless.tensei.viewmodel.selectedExtensionAuthority
 import com.blissless.tensei.viewmodel.mangaSourceMethod
 import com.blissless.tensei.viewmodel.defaultExternalMangaExtension
@@ -184,12 +127,13 @@ import com.blissless.tensei.viewmodel.mangaDropped
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import com.blissless.tensei.viewmodel.toggleOfflineFavorite
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailedMangaScreen(
     manga: MangaMedia,
@@ -209,7 +153,7 @@ fun DetailedMangaScreen(
     onUpdateStatus: (String?, Int?) -> Unit = { _, _ -> },
     onUpdateProgress: (Int) -> Unit = {},
     onRemove: () -> Unit = {},
-    onRelationClick: (MangaRelation) -> Unit = {},
+    onRelationClick: (com.blissless.tensei.data.models.MangaRelation) -> Unit = {},
     onCharacterClick: (Int) -> Unit = {},
     onStaffClick: (Int) -> Unit = {},
     onViewAllCharacters: () -> Unit = {},
@@ -333,7 +277,7 @@ fun DetailedMangaScreen(
         }
     }
 
-    // Handle system back button â€” dismiss the detail screen
+    // Handle system back button — dismiss the detail screen
     BackHandler { dismissWithAnimation() }
 
     val alpha by animateFloatAsState(
@@ -341,7 +285,7 @@ fun DetailedMangaScreen(
         animationSpec = tween(durationMillis = 200, easing = LinearEasing), label = "alpha"
     )
 
-    // Blank listStatus (default) means the user has no status â€” normalize to null so the
+    // Blank listStatus (default) means the user has no status — normalize to null so the
     // "Add to List" section doesn't show a stale chip or "0 / x" progress.
     val statusToCheck = (liveStatus ?: currentStatus ?: manga.listStatus).takeIf { it.isNotBlank() }
     val statusProgress = liveProgress
@@ -358,15 +302,6 @@ fun DetailedMangaScreen(
     // because AniList counts extras/prologues the release actually splits differently.
     val resolvedChapterCount = extensionTotalChapters.takeIf { it > 0 }
         ?: displayData.chapters.takeIf { it > 0 }
-
-    var lastDetailSig by remember { mutableStateOf("") }
-    val detailSig = "${detail != null}|${displayData.description != null}|${displayData.genres.size}|${displayData.tags.size}|" +
-        "${displayData.characters?.nodes?.size ?: 0}|${displayData.staff?.edges?.size ?: 0}|${displayData.relations.size}|" +
-        "${displayData.recommendations.size}|${displayData.popularity}|${displayData.favourites}|${displayData.year}|" +
-        "${displayData.format}|${displayData.source}|${displayData.volumes}|${displayData.chapters}|${displayData.status}|$isLoading"
-    if (lastDetailSig != detailSig) {
-        lastDetailSig = detailSig
-    }
 
     val statusDisplay = when (displayData.status) {
         "RELEASING" -> stringResource(R.string.manga_detail_status_publishing)
@@ -424,13 +359,14 @@ fun DetailedMangaScreen(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = true, dismissOnClickOutside = false)
         ) {
+            val pageBackground = if (isOled) Color.Black else MaterialTheme.colorScheme.background
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .offset { IntOffset(0, (slideOffset.value + dismissSlideOffset.value).roundToInt()) }
                     .graphicsLayer { this.alpha = alpha }
                     .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                    .background(if (isOled) Color.Black else MaterialTheme.colorScheme.background)
+                    .background(pageBackground)
                     .nestedScroll(nestedScrollConnection)
                     // Release-settle: a low-velocity release never produces a fling, so onPreFling
                     // is never invoked and the sheet would stay stuck half-translated; and a fling
@@ -453,7 +389,7 @@ fun DetailedMangaScreen(
                                 if (offsetY.isRunning || dismissSlideOffset.isRunning) return@launch
                                 if (dismissSlideOffset.value > 0f || offsetY.value > dismissThreshold) {
                                     // A fling dismissal started but stalled, or the sheet is past the
-                                    // dismiss threshold â€” close it so it never stays stuck half-open.
+                                    // dismiss threshold — close it so it never stays stuck half-open.
                                     dismissWithAnimation()
                                 } else if (offsetY.value > 0f) {
                                     offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
@@ -462,33 +398,34 @@ fun DetailedMangaScreen(
                         }
                     }
             ) {
-                // Banner
+                // Full-bleed cinematic backdrop — the banner (or cover) at full colour with a
+                // scrim that melts into the page background. Tapping it still opens the
+                // fullscreen viewer.
                 if (!displayData.banner.isNullOrEmpty() || displayData.cover.isNotEmpty()) {
                 val bannerImage = displayData.banner ?: displayData.cover
-                Box(modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-                    .clickable { fullscreenImageUrl = bannerImage }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(DetailBackdropHeight)
+                        .clickable { fullscreenImageUrl = bannerImage }
                 ) {
                     AsyncImage(
-                        model = bannerImage, contentDescription = null,
+                        model = bannerImage,
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = 0.4f }
+                        modifier = Modifier.fillMaxSize()
                     )
                     Box(
-                        modifier = Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent, Color.Black.copy(alpha = 0.2f), Color.Black.copy(alpha = 0.85f)
-                                )
-                            )
-                        )
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(detailBackdropScrim(pageBackground))
                     )
                 }
             }
 
-            // Share button
-            IconButton(
+            DetailGlassIconButton(
+                icon = Icons.Default.Share,
+                contentDescription = stringResource(R.string.manga_detail_share),
                 onClick = {
                     val shareText = buildString {
                         append(displayData.title)
@@ -503,68 +440,47 @@ fun DetailedMangaScreen(
                     context.startActivity(Intent.createChooser(sendIntent, null))
                 },
                 modifier = Modifier
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, end = 16.dp)
+                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, end = Spacing.lg)
                     .align(Alignment.TopEnd)
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .zIndex(10f)
-            ) {
-                Icon(Icons.Default.Share, contentDescription = stringResource(R.string.manga_detail_share), tint = Color.White, modifier = Modifier.size(24.dp))
-            }
+                    .zIndex(10f),
+            )
 
-            // Close button
-            IconButton(
+            DetailGlassIconButton(
+                icon = if (stackDepth > 2) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = if (stackDepth > 2) stringResource(R.string.manga_detail_close) else stringResource(R.string.common_back),
                 onClick = { if (stackDepth > 2) onCloseAll() else dismissWithAnimation() },
                 modifier = Modifier
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, start = 16.dp)
+                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, start = Spacing.lg)
                     .align(Alignment.TopStart)
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .zIndex(10f)
-            ) {
-                Icon(
-                    if (stackDepth > 2) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = if (stackDepth > 2) stringResource(R.string.manga_detail_close) else stringResource(R.string.common_back),
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            // Top bar pill
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp)
-                    .width(40.dp).height(4.dp)
-                    .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)).zIndex(5f)
+                    .zIndex(10f),
             )
 
             if (isLoading) {
-                CircularProgressIndicator(
+                DetailLoadingPill(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp)
                         .zIndex(10f),
-                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
             val statusBarsPadding = WindowInsets.statusBars.asPaddingValues()
             val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues()
-            val density = LocalDensity.current
+            // Rail entrance progress: follows the sheet's slide-in animation, so cards
+            // stagger in as the page settles.
+            val railIntro = ((1000f - slideOffset.value) / 1000f).coerceIn(0f, 1f)
 
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = 140.dp + statusBarsPadding.calculateTopPadding(),
+                    top = DetailContentTopPadding + statusBarsPadding.calculateTopPadding(),
                     bottom = 32.dp + navigationBarsPadding.calculateBottomPadding()
                 )
             ) {
                 // Cover + Title section
 item {
                 MangaDetailHeaderItem(
-                    alpha = alpha,
                     displayData = displayData,
                     formatDisplay = formatDisplay,
                     statusDisplay = statusDisplay,
@@ -574,20 +490,17 @@ item {
                 )
             }
 
-                // Chapter Button (replaces WatchNowButton)
+                // Read Now button (replaces WatchNowButton)
 item {
                 MangaDetailProgressItem(
-                    alpha = alpha,
-                    liveProgress = liveProgress,
                     onStartReader = onStartReader,
+                    liveProgress = liveProgress,
                 )
             }
 
                 // Status Card (Add to List / Change + Favorite)
 item {
                 MangaDetailStatusItem(
-                    manga = manga,
-                    alpha = alpha,
                     isMangaFavorited = isMangaFavorited,
                     liveScore = liveScore,
                     onFavoriteClick = onFavoriteClick,
@@ -601,7 +514,6 @@ item {
 
                 // Info Card (manga specs)
                 item {
-                    Spacer(modifier = Modifier.height(20.dp))
                     MangaInfoCard(
                         displayData = displayData,
                         userStatusDisplay = userStatusDisplay,
@@ -613,12 +525,11 @@ item {
                 // Genres
                 if (displayData.genres.isNotEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         GenresCard(genres = displayData.genres)
                     }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(headerWidthFraction = 0.35f, bodyLines = 1)
                     }
                 }
@@ -626,7 +537,6 @@ item {
                 // Tags
                 if (displayData.tags.isNotEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         TagsCard(
                             tags = displayData.tags,
                             showAllTags = showAllTags,
@@ -636,7 +546,7 @@ item {
                     }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(headerWidthFraction = 0.5f, bodyLines = 2)
                     }
                 }
@@ -644,7 +554,6 @@ item {
                 // Synopsis
                 if (!displayData.description.isNullOrEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         SynopsisCard(
                             description = displayData.description,
                             showFullDescription = showFullDescription,
@@ -653,7 +562,7 @@ item {
                     }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(bodyLines = 4)
                     }
                 }
@@ -663,17 +572,16 @@ item {
                 if (relations.isNotEmpty()) {
 item {
                 MangaDetailRelationsItem(
-                    relations = relations,
-                    alpha = alpha,
                     onRelationClick = onRelationClick,
                     onViewAllRelations = onViewAllRelations,
                     preferEnglishTitles = preferEnglishTitles,
+                    relations = relations,
                 )
             }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 5, itemWidth = 110.dp)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 5, itemWidth = 116.dp)
                     }
                 }
 
@@ -682,19 +590,17 @@ item {
                 if (recommendations.isNotEmpty()) {
 item {
                 MangaDetailRecommendationsItem(
-                    recommendations = recommendations,
-                    alpha = alpha,
-                    density = density,
-                    slideOffset = slideOffset,
                     onViewAllRecommendations = onViewAllRecommendations,
                     navigateToMangaDetail = navigateToMangaDetail,
                     preferEnglishTitles = preferEnglishTitles,
+                    recommendations = recommendations,
+                    intro = railIntro,
                 )
             }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 5, itemWidth = 110.dp)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 5, itemWidth = 116.dp)
                     }
                 }
 
@@ -703,18 +609,16 @@ item {
                 if (!characters.isNullOrEmpty()) {
 item {
                 MangaDetailCharactersItem(
-                    characters = characters,
-                    alpha = alpha,
-                    density = density,
-                    slideOffset = slideOffset,
                     onCharacterClick = onCharacterClick,
                     onViewAllCharacters = onViewAllCharacters,
+                    characters = characters,
+                    intro = railIntro,
                 )
             }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 6, itemWidth = 80.dp, posterAspectRatio = 1f)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 6, itemWidth = 88.dp, posterAspectRatio = 1f)
                     }
                 }
 
@@ -723,18 +627,16 @@ item {
                 if (!staff.isNullOrEmpty()) {
 item {
                 MangaDetailStaffItem(
-                    staff = staff,
-                    alpha = alpha,
-                    density = density,
-                    slideOffset = slideOffset,
                     onStaffClick = onStaffClick,
                     onViewAllStaff = onViewAllStaff,
+                    staff = staff,
+                    intro = railIntro,
                 )
             }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 6, itemWidth = 80.dp, posterAspectRatio = 1f)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 6, itemWidth = 88.dp, posterAspectRatio = 1f)
                     }
                 }
 
@@ -744,12 +646,11 @@ item {
 item {
                 MangaDetailRankingsItem(
                     rankings = rankings,
-                    alpha = alpha,
                 )
             }
                 } else if (isLoading) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(headerWidthFraction = 0.4f, bodyLines = 4)
                     }
                 }
@@ -762,9 +663,9 @@ item {
 
     if (selectedTagForDescription != null) {
         val tag: TagData = selectedTagForDescription!!
-        androidx.compose.material3.ModalBottomSheet(
+        ModalBottomSheet(
             onDismissRequest = { selectedTagForDescription = null },
-            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 40.dp)) {
@@ -823,18 +724,18 @@ item {
 
     if (showRemoveFavoriteDialog) {
         val removeFavoriteTitle = if (preferEnglishTitles && !manga.titleEnglish.isNullOrEmpty()) manga.titleEnglish else manga.title
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showRemoveFavoriteDialog = false },
             title = { Text(stringResource(R.string.manga_detail_remove_favorite_title)) },
             text = { Text(stringResource(R.string.manga_detail_remove_favorite_message, removeFavoriteTitle)) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     showRemoveFavoriteDialog = false
                     toggleFavorite()
                 }) { Text(stringResource(R.string.manga_detail_remove)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showRemoveFavoriteDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { showRemoveFavoriteDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -875,178 +776,99 @@ private fun MangaInfoCard(
     val chaptersLabel = stringResource(R.string.manga_detail_chapters)
     val startedLabel = stringResource(R.string.manga_detail_started)
     val endedLabel = stringResource(R.string.manga_detail_ended)
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f))
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(stringResource(R.string.manga_detail_information), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text(stringResource(R.string.manga_detail_overview_details), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), letterSpacing = 0.5.sp)
-                }
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
-                modifier = Modifier.padding(top = 8.dp)
+
+    Spacer(Modifier.height(Spacing.section))
+    TenseiSectionHeader(
+        title = stringResource(R.string.manga_detail_information),
+        subtitle = stringResource(R.string.manga_detail_overview_details),
+    )
+    Spacer(Modifier.height(Spacing.md))
+
+    // Stat strip: Popularity / Score / Favorites
+    val heroStats = buildList {
+        displayData.popularity?.takeIf { it > 0 }?.let {
+            add(
+                DetailStat(
+                    value = formatNumber(it),
+                    label = popularityLabel,
+                    accent = MaterialTheme.colorScheme.primary,
+                )
             )
-            Spacer(modifier = Modifier.height(18.dp))
+        }
+        displayData.averageScore?.takeIf { it > 0 }?.let {
+            add(
+                DetailStat(
+                    value = String.format(Locale.US, "%.1f", it / 10.0),
+                    label = scoreLabel,
+                    accent = tenseiColors.rating,
+                    icon = Icons.Default.Star,
+                )
+            )
+        }
+        displayData.favourites?.takeIf { it > 0 }?.let {
+            add(
+                DetailStat(
+                    value = formatNumber(it),
+                    label = favoritesLabel,
+                    accent = tenseiColors.favorite,
+                    icon = Icons.Default.Favorite,
+                )
+            )
+        }
+    }
 
-            // Hero stats: Popularity / Score / Favorites
-            val heroStats = buildList {
-                displayData.popularity?.takeIf { it > 0 }?.let { add(popularityLabel to formatNumber(it)) }
-                displayData.averageScore?.takeIf { it > 0 }?.let { add(scoreLabel to String.format(Locale.US, "%.1f", it / 10.0)) }
-                displayData.favourites?.takeIf { it > 0 }?.let { add(favoritesLabel to formatNumber(it)) }
-            }
+    if (heroStats.isNotEmpty()) {
+        DetailStatStrip(stats = heroStats, modifier = Modifier.padding(horizontal = Spacing.gutter))
+    }
+    if (heroStats.isEmpty() && isLoading) {
+        DetailStatStripSkeleton()
+    }
+    if (heroStats.isNotEmpty() || (heroStats.isEmpty() && isLoading)) {
+        Spacer(Modifier.height(Spacing.md))
+    }
 
-            if (heroStats.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    heroStats.forEachIndexed { index, (label, value) ->
-                        val accent = when (label) {
-                            scoreLabel -> tenseiColors.rating
-                            volumesLabel -> MaterialTheme.colorScheme.tertiary
-                            popularityLabel -> MaterialTheme.colorScheme.primary
-                            favoritesLabel -> Color(0xFFEC4899)
-                            else -> MaterialTheme.colorScheme.primary
-                        }
-                        val icon = when (label) {
-                            scoreLabel -> Icons.Default.Star
-                            favoritesLabel -> Icons.Default.Favorite
-                            else -> null
-                        }
-                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                icon?.let {
-                                    Icon(it, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                }
-                                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                    color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
-                                letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
-                        }
-                        if (index < heroStats.lastIndex) {
-                            Box(modifier = Modifier.width(1.dp).height(28.dp)
-                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)))
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-if (heroStats.isEmpty() && isLoading) {
-                    DetailStatStripSkeleton()
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                // Bento spec grid
-                val specs = buildList {
-                displayData.format?.let {
-                    add(SpecEntry(label = formatLabel, value = it.replace("_", " ").lowercase().replaceFirstChar { c -> c.uppercase() }, icon = Icons.Default.Category))
-                }
-                userStatusDisplay?.let {
-                    add(SpecEntry(label = statusLabel, value = it, icon = Icons.Default.PlayArrow))
-                }
-                displayData.source?.let {
-                    add(SpecEntry(label = sourceLabel, value = it.replace("_", " ").lowercase().replaceFirstChar { c -> c.uppercase() }, icon = Icons.Default.Description))
-                }
-                displayData.authorNames()?.let {
-                    // Authors get a full row â€” author lists are long and get
-                    // squeezed into a truncated half-width cell otherwise.
-                    add(SpecEntry(label = authorLabel, value = it, icon = Icons.Default.Person, fullSpan = true))
-                }
-                if (chaptersCount != null) {
-                    add(SpecEntry(label = chaptersLabel, value = chaptersCount.toString()))
-                }
-                displayData.volumes?.let {
-                    add(SpecEntry(label = volumesLabel, value = it.toString()))
-                }
-                val startedDate = displayData.startDate
-                if (startedDate != null) {
-                    add(SpecEntry(label = startedLabel, value = formatDate(startedDate, locale)))
-                } else displayData.year?.let {
-                    add(SpecEntry(label = startedLabel, value = it.toString()))
-                }
-                if (displayData.status != "RELEASING" && displayData.status != "NOT_YET_RELEASED") {
-                    val endedDate = displayData.endDate
-                    if (endedDate != null) {
-                        add(SpecEntry(label = endedLabel, value = formatDate(endedDate, locale)))
-                    } else displayData.endYear?.let {
-                        add(SpecEntry(label = endedLabel, value = it.toString()))
-                    }
-                }
-            }
-
-if (specs.isEmpty() && isLoading) {
-                    DetailSpecGridSkeleton()
-                }
-
-                var i = 0
-                while (i < specs.size) {
-                val current = specs[i]
-                val next = specs.getOrNull(i + 1)
-                if (next != null && !current.fullSpan) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoSpecCell(current, modifier = Modifier.weight(1f))
-                        BentoSpecCell(next, modifier = Modifier.weight(1f))
-                    }
-                    i += 2
-                } else {
-                    BentoSpecCell(current, modifier = Modifier.fillMaxWidth())
-                    i += 1
-                }
-                if (i < specs.size) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
+    // Bento spec grid
+    val specs = buildList {
+        displayData.format?.let {
+            add(SpecEntry(label = formatLabel, value = it.replace("_", " ").lowercase().replaceFirstChar { c -> c.uppercase() }, icon = Icons.Default.Category))
+        }
+        userStatusDisplay?.let {
+            add(SpecEntry(label = statusLabel, value = it, icon = Icons.Default.PlayArrow))
+        }
+        displayData.source?.let {
+            add(SpecEntry(label = sourceLabel, value = it.replace("_", " ").lowercase().replaceFirstChar { c -> c.uppercase() }, icon = Icons.Default.Description))
+        }
+        displayData.authorNames()?.let {
+            // Authors get a full row — author lists are long and get
+            // squeezed into a truncated half-width cell otherwise.
+            add(SpecEntry(label = authorLabel, value = it, icon = Icons.Default.Person, fullSpan = true))
+        }
+        if (chaptersCount != null) {
+            add(SpecEntry(label = chaptersLabel, value = chaptersCount.toString()))
+        }
+        displayData.volumes?.let {
+            add(SpecEntry(label = volumesLabel, value = it.toString()))
+        }
+        val startedDate = displayData.startDate
+        if (startedDate != null) {
+            add(SpecEntry(label = startedLabel, value = formatDate(startedDate, locale)))
+        } else displayData.year?.let {
+            add(SpecEntry(label = startedLabel, value = it.toString()))
+        }
+        if (displayData.status != "RELEASING" && displayData.status != "NOT_YET_RELEASED") {
+            val endedDate = displayData.endDate
+            if (endedDate != null) {
+                add(SpecEntry(label = endedLabel, value = formatDate(endedDate, locale)))
+            } else displayData.endYear?.let {
+                add(SpecEntry(label = endedLabel, value = it.toString()))
             }
         }
     }
-}
 
-private data class SpecEntry(
-    val label: String,
-    val value: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    val fullSpan: Boolean = false
-)
-
-@Composable
-private fun BentoSpecCell(spec: SpecEntry, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
-            .padding(14.dp)
-    ) {
-        Text(spec.label.uppercase(), style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            spec.icon?.let { ic ->
-                Icon(ic, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(spec.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+    if (specs.isEmpty() && isLoading) {
+        DetailSpecGridSkeleton()
+    } else {
+        SpecGrid(specs = specs, modifier = Modifier.padding(horizontal = Spacing.gutter))
     }
 }
 

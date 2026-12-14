@@ -1,9 +1,13 @@
 package com.blissless.tensei.ui.screens.details
 
-import android.content.Intent
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,164 +20,308 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.blissless.tensei.util.LocaleDate
-import java.util.Locale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.blissless.tensei.R
-import com.blissless.tensei.ui.components.DetailSpecGridSkeleton
-import com.blissless.tensei.ui.components.DetailStatStripSkeleton
-import com.blissless.tensei.ui.components.anilistAnnotated
-import com.blissless.tensei.ui.components.cleanAniListText
+import com.blissless.tensei.data.models.DetailedAnimeData
+import com.blissless.tensei.ui.components.BannerOverlayText
+import com.blissless.tensei.ui.components.SkeletonPill
+import com.blissless.tensei.ui.components.SkeletonTextLine
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.statusAccentFor
 import com.blissless.tensei.ui.theme.tenseiColors
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import com.blissless.tensei.viewmodel.MainViewModel
+import java.util.Locale
 
-// Hero-section components of the anime detail screen: stat/spec cells and
-// the watch-now button.
+// Hero-section components of the anime detail screen: the cover + title header
+// and the primary "Watch Now" action.
 
-
-
-// ─── Data classes ──────────────────────────────────────────────────────────
-
-internal data class SpecEntry(
-    val label: String,
-    val value: String,
-    val icon: ImageVector? = null,
-    val fullSpan: Boolean = false
-)
-
-
-// ─── Composables ───────────────────────────────────────────────────────────
+/** Cover size used by the detail header (also the shared-element target). */
+internal val DetailCoverWidth = 140.dp
+internal val DetailCoverHeight = 200.dp
 
 /**
- * A single stat cell used in the hero section: large value on top, small
- * uppercase label below. Optionally prefixed with an icon.
+ * The detail header: cover poster (with the shared-element animation from the
+ * tapped grid card), the three title lines (each tap-copies it), the score and
+ * status badges, and the year / format / episodes meta line.
  */
 @Composable
-internal fun HeroStatCell(
-    value: String,
-    label: String,
-    accent: Color,
-    icon: ImageVector? = null,
-    modifier: Modifier = Modifier
+internal fun AnimeDetailHeaderItem(
+    initialCardBounds: MainViewModel.CardBounds?,
+    alpha: Float,
+    coverAnimationProgress: Animatable<Float, AnimationVector1D>,
+    displayData: DetailedAnimeData,
+    formatDisplay: String,
+    statusDisplay: String,
+    isLoadingDetails: Boolean,
+    onShowFullscreenImage: (String?) -> Unit,
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.gutter),
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            icon?.let {
-                Icon(
-                    it,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+        Box {
+            Box(
+                modifier = Modifier
+                    .width(DetailCoverWidth)
+                    .height(DetailCoverHeight)
+                    // While the shared-element transition runs the cover floats above
+                    // everything, then settles back into the header.
+                    .zIndex(if (initialCardBounds != null && coverAnimationProgress.value < 1f) 100f else 0f)
+                    .graphicsLayer {
+                        if (initialCardBounds != null) {
+                            val progress = FastOutSlowInEasing.transform(coverAnimationProgress.value)
+                            val startX = initialCardBounds.bounds.left
+                            val startY = initialCardBounds.bounds.top
+                            val startWidth = initialCardBounds.bounds.width()
+                            val startHeight = initialCardBounds.bounds.height()
+
+                            val currentWidth = startWidth + (DetailCoverWidth.toPx() - startWidth) * progress
+                            val currentHeight = startHeight + (DetailCoverHeight.toPx() - startHeight) * progress
+                            val currentX = startX + (0.dp.toPx() - startX) * progress
+                            val currentY = startY + (0.dp.toPx() - startY) * progress
+
+                            scaleX = currentWidth / size.width
+                            scaleY = currentHeight / size.height
+                            translationX = currentX
+                            translationY = currentY
+                        }
+                    }
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { onShowFullscreenImage(displayData.cover) },
+                    shape = RoundedCornerShape(Radius.card),
+                    shadowElevation = 12.dp,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ) {
+                    AsyncImage(
+                        model = displayData.cover,
+                        contentDescription = displayData.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { onShowFullscreenImage(displayData.cover) },
+                    )
+                }
             }
-            Text(
-                value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 1.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-        )
+        Spacer(Modifier.width(Spacing.lg))
+        Column(modifier = Modifier.weight(1f)) {
+            // Main title — outlined so it stays legible where it overlaps the
+            // backdrop; tapping copies it to the clipboard.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(Radius.chipShape)
+                    .clickable {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                context.getString(R.string.anime_detail_clip_anime_title),
+                                displayData.title,
+                            )
+                        )
+                    }
+                    .padding(vertical = 2.dp),
+            ) {
+                BannerOverlayText(
+                    text = displayData.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 10,
+                    overflow = TextOverflow.Clip,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Default.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(start = Spacing.xs)
+                        .size(15.dp)
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape)
+                        .padding(3.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!displayData.titleEnglish.isNullOrEmpty() && displayData.titleEnglish != displayData.title) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(Radius.chipShape)
+                        .clickable {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    context.getString(R.string.anime_detail_clip_anime_title),
+                                    displayData.titleEnglish,
+                                )
+                            )
+                        }
+                        .padding(vertical = 2.dp),
+                ) {
+                    BannerOverlayText(
+                        text = displayData.titleEnglish,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 10,
+                        overflow = TextOverflow.Clip,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (!displayData.titleNative.isNullOrEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(Radius.chipShape)
+                        .clickable {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    context.getString(R.string.anime_detail_clip_anime_title),
+                                    displayData.titleNative,
+                                )
+                            )
+                        }
+                        .padding(vertical = 2.dp),
+                ) {
+                    BannerOverlayText(
+                        text = displayData.titleNative,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 10,
+                        overflow = TextOverflow.Clip,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.md))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                displayData.averageScore?.let { score ->
+                    Surface(
+                        shape = Radius.chipShape,
+                        color = tenseiColors.rating.copy(alpha = 0.16f),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = null,
+                                tint = tenseiColors.rating,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text(
+                                text = String.format(Locale.US, "%.1f", score / 10.0),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tenseiColors.rating,
+                            )
+                        }
+                    }
+                }
+                if (displayData.averageScore == null && isLoadingDetails) {
+                    SkeletonPill(width = 68.dp, height = 30.dp)
+                }
+                Surface(
+                    shape = Radius.chipShape,
+                    color = when {
+                        displayData.status != null -> statusAccentFor(displayData.status).copy(alpha = 0.16f)
+                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    },
+                ) {
+                    Text(
+                        text = statusDisplay,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when {
+                            displayData.status != null -> statusAccentFor(displayData.status)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                val metaAlpha = MaterialTheme.colorScheme.onSurfaceVariant
+                val dot = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                if (displayData.year != null) {
+                    Text(displayData.year.toString(), style = MaterialTheme.typography.bodySmall, color = metaAlpha)
+                }
+                if (displayData.year != null && displayData.format != null) {
+                    Text("•", style = MaterialTheme.typography.bodySmall, color = dot)
+                }
+                displayData.format?.let {
+                    Text(formatDisplay, style = MaterialTheme.typography.bodySmall, color = metaAlpha)
+                }
+                val episodeCount = displayData.episodes.takeIf { it > 0 }
+                val showOngoingEpisodes = episodeCount == null && displayData.status == "RELEASING"
+                if (episodeCount != null || showOngoingEpisodes) {
+                    Text("•", style = MaterialTheme.typography.bodySmall, color = dot)
+                    Text(
+                        text = if (episodeCount != null) {
+                            stringResource(R.string.anime_detail_eps_count, episodeCount)
+                        } else {
+                            stringResource(R.string.home_ongoing)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = metaAlpha,
+                    )
+                }
+                if (displayData.year == null && displayData.format == null && episodeCount == null && !showOngoingEpisodes && isLoadingDetails) {
+                    SkeletonTextLine(width = 96.dp, height = 11.dp)
+                }
+            }
+        }
     }
 }
 
-
 /**
- * A bento-style spec cell: small uppercase label on top, value (with optional
- * icon) below. Used in the spec grid on the details screen.
- */
-@Composable
-internal fun BentoSpecCell(spec: SpecEntry, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
-            .padding(14.dp)
-    ) {
-        Text(
-            spec.label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 1.2.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            spec.icon?.let { ic ->
-                Icon(
-                    ic,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(
-                spec.value,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-
-/**
- * "Watch Now" button card shown on the detailed anime screen.
+ * The primary "Watch Now" action of the anime detail screen.
  *
- * Displays a prominent play button that opens the episode selection
- * dialog. Disabled when the anime hasn't aired yet.
+ * A single full-width filled button — the old version wrapped its button in a
+ * second card, which read as a nested container. The gating logic is
+ * unchanged: the button is disabled for unaired anime, and a tap only reaches
+ * [onShowEpisodeSelection] when the configured stream method has a default
+ * extension behind it.
  *
  * @param status            The anime's airing status (e.g. "RELEASING", "NOT_YET_RELEASED")
  * @param streamMethod      The configured stream method ("magnet", "direct", etc.)
@@ -194,41 +342,36 @@ internal fun WatchNowButton(
     onShowEpisodeSelection: () -> Unit,
 ) {
     val notYetAired = status == "NOT_YET_RELEASED"
-    Card(
+    Button(
+        onClick = {
+            val hasDefault =
+                streamMethod == "magnet" && (hasDefaultMagnetExt || hasDefaultStreamExt) ||
+                    streamMethod == "direct" && hasDefaultExtPkg
+            if (!hasDefault) {
+                onNoDefaultExtension()
+            } else {
+                onShowEpisodeSelection()
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            .padding(horizontal = Spacing.gutter)
+            .height(52.dp),
+        shape = RoundedCornerShape(Radius.card),
+        enabled = !notYetAired,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         ),
     ) {
-        Box(modifier = Modifier.padding(12.dp)) {
-            Button(
-                onClick = {
-                    val hasDefault =
-                        streamMethod == "magnet" && (hasDefaultMagnetExt || hasDefaultStreamExt) ||
-                        streamMethod == "direct" && hasDefaultExtPkg
-                    if (!hasDefault) {
-                        onNoDefaultExtension()
-                    } else {
-                        onShowEpisodeSelection()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                enabled = !notYetAired,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                )
-            ) {
-                Icon(Icons.Default.PlayArrow, null, Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.anime_detail_watch_now), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
-            }
-        }
+        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(Spacing.sm))
+        Text(
+            stringResource(R.string.anime_detail_watch_now),
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }

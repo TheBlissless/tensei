@@ -1,8 +1,5 @@
 package com.blissless.tensei.ui.screens.details
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -11,22 +8,18 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,45 +30,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -83,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -94,61 +58,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
-import com.blissless.tensei.data.models.AnimeRelation
 import com.blissless.tensei.data.models.DetailedAnimeData
-import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.LocalAnimeEntry
 import com.blissless.tensei.data.models.TagData
 import com.blissless.tensei.ui.dialogs.AnimeRatingSheet
 import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
-import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.components.DetailRailSkeleton
 import com.blissless.tensei.ui.components.DetailTextCardSkeleton
-import com.blissless.tensei.ui.components.RelatedMediaCard
-import com.blissless.tensei.ui.components.SkeletonPill
-import com.blissless.tensei.ui.components.SkeletonTextLine
-import com.blissless.tensei.ui.components.StaffEdgeJobText
 import com.blissless.tensei.ui.components.anilistAnnotated
-import com.blissless.tensei.ui.components.asRelatedMedia
-import com.blissless.tensei.ui.components.BannerOverlayText
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.theme.StatusLabels
-import com.blissless.tensei.ui.theme.statusAccentFor
-import com.blissless.tensei.ui.theme.statusColor
-import com.blissless.tensei.ui.theme.tenseiColors
 import com.blissless.tensei.ui.screens.episode.RichEpisodeScreen
+import com.blissless.tensei.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
-import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 // Extension functions on MainViewModel (defined in com.blissless.tensei.viewmodel)
@@ -160,8 +103,7 @@ import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
 import com.blissless.tensei.viewmodel.updateAnimeStatus
 import com.blissless.tensei.viewmodel.updateAnimeScore
 
-
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DetailedAnimeScreen(
     anime: DetailedAnimeData,
@@ -181,8 +123,8 @@ fun DetailedAnimeScreen(
     onRemove: () -> Unit = {},
     onUpdateLocalStatus: (String?) -> Unit = {},
     onRemoveLocalStatus: () -> Unit = {},
-    onRelationClick: (AnimeRelation) -> Unit = {},
-    onRecommendationClick: (ExploreAnime) -> Unit = {},
+    onRelationClick: (com.blissless.tensei.data.models.AnimeRelation) -> Unit = {},
+    onRecommendationClick: (com.blissless.tensei.data.models.ExploreAnime) -> Unit = {},
     onCharacterClick: (Int) -> Unit = {},
     onStaffClick: (Int) -> Unit = {},
     onViewAllCast: () -> Unit = {},
@@ -201,7 +143,7 @@ fun DetailedAnimeScreen(
 
     var detailedData by remember { mutableStateOf<DetailedAnimeData?>(null) }
     var isLoadingDetails by remember { mutableStateOf(true) }
-    var relations by remember { mutableStateOf<List<AnimeRelation>>(emptyList()) }
+    var relations by remember { mutableStateOf<List<com.blissless.tensei.data.models.AnimeRelation>>(emptyList()) }
 
     var isVisible by remember { mutableStateOf(false) }
     var previousAnimeId by remember { mutableIntStateOf(anime.id) }
@@ -220,7 +162,6 @@ fun DetailedAnimeScreen(
     val defaultMagnetExt by viewModel.defaultMagnetExtension.collectAsState()
     val defaultStreamExt by viewModel.defaultStreamExtension.collectAsState()
     val streamMethod by viewModel.streamMethod.collectAsState()
-    val magnetExtensions by viewModel.availableMagnetExtensions.collectAsState()
     val localFavorites by viewModel.localFavorites.collectAsState()
     val aniListFavorites by viewModel.aniListFavorites.collectAsState()
     // MAL-local favorites — consulted so the heart icon reflects locally-stored anime favorites
@@ -319,7 +260,7 @@ fun DetailedAnimeScreen(
     val slideOffset = remember { Animatable(1000f) }
     val dismissSlideOffset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    
+
     LaunchedEffect(Unit) {
         viewModel.loadAvailableMagnetExtensions()
     }
@@ -397,7 +338,7 @@ fun DetailedAnimeScreen(
 
     // Auto-recovery: while the detail page is showing MAL-fallback data (AniList down),
     // re-check AniList every 60s. The reload shows the loading state; when AniList answers
-    // again the detail â€” and its relations/recommendations rows â€” swap back seamlessly.
+    // again the detail — and its relations/recommendations rows — swaps back seamlessly.
     val animeDetailSource by viewModel.animeDetailSource.collectAsState()
     LaunchedEffect(anime.id, animeDetailSource) {
         while (animeDetailSource == "mal") {
@@ -537,6 +478,8 @@ fun DetailedAnimeScreen(
             }
         }
 
+        val pageBackground = if (isOled) Color.Black else MaterialTheme.colorScheme.background
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -545,7 +488,7 @@ fun DetailedAnimeScreen(
                     this.alpha = alpha
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                .background(if (isOled) Color.Black else MaterialTheme.colorScheme.background)
+                .background(pageBackground)
                 .nestedScroll(nestedScrollConnection)
                 // Release-settle: a low-velocity release never produces a fling, so onPreFling is
                 // never invoked and the sheet would stay stuck half-translated; and a fling
@@ -568,7 +511,7 @@ fun DetailedAnimeScreen(
                             if (offsetY.isRunning || dismissSlideOffset.isRunning) return@launch
                             if (dismissSlideOffset.value > 0f || offsetY.value > dismissThreshold) {
                                 // A fling dismissal started but stalled, or the sheet is past the
-                                // dismiss threshold â€” close it so it never stays stuck half-open.
+                                // dismiss threshold — close it so it never stays stuck half-open.
                                 dismissWithAnimation()
                             } else if (offsetY.value > 0f) {
                                 offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
@@ -577,42 +520,34 @@ fun DetailedAnimeScreen(
                     }
                 }
         ) {
+            // Full-bleed cinematic backdrop — the banner (or cover) at full colour with a
+            // scrim that melts into the page background. Tapping it still opens the
+            // fullscreen viewer.
             if (!displayData.banner.isNullOrEmpty() || displayData.cover.isNotEmpty()) {
                 val bannerImage = displayData.banner ?: displayData.cover
-
-                Box(modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-                    .clickable { fullscreenImageUrl = bannerImage }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(DetailBackdropHeight)
+                        .clickable { fullscreenImageUrl = bannerImage }
                 ) {
                     AsyncImage(
                         model = bannerImage,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                this.alpha = 0.4f
-                            }
+                        modifier = Modifier.fillMaxSize()
                     )
-
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.2f),
-                                        Color.Black.copy(alpha = 0.85f)
-                                    )
-                                )
-                            )
+                            .background(detailBackdropScrim(pageBackground))
                     )
                 }
             }
 
-            IconButton(
+            DetailGlassIconButton(
+                icon = Icons.Default.Share,
+                contentDescription = stringResource(R.string.anime_detail_share),
                 onClick = {
                     val shareText = buildString {
                         append(displayData.title)
@@ -628,60 +563,39 @@ fun DetailedAnimeScreen(
                     context.startActivity(shareIntent)
                 },
                 modifier = Modifier
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, end = 16.dp)
+                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, end = Spacing.lg)
                     .align(Alignment.TopEnd)
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .zIndex(10f)
-            ) {
-                Icon(Icons.Default.Share, contentDescription = stringResource(R.string.anime_detail_share), tint = Color.White, modifier = Modifier.size(24.dp))
-            }
+                    .zIndex(10f),
+            )
 
-            IconButton(
+            DetailGlassIconButton(
+                icon = if (stackDepth > 2) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = if (stackDepth > 2) stringResource(R.string.anime_detail_close) else stringResource(R.string.common_back),
                 onClick = { if (stackDepth > 2) onDismiss() else onNavigateBack() },
                 modifier = Modifier
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, start = 16.dp)
+                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, start = Spacing.lg)
                     .align(Alignment.TopStart)
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .zIndex(10f)
-            ) {
-                Icon(
-                    if (stackDepth > 2) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = if (stackDepth > 2) stringResource(R.string.anime_detail_close) else stringResource(R.string.common_back),
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp)
-                    .width(40.dp).height(4.dp)
-                    .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)).zIndex(5f)
+                    .zIndex(10f),
             )
 
             if (isLoadingDetails) {
-                CircularProgressIndicator(
+                DetailLoadingPill(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp)
                         .zIndex(10f),
-                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
             val statusBarsPadding = WindowInsets.statusBars.asPaddingValues()
             val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues()
             val cinematicProgress = rememberCinematicAnimation("detailed_anime")
-            val density = LocalDensity.current
 
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = 140.dp + statusBarsPadding.calculateTopPadding(),
+                    top = DetailContentTopPadding + statusBarsPadding.calculateTopPadding(),
                     bottom = 32.dp + navigationBarsPadding.calculateBottomPadding()
                 )
             ) {
@@ -699,7 +613,7 @@ item {
             }
 
                 item {
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(Spacing.xl))
                     WatchNowButton(
                         status = displayData.status,
                         streamMethod = streamMethod,
@@ -715,7 +629,6 @@ item {
                 AnimeDetailStatusItem(
                     anime = anime,
                     isLoggedIn = isLoggedIn,
-                    alpha = alpha,
                     effectiveIsFavorite = effectiveIsFavorite,
                     effectiveUserScore = effectiveUserScore,
                     onFavoriteClick = onFavoriteClick,
@@ -727,7 +640,6 @@ item {
             }
 
                 item {
-                    Spacer(modifier = Modifier.height(20.dp))
                     InfoCard(
                         displayData = displayData,
                         userStatusDisplay = userStatusDisplay,
@@ -738,7 +650,6 @@ item {
 
                 if (displayData.trailerUrl != null) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         TrailerCard(
                             trailerUrl = displayData.trailerUrl,
                             trailerThumbnail = displayData.trailerThumbnail,
@@ -748,19 +659,17 @@ item {
 
                 if (displayData.genres.isNotEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         GenresCard(genres = displayData.genres)
                     }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(headerWidthFraction = 0.35f, bodyLines = 1)
                     }
                 }
 
                 if (displayData.tags.isNotEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         TagsCard(
                             tags = displayData.tags,
                             showAllTags = showAllTags,
@@ -770,14 +679,13 @@ item {
                     }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(headerWidthFraction = 0.5f, bodyLines = 2)
                     }
                 }
 
                 if (!displayData.description.isNullOrEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
                         SynopsisCard(
                             description = displayData.description,
                             showFullDescription = showFullDescription,
@@ -786,12 +694,12 @@ item {
                     }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(Spacing.section))
                         DetailTextCardSkeleton(bodyLines = 4)
                     }
                 }
 
-                // Show all relations including manga â€” manga relations are clickable and
+                // Show all relations including manga — manga relations are clickable and
                 // will open the manga detail screen (wired via onRelationClick in MainActivity).
                 val filteredRelations = displayData.relations
 
@@ -799,9 +707,7 @@ item {
 item {
                 AnimeDetailRelationsItem(
                     displayData = displayData,
-                    alpha = alpha,
                     cinematicProgress = cinematicProgress,
-                    density = density,
                     preferEnglishTitles = preferEnglishTitles,
                     onRelationClick = onRelationClick,
                     onViewAllRelations = onViewAllRelations,
@@ -809,8 +715,8 @@ item {
             }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 5, itemWidth = 110.dp)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 5, itemWidth = 116.dp)
                     }
                 }
 
@@ -820,9 +726,7 @@ item {
 item {
                 AnimeDetailRecommendationsItem(
                     displayData = displayData,
-                    alpha = alpha,
                     cinematicProgress = cinematicProgress,
-                    density = density,
                     preferEnglishTitles = preferEnglishTitles,
                     onRecommendationClick = onRecommendationClick,
                     onViewAllRecommendations = onViewAllRecommendations,
@@ -830,8 +734,8 @@ item {
             }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 5, itemWidth = 110.dp)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 5, itemWidth = 116.dp)
                     }
                 }
 
@@ -841,17 +745,15 @@ item {
 item {
                 AnimeDetailCharactersItem(
                     castList = castList,
-                    alpha = alpha,
                     cinematicProgress = cinematicProgress,
-                    density = density,
                     onCharacterClick = onCharacterClick,
                     onViewAllCast = onViewAllCast,
                 )
             }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 6, itemWidth = 80.dp, posterAspectRatio = 1f)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 6, itemWidth = 88.dp, posterAspectRatio = 1f)
                     }
                 }
 
@@ -861,17 +763,15 @@ item {
 item {
                 AnimeDetailStaffItem(
                     staffList = staffList,
-                    alpha = alpha,
                     cinematicProgress = cinematicProgress,
-                    density = density,
                     onStaffClick = onStaffClick,
                     onViewAllStaff = onViewAllStaff,
                 )
             }
                 } else if (isLoadingDetails) {
                     item {
-                        Spacer(modifier = Modifier.height(20.dp))
-                        DetailRailSkeleton(itemCount = 6, itemWidth = 80.dp, posterAspectRatio = 1f)
+                        Spacer(modifier = Modifier.height(Spacing.section))
+                        DetailRailSkeleton(itemCount = 6, itemWidth = 88.dp, posterAspectRatio = 1f)
                     }
                 }
 
@@ -1007,18 +907,18 @@ item {
 
     if (showRemoveFavoriteDialog) {
         val removeFavoriteTitle = if (preferEnglishTitles && !anime.titleEnglish.isNullOrEmpty()) anime.titleEnglish else anime.title
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showRemoveFavoriteDialog = false },
             title = { Text(stringResource(R.string.anime_detail_remove_favorite)) },
             text = { Text(stringResource(R.string.anime_detail_remove_favorite_message, removeFavoriteTitle)) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     showRemoveFavoriteDialog = false
                     toggleFavorite()
                 }) { Text(stringResource(R.string.anime_detail_remove)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showRemoveFavoriteDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { showRemoveFavoriteDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -1095,4 +995,3 @@ item {
         )
     }
 }
-

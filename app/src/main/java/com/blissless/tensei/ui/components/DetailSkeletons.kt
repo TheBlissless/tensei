@@ -1,11 +1,10 @@
 package com.blissless.tensei.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,9 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,8 +31,10 @@ import com.blissless.tensei.ui.theme.Spacing
  *
  * The detail screens always receive list data, so they render whatever already
  * arrived and only fall back to these placeholders for the fields and sections
- * the detail fetch has not filled in yet. Every skeleton mirrors the geometry of
- * the real component it stands in for, so nothing reflows when data lands.
+ * the detail fetch has not filled in yet. Every skeleton mirrors the geometry
+ * of the real component it stands in for — the flat stripe headers, the
+ * edge-to-edge rails and the tonal stat strip — so nothing reflows when data
+ * lands.
  */
 
 /** A single shimmering line, used for inline missing text (hero meta, chips). */
@@ -70,52 +68,28 @@ fun SkeletonPill(
     )
 }
 
-/** Card chrome shared by every detail placeholder: same shape, tint and border. */
+/**
+ * Placeholder for a detail section header: the accent stripe plus the label
+ * line (and the "view all" chip slot when the section will be tappable).
+ */
 @Composable
-private fun DetailSkeletonCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.gutter),
-        shape = RoundedCornerShape(Radius.feature),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(Spacing.gutter)
-                .shimmer(),
-            content = content,
-        )
-    }
-}
-
-/** Mirrors the icon tile + title + subtitle header every detail card uses. */
-@Composable
-private fun DetailCardHeaderSkeleton(showAction: Boolean = true) {
+private fun DetailHeaderSkeleton(showAction: Boolean = true) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.railGutter, vertical = Spacing.sm)
+            .shimmer(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SkeletonBlock(
-            modifier = Modifier.size(38.dp),
-            cornerRadius = Radius.control,
+            modifier = Modifier.size(width = 3.dp, height = 20.dp),
+            cornerRadius = Radius.chip,
         )
         Spacer(Modifier.width(Spacing.md))
-        Column {
-            SkeletonTextLine(width = 120.dp, height = 16.dp)
-            Spacer(Modifier.height(Spacing.xs))
-            SkeletonTextLine(width = 84.dp, height = 11.dp)
-        }
+        SkeletonTextLine(width = 116.dp, height = 14.dp)
         Spacer(Modifier.weight(1f))
         if (showAction) {
-            SkeletonTextLine(width = 64.dp, height = 26.dp)
+            SkeletonPill(width = 44.dp, height = 22.dp)
         }
     }
 }
@@ -134,16 +108,13 @@ fun DetailRailSkeleton(
     showAction: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    DetailSkeletonCard(modifier = modifier) {
-        DetailCardHeaderSkeleton(showAction = showAction)
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
-            modifier = Modifier.padding(top = Spacing.sm),
-        )
-        Spacer(Modifier.height(Spacing.md))
+    Column(modifier = modifier.fillMaxWidth()) {
+        DetailHeaderSkeleton(showAction = showAction)
+        Spacer(Modifier.height(Spacing.sm))
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            contentPadding = PaddingValues(horizontal = Spacing.railGutter),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.railItem),
             userScrollEnabled = false,
         ) {
             items(itemCount) {
@@ -177,33 +148,31 @@ fun DetailTextCardSkeleton(
     bodyLines: Int = 3,
     modifier: Modifier = Modifier,
 ) {
-    DetailSkeletonCard(modifier = modifier) {
-        DetailCardHeaderSkeleton(showAction = false)
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
-            modifier = Modifier.padding(top = Spacing.sm),
-        )
+    Column(modifier = modifier.fillMaxWidth()) {
+        DetailHeaderSkeleton(showAction = false)
         Spacer(Modifier.height(Spacing.md))
-        SkeletonTextLine(
-            width = 140.dp,
-            height = 14.dp,
-            modifier = Modifier.fillMaxWidth(headerWidthFraction),
-        )
-        Spacer(Modifier.height(Spacing.sm))
-        repeat(bodyLines) { line ->
-            SkeletonBlock(
-                modifier = Modifier
-                    .fillMaxWidth(if (line == bodyLines - 1) 0.6f else 0.95f)
-                    .height(11.dp)
+        Column(modifier = Modifier.padding(horizontal = Spacing.gutter).shimmer()) {
+            SkeletonTextLine(
+                width = 140.dp,
+                height = 14.dp,
+                modifier = Modifier.fillMaxWidth(headerWidthFraction),
             )
-            if (line < bodyLines - 1) {
-                Spacer(Modifier.height(Spacing.sm))
+            Spacer(Modifier.height(Spacing.sm))
+            repeat(bodyLines) { line ->
+                SkeletonBlock(
+                    modifier = Modifier
+                        .fillMaxWidth(if (line == bodyLines - 1) 0.6f else 0.95f)
+                        .height(11.dp)
+                )
+                if (line < bodyLines - 1) {
+                    Spacer(Modifier.height(Spacing.sm))
+                }
             }
         }
     }
 }
 
-/** Placeholder for the hero stats strip inside the information card. */
+/** Placeholder for the flat stat strip inside the information section. */
 @Composable
 fun DetailStatStripSkeleton(
     statCount: Int = 3,
@@ -212,10 +181,11 @@ fun DetailStatStripSkeleton(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = Spacing.gutter)
             .shimmer()
-            .clip(RoundedCornerShape(Radius.control))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(vertical = Spacing.md),
+            .clip(RoundedCornerShape(Radius.card))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+            .padding(vertical = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(statCount) { index ->
@@ -223,7 +193,7 @@ fun DetailStatStripSkeleton(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                SkeletonTextLine(width = 42.dp, height = 18.dp)
+                SkeletonTextLine(width = 42.dp, height = 22.dp)
                 Spacer(Modifier.height(Spacing.sm))
                 SkeletonTextLine(width = 52.dp, height = 10.dp)
             }
@@ -231,15 +201,17 @@ fun DetailStatStripSkeleton(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(28.dp)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                        .height(30.dp)
+                        .background(
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                        )
                 )
             }
         }
     }
 }
 
-/** Placeholder for the bento spec grid inside the information card. */
+/** Placeholder for the bento spec grid inside the information section. */
 @Composable
 fun DetailSpecGridSkeleton(
     rows: Int = 2,
@@ -247,21 +219,25 @@ fun DetailSpecGridSkeleton(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.shimmer(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .padding(horizontal = Spacing.gutter)
+            .shimmer(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         repeat(rows) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 repeat(cellsPerRow) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(Radius.control))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
-                            .padding(Radius.control)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
+                            )
+                            .padding(Spacing.md)
                     ) {
                         SkeletonTextLine(width = 52.dp, height = 10.dp)
                         Spacer(Modifier.height(Spacing.sm))
