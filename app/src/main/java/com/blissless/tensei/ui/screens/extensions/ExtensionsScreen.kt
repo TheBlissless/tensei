@@ -317,8 +317,9 @@ fun ExtensionsScreen(
         uiState.repos.isEmpty() &&
         uiState.error == null
 
-    // The host scaffold already applies the horizontal gutter, so this list only
-    // owns its vertical rhythm.
+    // Edge-to-edge layout: group cards span the full screen width, so every
+    // non-card item (headers, banners, search field) carries its own gutter
+    // inset.
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = Spacing.sm, bottom = 100.dp),
@@ -330,7 +331,7 @@ fun ExtensionsScreen(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                    modifier = Modifier.padding(horizontal = Spacing.gutter, vertical = Spacing.xs)
                 )
             }
         }
@@ -338,7 +339,7 @@ fun ExtensionsScreen(
         if (mangaBusy) {
             item {
                 Row(
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                    modifier = Modifier.padding(horizontal = Spacing.gutter, vertical = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
@@ -483,7 +484,7 @@ fun ExtensionsScreen(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    modifier = Modifier.padding(horizontal = Spacing.gutter, vertical = Spacing.sm)
                 )
             }
         }

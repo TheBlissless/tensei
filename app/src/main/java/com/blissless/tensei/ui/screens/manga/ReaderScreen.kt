@@ -621,6 +621,7 @@ fun MangaReaderScreen(
                 } ?: chapters.size
                 MangaChapterListWithGroups(
                     chapters = chapters,
+                    mangaTitle = manga.title,
                     isLoadingChapters = isLoadingChapters,
                     hasLoadedChapters = hasLoadedChapters,
                     isLoadCancelled = isChapterLoadCancelled,

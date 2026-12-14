@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -104,7 +103,9 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.theme.ColorMode
+import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.ThemeMode
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.ui.screens.extensions.ExtensionsScreen
 import com.blissless.tensei.viewmodel.ExtensionsViewModel
@@ -209,8 +210,8 @@ internal fun AboutSettingsPage(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                        .clip(Radius.cardShape)
+                        .background(highlightAccentColor().copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(
@@ -253,6 +254,7 @@ internal fun AboutSettingsPage(
             ) > 0
 
             Spacer(modifier = Modifier.height(2.dp))
+            val aboutAccent = highlightAccentColor()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -261,14 +263,14 @@ internal fun AboutSettingsPage(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                        .clip(Radius.controlShape)
+                        .background(aboutAccent.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = aboutAccent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -280,21 +282,21 @@ internal fun AboutSettingsPage(
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = aboutAccent
                     )
                 } else if (isDownloading) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         LinearProgressIndicator(
                             progress = { updateState.downloadProgress },
                             modifier = Modifier.width(80.dp).height(4.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                            color = aboutAccent,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             stringResource(R.string.settings_value_percent, (updateState.downloadProgress * 100).toInt()),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = aboutAccent
                         )
                     }
                 } else {
@@ -303,7 +305,11 @@ internal fun AboutSettingsPage(
                             if (hasUpdate) updateViewModel.downloadUpdate()
                             else updateViewModel.checkForUpdates()
                         },
-                        shape = RoundedCornerShape(10.dp)
+                        shape = Radius.controlShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = aboutAccent.copy(alpha = 0.14f),
+                            contentColor = aboutAccent
+                        )
                     ) {
                         Text(
                             if (hasUpdate) stringResource(R.string.settings_update_action) else stringResource(R.string.settings_check_action),
@@ -353,17 +359,18 @@ internal fun AboutSettingsPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                val githubAccent = highlightAccentColor()
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                        .clip(Radius.controlShape)
+                        .background(githubAccent.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = githubAccent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -375,7 +382,7 @@ internal fun AboutSettingsPage(
                     stringResource(R.string.settings_open),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = githubAccent
                 )
             }
         }

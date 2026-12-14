@@ -3,6 +3,7 @@ package com.blissless.tensei.ui.screens.extensions
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -125,27 +126,10 @@ fun ExtensionBrowserScreen(
 
     Scaffold(
         topBar = {
+            // Slim bar: navigation + actions only. The repo identity lives in the
+            // glass hero card below, so the title slot stays empty.
             TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = repoState.repo?.name ?: repoState.url,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val description = repoState.repo?.description
-                        if (!description.isNullOrBlank()) {
-                            Text(
-                                text = description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                },
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
@@ -178,6 +162,86 @@ fun ExtensionBrowserScreen(
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
         ) {
+            // Repo hero header — the repository's identity card: icon tile, name,
+            // description and a tonal availability chip, on the shared glass
+            // recipe. The host is shown as quiet meta text so long repo URLs
+            // can't push the layout around.
+            val heroAccent = highlightAccentColor()
+            val repoName = repoState.repo?.name ?: repoState.url
+            val repoDescription = repoState.repo?.description
+            val repoHost = remember(repoState.url) {
+                Uri.parse(repoState.url).host?.takeIf { it.isNotBlank() } ?: repoState.url
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                shape = Radius.cardShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(Radius.controlShape)
+                                .background(heroAccent.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = heroAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = repoName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!repoDescription.isNullOrBlank()) {
+                                Text(
+                                    text = repoDescription,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (repoHost.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = repoHost,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        shape = Radius.chipShape,
+                        color = heroAccent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, heroAccent.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = stringResource(R.string.extensions_available_count, extensions.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = heroAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },

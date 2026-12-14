@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -90,7 +89,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -105,7 +103,9 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.theme.ColorMode
+import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.ThemeMode
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.data.prefs.UserPreferences
 import com.blissless.tensei.ui.screens.extensions.ExtensionsScreen
@@ -238,15 +238,15 @@ internal fun AccountSettingsPage(
                         AsyncImage(
                             model = userAvatar,
                             contentDescription = stringResource(R.string.settings_x_cd_anilist_avatar),
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+                            modifier = Modifier.size(52.dp).clip(Radius.controlShape),
                             contentScale = ContentScale.Crop
                         )
                     } else {
                         Box(
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                            modifier = Modifier.size(52.dp).clip(Radius.controlShape).background(highlightAccentColor().copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                            Icon(Icons.Default.Person, contentDescription = null, tint = highlightAccentColor(), modifier = Modifier.size(26.dp))
                         }
                     }
                     Column {
@@ -259,11 +259,12 @@ internal fun AccountSettingsPage(
                     onClick = { showAniListLogoutConfirmation = true },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                        contentColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = Radius.controlShape
                 ) {
-                    Text(stringResource(R.string.settings_logout_anilist), color = Color.White)
+                    Text(stringResource(R.string.settings_logout_anilist))
                 }
             }
 
@@ -287,12 +288,12 @@ internal fun AccountSettingsPage(
                         AsyncImage(
                             model = malAvatar,
                             contentDescription = stringResource(R.string.settings_x_cd_mal_avatar),
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+                            modifier = Modifier.size(52.dp).clip(Radius.controlShape),
                             contentScale = ContentScale.Crop
                         )
                     } else {
                         Box(
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.error.copy(alpha = 0.1f)),
+                            modifier = Modifier.size(52.dp).clip(Radius.controlShape).background(MaterialTheme.colorScheme.error.copy(alpha = 0.10f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(26.dp))
@@ -308,11 +309,12 @@ internal fun AccountSettingsPage(
                     onClick = { showMalLogoutConfirmation = true },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                        contentColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = Radius.controlShape
                 ) {
-                    Text(stringResource(R.string.settings_logout_mal), color = Color.White)
+                    Text(stringResource(R.string.settings_logout_mal))
                 }
             }
 
@@ -531,9 +533,9 @@ private fun AniListLoginButton(viewModel: MainViewModel) {
     Button(
         onClick = { viewModel.loginWithAniList() },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = Radius.controlShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary
+            containerColor = highlightAccentColor()
         )
     ) {
         AsyncImage(
@@ -554,9 +556,9 @@ private fun MalLoginButton(viewModel: MainViewModel) {
     Button(
         onClick = { viewModel.loginWithMal() },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = Radius.controlShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+            containerColor = highlightAccentColor().copy(alpha = 0.85f)
         )
     ) {
         AsyncImage(

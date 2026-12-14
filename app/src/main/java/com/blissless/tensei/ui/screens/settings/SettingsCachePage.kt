@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -104,7 +103,9 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.theme.ColorMode
+import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.ThemeMode
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.ui.screens.extensions.ExtensionsScreen
 import com.blissless.tensei.viewmodel.ExtensionsViewModel
@@ -245,14 +246,15 @@ private fun CacheRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        val cacheAccent = highlightAccentColor()
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                .clip(Radius.controlShape)
+                .background(cacheAccent.copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = cacheAccent, modifier = Modifier.size(22.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -261,9 +263,10 @@ private fun CacheRow(
         Button(
             onClick = onClear,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                contentColor = MaterialTheme.colorScheme.error
             ),
-            shape = RoundedCornerShape(10.dp)
+            shape = Radius.controlShape
         ) { Text(stringResource(R.string.common_clear)) }
     }
 }

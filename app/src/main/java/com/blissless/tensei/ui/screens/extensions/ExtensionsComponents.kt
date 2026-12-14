@@ -303,7 +303,7 @@ internal fun ExtensionsGroupHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Spacing.xxs, end = Spacing.xxs, top = Spacing.lg, bottom = Spacing.sm),
+            .padding(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.lg, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -393,9 +393,9 @@ internal fun ExtensionsGroupCard(
 @Composable
 internal fun ExtensionsGroupDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 60.dp),
+        modifier = Modifier.padding(start = 70.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
-        thickness = 0.5.dp
+        thickness = 1.dp
     )
 }
 
@@ -427,7 +427,7 @@ private fun ExtensionsRow(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = Spacing.md, vertical = 10.dp),
+            .padding(horizontal = Spacing.gutter, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         leading()
@@ -864,6 +864,7 @@ internal fun ExtensionsErrorRow(message: String, onRetry: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = Spacing.gutter)
             .clip(Radius.controlShape)
             .background(scheme.errorContainer.copy(alpha = 0.55f))
             .padding(start = Spacing.md, end = Spacing.sm, top = Spacing.xs, bottom = Spacing.xs),
@@ -902,7 +903,7 @@ internal fun ExtensionsRowSkeleton() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.md, vertical = 10.dp),
+            .padding(horizontal = Spacing.gutter, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SkeletonBlock(
@@ -933,16 +934,19 @@ internal fun ExtensionsRowSkeleton() {
 @Composable
 internal fun ExtensionsSearchField(query: String, onQueryChange: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val accent = highlightAccentColor()
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.gutter, vertical = Spacing.xs),
         placeholder = { Text(stringResource(R.string.extensions_search_installed)) },
         leadingIcon = {
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = null,
-                tint = scheme.onSurfaceVariant,
+                tint = if (query.isNotEmpty()) accent else scheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         },
@@ -966,8 +970,8 @@ internal fun ExtensionsSearchField(query: String, onQueryChange: (String) -> Uni
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { }),
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = scheme.outline.copy(alpha = 0.25f),
-            focusedBorderColor = scheme.primary.copy(alpha = 0.6f)
+            unfocusedBorderColor = scheme.outlineVariant.copy(alpha = 0.45f),
+            focusedBorderColor = accent.copy(alpha = 0.55f)
         )
     )
 }

@@ -1,5 +1,6 @@
 package com.blissless.tensei.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,14 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -60,7 +59,11 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.appIconDrawable
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.SectionStripeShape
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
+import com.blissless.tensei.ui.theme.highlightAccentColor
 
 /**
  * Reusable UI components for the Settings screen.
@@ -132,11 +135,13 @@ internal fun SettingsLandingPage(
                 .padding(horizontal = Spacing.gutter)
                 .padding(top = Spacing.md, bottom = 100.dp)
         ) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                ),
-                shape = RoundedCornerShape(20.dp)
+            // Glass landing card — the shared schedule-card recipe (translucent
+            // surface inside a hairline rim).
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = Radius.cardShape,
+                color = scheme.surface.copy(alpha = 0.80f),
+                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f))
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     groups.forEachIndexed { index, group ->
@@ -144,8 +149,8 @@ internal fun SettingsLandingPage(
                         if (index < groups.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 72.dp, end = Spacing.gutter),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
-                                thickness = 0.5.dp
+                                color = scheme.outlineVariant.copy(alpha = 0.25f),
+                                thickness = 1.dp
                             )
                         }
                     }
@@ -174,14 +179,14 @@ internal fun SettingsListItem(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                .clip(Radius.controlShape)
+                .background(highlightAccentColor().copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = group.icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = highlightAccentColor(),
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -280,6 +285,7 @@ internal fun SettingsPageScaffold(
     title: String,
     onBack: () -> Unit,
     scrollable: Boolean = true,
+    edgeToEdge: Boolean = false,
     navigationIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
@@ -309,7 +315,7 @@ internal fun SettingsPageScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.gutter)
+                    .padding(horizontal = if (edgeToEdge) 0.dp else Spacing.gutter)
                     .padding(top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 content = content
@@ -319,7 +325,7 @@ internal fun SettingsPageScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .padding(horizontal = Spacing.gutter),
+                    .padding(horizontal = if (edgeToEdge) 0.dp else Spacing.gutter),
                 content = content
             )
         }
@@ -330,24 +336,43 @@ internal fun SettingsPageScaffold(
 
 @Composable
 internal fun SectionHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-        modifier = Modifier.padding(start = 4.dp)
-    )
+    // The app's one section-header language: accent stripe + uppercase
+    // wide-tracked label (same as the schedule banners and extensions pages).
+    val accent = highlightAccentColor()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .background(accent, SectionStripeShape)
+        )
+        Spacer(Modifier.width(Spacing.md))
+        Text(
+            title.uppercase(),
+            style = TenseiType.sectionLabel,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
 internal fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        ),
-        shape = RoundedCornerShape(16.dp)
+    // Glass card — the shared schedule-card recipe (translucent surface inside
+    // a hairline rim) instead of a flat tonal Card.
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -389,7 +414,7 @@ internal fun SettingsToggle(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedTrackColor = highlightAccentColor(),
                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             )
@@ -410,6 +435,7 @@ internal fun SettingsSliderRow(
     leadingIcon: ImageVector? = null
 ) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        val sliderAccent = highlightAccentColor()
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +445,7 @@ internal fun SettingsSliderRow(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = sliderAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -434,7 +460,7 @@ internal fun SettingsSliderRow(
                 valueLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+                color = sliderAccent
             )
         }
         Text(
@@ -449,8 +475,8 @@ internal fun SettingsSliderRow(
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth(),
             colors = androidx.compose.material3.SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
+                thumbColor = sliderAccent,
+                activeTrackColor = sliderAccent,
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             )
         )
@@ -471,6 +497,9 @@ internal fun SettingsChoiceChip(
     onClick: () -> Unit,
     enabled: Boolean = true
 ) {
+    // Tonal accent chip when selected — the same chip language as the search
+    // screen's filter chips.
+    val accent = highlightAccentColor()
     FilterChip(
         selected = isSelected,
         onClick = onClick,
@@ -481,12 +510,12 @@ internal fun SettingsChoiceChip(
             )
         },
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            selectedContainerColor = accent.copy(alpha = 0.14f),
+            selectedLabelColor = accent,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant
         ),
-        shape = RoundedCornerShape(10.dp),
+        shape = Radius.chipShape,
         enabled = enabled
     )
 }
@@ -511,12 +540,13 @@ internal fun SettingsRadioItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        val radioAccent = highlightAccentColor()
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Radius.controlShape)
                 .background(
-                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                    if (selected) radioAccent.copy(alpha = 0.14f)
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                 ),
             contentAlignment = Alignment.Center
@@ -524,7 +554,7 @@ internal fun SettingsRadioItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                tint = if (selected) radioAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -545,7 +575,7 @@ internal fun SettingsRadioItem(
             selected = selected,
             onClick = onClick,
             colors = RadioButtonDefaults.colors(
-                selectedColor = MaterialTheme.colorScheme.primary
+                selectedColor = radioAccent
             )
         )
     }
@@ -576,7 +606,7 @@ internal fun AppIconRadioItem(
                 .size(38.dp)
                 .clip(CircleShape)
                 .background(
-                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                    if (selected) highlightAccentColor().copy(alpha = 0.12f)
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                 ),
             contentAlignment = Alignment.Center
@@ -607,7 +637,7 @@ internal fun AppIconRadioItem(
             selected = selected,
             onClick = onClick,
             colors = RadioButtonDefaults.colors(
-                selectedColor = MaterialTheme.colorScheme.primary
+                selectedColor = highlightAccentColor()
             )
         )
     }
@@ -635,14 +665,15 @@ internal fun ClickableSettingsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        val rowAccent = highlightAccentColor()
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+                .clip(Radius.controlShape)
+                .background(rowAccent.copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = rowAccent, modifier = Modifier.size(22.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)

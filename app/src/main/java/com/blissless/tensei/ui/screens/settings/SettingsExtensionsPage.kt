@@ -195,6 +195,7 @@ internal fun ExtensionsSettingsPage(
         title = stringResource(R.string.settings_group_extensions),
         onBack = onBack,
         scrollable = false,
+        edgeToEdge = true,
         navigationIcon = if (selectedRepoUrl != null) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
         actions = {
             IconButton(onClick = {

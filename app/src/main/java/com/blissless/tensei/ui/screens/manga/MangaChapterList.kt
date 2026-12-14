@@ -127,6 +127,7 @@ fun MangaChapterListWithGroups(
     nextChapterToRead: Int,
     onChapterClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    mangaTitle: String? = null,
     isLoadingChapters: Boolean = true,
     hasLoadedChapters: Boolean = false,
     isLoadCancelled: Boolean = false,
@@ -331,6 +332,7 @@ fun MangaChapterListWithGroups(
         ) {
             item(key = "header") {
                 MangaChapterListHeader(
+                    mangaTitle = mangaTitle,
                     readCount = readCount,
                     totalCount = totalCount,
                     progress = progress,
@@ -387,6 +389,7 @@ fun MangaChapterListWithGroups(
 
 @Composable
 private fun MangaChapterListHeader(
+    mangaTitle: String?,
     readCount: Int,
     totalCount: Int,
     progress: Float,
@@ -396,13 +399,16 @@ private fun MangaChapterListHeader(
     onBack: (() -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Title row
+        // Title row — manga name on the left, progress ring docked top right.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 if (onBack != null) {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -414,10 +420,13 @@ private fun MangaChapterListHeader(
                 }
                 Column {
                     Text(
-                        text = stringResource(R.string.reader_chapters),
+                        text = mangaTitle?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.reader_chapters),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = stringResource(R.string.reader_read_count, readCount, totalCount),
@@ -426,11 +435,29 @@ private fun MangaChapterListHeader(
                     )
                 }
             }
+
+            // Circular progress ring, top right
+            Box(contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.size(44.dp),
+                    strokeWidth = 3.dp,
+                    color = highlightAccentColor(),
+                    trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+                )
+                Text(
+                    text = "${(progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = highlightAccentColor(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Progress section — ring + bar + continue button on the shared glass
+        // Progress section — linear bar + continue button on the shared glass
         // card recipe (translucent surface + hairline rim), like the schedule
         // timeline cards.
         Surface(
@@ -442,43 +469,21 @@ private fun MangaChapterListHeader(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Circular progress ring
-                Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.size(44.dp),
-                        strokeWidth = 3.dp,
-                        color = highlightAccentColor(),
-                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
-                    )
-                    Text(
-                        text = "${(progress * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = highlightAccentColor(),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
-                    )
-                }
-
-                Spacer(Modifier.width(14.dp))
-
                 // Linear progress bar
-                Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                ) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(
-                                    Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
-                                    RoundedCornerShape(2.dp)
-                                )
-                        )
-                    }
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(
+                                Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
+                                RoundedCornerShape(2.dp)
+                            )
+                    )
                 }
 
                 // nextChapterToRead is an index into `chapters` (which may include
