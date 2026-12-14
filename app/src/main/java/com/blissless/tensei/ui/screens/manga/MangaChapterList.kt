@@ -74,6 +74,8 @@ import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaChapter
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.countDistinctChapters
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.viewmodel.clearMangaChapterImagesCache
 import com.blissless.tensei.viewmodel.cancelChapterImageLoad
 import com.blissless.tensei.viewmodel.cancelMangaChapterLoad
@@ -428,10 +430,13 @@ private fun MangaChapterListHeader(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Progress section — ring + bar + continue button in a card-like surface
+        // Progress section — ring + bar + continue button on the shared glass
+        // card recipe (translucent surface + hairline rim), like the schedule
+        // timeline cards.
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            shape = Radius.cardShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -443,13 +448,13 @@ private fun MangaChapterListHeader(
                         progress = { progress.coerceIn(0f, 1f) },
                         modifier = Modifier.size(44.dp),
                         strokeWidth = 3.dp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = highlightAccentColor(),
                         trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
                     )
                     Text(
                         text = "${(progress * 100).toInt()}%",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = highlightAccentColor(),
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )
@@ -481,13 +486,14 @@ private fun MangaChapterListHeader(
                 // range rather than comparing it against the distinct chapter count.
                 if (nextChapterToRead in chapters.indices) {
                     Spacer(Modifier.width(14.dp))
+                    val continueAccent = highlightAccentColor()
                     FilledTonalButton(
                         onClick = onContinueReading,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = Radius.controlShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = continueAccent.copy(alpha = 0.14f),
+                            contentColor = continueAccent
                         )
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -508,17 +514,22 @@ private fun MangaChapterSearchBar(
     query: String,
     onQueryChange: (String) -> Unit
 ) {
+    val accent = highlightAccentColor()
+    val isTyping = query.isNotEmpty()
+    // Same field language as the search screen's header: hairline rim at rest,
+    // accent rim + accent glyph while typing.
     val borderColor by animateColorAsState(
-        targetValue = if (query.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        targetValue = if (isTyping) accent.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         tween(200),
         label = "searchBorder"
     )
 
     Surface(
         modifier = Modifier.fillMaxWidth().height(44.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(if (query.isNotEmpty()) 1.dp else 0.5.dp, borderColor)
+        shape = Radius.controlShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -527,7 +538,7 @@ private fun MangaChapterSearchBar(
             Icon(
                 Icons.Default.Search,
                 contentDescription = stringResource(R.string.reader_search),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isTyping) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -602,13 +613,13 @@ private fun MangaChapterGroup(
     )
     val readRatio = if (totalInGroup > 0) readInGroup.toFloat() / totalInGroup else 0f
 
-    Card(
+    // Glass group card — the shared schedule-card recipe instead of a flat
+    // tonal Card.
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column {
             // Group header
@@ -628,13 +639,13 @@ private fun MangaChapterGroup(
                         progress = { readRatio },
                         modifier = Modifier.size(36.dp),
                         strokeWidth = 2.5.dp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = highlightAccentColor(),
                         trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                     )
                     Text(
                         text = "${(readRatio * 100).toInt()}%",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = highlightAccentColor(),
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp
                     )
@@ -654,7 +665,7 @@ private fun MangaChapterGroup(
                         text = if (readInGroup > 0) stringResource(R.string.reader_group_chapters_read, totalInGroup, readInGroup)
                                else stringResource(R.string.reader_group_chapters, totalInGroup),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (readInGroup > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                        color = if (readInGroup > 0) highlightAccentColor().copy(alpha = 0.65f)
                                else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -698,12 +709,13 @@ private fun MangaChapterRow(
     onClick: () -> Unit
 ) {
     val chNum = extractChapterNum(chapter.title)
+    val accent = highlightAccentColor()
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = Radius.controlShape,
         color = when {
-            isNextToRead && !isRead -> MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
+            isNextToRead && !isRead -> accent.copy(alpha = 0.10f)
             else -> Color.Transparent
         }
     ) {
@@ -715,8 +727,8 @@ private fun MangaChapterRow(
             Box(
                 modifier = Modifier.size(8.dp).clip(CircleShape).then(
                     when {
-                        isRead -> Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                        isNextToRead -> Modifier.background(MaterialTheme.colorScheme.primary)
+                        isRead -> Modifier.background(accent.copy(alpha = 0.4f))
+                        isNextToRead -> Modifier.background(accent)
                         else -> Modifier.border(1.2.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape)
                     }
                 )
@@ -726,11 +738,11 @@ private fun MangaChapterRow(
 
             // Chapter number badge
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                shape = Radius.chipShape,
                 color = when {
-                    isNextToRead -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    isRead -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    isNextToRead -> accent.copy(alpha = 0.16f)
+                    isRead -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                 },
                 modifier = Modifier.size(width = 38.dp, height = 24.dp)
             ) {
@@ -741,7 +753,7 @@ private fun MangaChapterRow(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
                         color = when {
-                            isNextToRead -> MaterialTheme.colorScheme.primary
+                            isNextToRead -> accent
                             isRead -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         }
@@ -779,7 +791,7 @@ private fun MangaChapterRow(
                 Icon(
                     Icons.Default.PlayArrow,
                     contentDescription = stringResource(R.string.reader_next),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = accent,
                     modifier = Modifier.size(18.dp)
                 )
             }

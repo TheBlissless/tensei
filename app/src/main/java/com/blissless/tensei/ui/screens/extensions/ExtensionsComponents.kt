@@ -7,6 +7,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,8 +40,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -90,8 +90,11 @@ import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.SectionStripeShape
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.util.longToast
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.extensions.manga.AvailableExtension
@@ -223,12 +226,17 @@ internal fun MangaInstalledRow(
         },
         trailing = {
             if (update != null) {
+                val updateAccent = highlightAccentColor()
                 FilledTonalButton(
                     onClick = onUpdate,
                     enabled = !busy,
                     shape = Radius.chipShape,
                     contentPadding = PaddingValues(horizontal = Spacing.sm),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.height(32.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = updateAccent.copy(alpha = 0.14f),
+                        contentColor = updateAccent
+                    )
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(Spacing.xs))
@@ -275,8 +283,11 @@ internal fun MangaInstalledRow(
 
 
 /**
- * Section label with an optional trailing action, matching the label style the
- * settings screen already uses so this page doesn't invent a fourth one.
+ * Section label with an optional trailing action.
+ *
+ * Speaks the app's one section-header language: accent stripe + uppercase
+ * wide-tracked label + tonal count pill (the same shape the schedule screen's
+ * day banners use), with the action rendered as a tonal accent chip.
  */
 @Composable
 internal fun ExtensionsGroupHeader(
@@ -288,43 +299,68 @@ internal fun ExtensionsGroupHeader(
     actionProgress: Boolean = false,
     onAction: (() -> Unit)? = null
 ) {
+    val accent = highlightAccentColor()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.lg, bottom = Spacing.xs),
+            .padding(start = Spacing.xxs, end = Spacing.xxs, top = Spacing.lg, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .background(accent, SectionStripeShape)
+        )
+        Spacer(Modifier.width(Spacing.md))
         Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+            text = title.uppercase(),
+            style = TenseiType.sectionLabel,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         if (actionLabel == null) {
             Spacer(Modifier.width(Spacing.sm))
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            )
+            Surface(shape = Radius.chipShape, color = accent.copy(alpha = 0.14f)) {
+                Text(
+                    text = count.toString(),
+                    style = TenseiType.badge,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
         }
         Spacer(Modifier.weight(1f))
         if (actionLabel != null && onAction != null) {
-            TextButton(
-                onClick = onAction,
+            Surface(
+                shape = Radius.chipShape,
+                color = if (actionEnabled) accent.copy(alpha = 0.14f) else accent.copy(alpha = 0.05f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                 enabled = actionEnabled,
-                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                onClick = onAction
             ) {
-                if (actionProgress) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(14.dp)
+                Row(
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (actionProgress) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp),
+                            color = accent
+                        )
+                    } else if (actionIcon != null) {
+                        Icon(actionIcon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(
+                        actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
                     )
-                } else if (actionIcon != null) {
-                    Icon(actionIcon, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
-                Spacer(Modifier.width(Spacing.xs))
-                Text(actionLabel, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -334,21 +370,19 @@ internal fun ExtensionsGroupHeader(
 /**
  * One card per section, rows separated by hairlines.
  *
- * The container colour matches `SettingsCard` so extensions pages read as part
- * of Settings rather than as a separate product.
+ * The shared glass card recipe (translucent surface inside a hairline rim) so
+ * extensions pages match the schedule / search / detail surfaces.
  */
 @Composable
 internal fun ExtensionsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        ),
         shape = Radius.cardShape,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(vertical = Spacing.xxs), content = content)
     }
@@ -412,13 +446,13 @@ private fun ExtensionsRow(
                 if (kindLabel != null) {
                     Spacer(Modifier.width(Spacing.sm))
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = highlightAccentColor().copy(alpha = 0.12f),
                         shape = Radius.chipShape
                     ) {
                         Text(
                             text = kindLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = highlightAccentColor(),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }
@@ -426,13 +460,13 @@ private fun ExtensionsRow(
                 if (badge != null) {
                     Spacer(Modifier.width(Spacing.sm))
                     Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
                         shape = Radius.chipShape
                     ) {
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }
@@ -456,13 +490,13 @@ private fun ExtensionsRow(
                     subtitleBadges.forEach { label ->
                         Spacer(Modifier.width(Spacing.sm))
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = highlightAccentColor().copy(alpha = 0.12f),
                             shape = Radius.chipShape
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = highlightAccentColor(),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
@@ -715,11 +749,16 @@ internal fun ExtensionsInstalledRow(
         },
         trailing = {
             if (hasUpdate) {
+                val updateAccent = highlightAccentColor()
                 FilledTonalButton(
                     onClick = onUpdate,
                     shape = Radius.chipShape,
                     contentPadding = PaddingValues(horizontal = Spacing.sm),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.height(32.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = updateAccent.copy(alpha = 0.14f),
+                        contentColor = updateAccent
+                    )
                 ) {
                     Icon(
                         Icons.Default.Download,

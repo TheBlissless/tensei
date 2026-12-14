@@ -12,11 +12,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,7 +89,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -103,6 +101,9 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.TmdbEpisode
+import com.blissless.tensei.ui.components.TenseiScrimChip
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -584,41 +585,20 @@ fun RichEpisodeScreen(
                             Text(text = displayTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis, color = Color.White)
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color.Black.copy(alpha = 0.55f)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                         Text(text = stringResource(R.string.lists_progress), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(text = "$currentProgress / ${if (total > 0) total else "?"}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                                    }
-                                }
+                                // Frosted scrim chips over the artwork — the same chip
+                                // component the schedule cards use.
+                                TenseiScrimChip(
+                                    text = "$currentProgress / ${if (total > 0) total else "?"}",
+                                    leadingIcon = Icons.Default.PlayCircle,
+                                    color = Color.White
+                                )
                                 if (released > 0) {
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = Color.Black.copy(alpha = 0.45f)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        ) {
-                                            Icon(Icons.Default.DateRange, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                             Text(
-                                                 text = if (released == 1) stringResource(R.string.lists_one_episode_aired) else stringResource(R.string.lists_episodes_aired, released),
-                                                 style = MaterialTheme.typography.labelSmall,
-                                                 fontWeight = FontWeight.SemiBold,
-                                                 color = Color.White.copy(alpha = 0.9f)
-                                             )
-                                        }
-                                    }
+                                    TenseiScrimChip(
+                                        text = if (released == 1) stringResource(R.string.lists_one_episode_aired) else stringResource(R.string.lists_episodes_aired, released),
+                                        leadingIcon = Icons.Default.DateRange,
+                                        color = Color.White
+                                    )
                                 }
                             }
                         }
@@ -666,6 +646,8 @@ fun RichEpisodeScreen(
                     Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                         Spacer(modifier = Modifier.height(12.dp))
                         // Navigation actions
+                        // Navigation actions — chip-radius buttons (Radius.control) instead
+                        // of fully-rounded pills, matching the rest of the modern controls.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -675,18 +657,19 @@ fun RichEpisodeScreen(
                             if (nextEp <= released) {
                                 Button(
                                     onClick = { onEpisodeSelect(nextEp, null) },
-                                    shape = RoundedCornerShape(50),
+                                    shape = Radius.controlShape,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(Modifier.width(6.dp))
                                      Text(stringResource(R.string.lists_resume_ep, nextEp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             OutlinedButton(
                                 onClick = { scope.launch { listState.animateScrollToItem(1) } },
-                                shape = RoundedCornerShape(50),
+                                shape = Radius.controlShape,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                  Text(stringResource(R.string.lists_ep_1), maxLines = 1)
@@ -694,15 +677,16 @@ fun RichEpisodeScreen(
                             if (released > 1) {
                                 OutlinedButton(
                                     onClick = { scope.launch { listState.animateScrollToItem(released) } },
-                                    shape = RoundedCornerShape(50),
+                                    shape = Radius.controlShape,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
-                                     Text(stringResource(R.string.lists_latest), maxLines = 1)
+                                    Text(stringResource(R.string.lists_latest), maxLines = 1)
                                 }
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = if (isOled) Color.White.copy(alpha = 0.1f) else MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), thickness = 1.dp)
                     }
                 }
 
@@ -786,23 +770,30 @@ fun RichEpisodeScreen(
                 // only flipping the Settings toggle makes lists start fully expanded.
                 if (!showAllEpisodes && effectiveEpisodeCount > currentProgress + 1) {
                     item {
-                        // Plain text button — just the words "All Episodes", no
-                        // background, border, or any other chrome.
-                        Text(
-                            text = stringResource(R.string.lists_all_episodes),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { showAllEpisodes = true }
-                                .padding(horizontal = 12.dp, vertical = 14.dp)
-                        )
+                        // Tonal accent chip — the same "reveal" action language as the
+                        // search screen's load-more chip. Expands the list for THIS VIEW
+                        // ONLY; pressing it never writes the "always show full episode
+                        // list" setting.
+                        val accent = highlightAccentColor()
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = Radius.chipShape,
+                                color = accent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                onClick = { showAllEpisodes = true }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.lists_all_episodes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
                     }
                 }
 

@@ -28,9 +28,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.extensions.repo.ExtensionType
 import com.blissless.tensei.extensions.repo.RepoExtension
@@ -184,10 +186,10 @@ fun ExtensionBrowserScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = Radius.controlShape,
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    focusedBorderColor = highlightAccentColor().copy(alpha = 0.55f),
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                 ),
@@ -254,10 +256,12 @@ fun ExtensionBrowserScreen(
                     }
                 }
             } else {
+                // Each listing rides in its own glass card (the shared schedule
+                // recipe) instead of a bare row with hairline dividers.
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredExtensions.size) { index ->
                         val ext = filteredExtensions[index]
@@ -270,13 +274,6 @@ fun ExtensionBrowserScreen(
                                 ?: installedNameVersions[ext.name.lowercase()],
                             onInstall = { onInstall(ext) }
                         )
-                        if (index < filteredExtensions.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 62.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f),
-                                thickness = 0.5.dp
-                            )
-                        }
                     }
                 }
             }
@@ -293,6 +290,7 @@ private fun ExtensionBrowserItem(
     installedVersion: String? = null,
     onInstall: () -> Unit
 ) {
+    val accent = highlightAccentColor()
     val iconUrl = remember(repoUrl, repoExtension) {
         if (repoExtension.icon.isNotBlank()) {
             resolveIconUrl(repoUrl, repoExtension.icon)
@@ -301,161 +299,177 @@ private fun ExtensionBrowserItem(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    // Glass listing card: translucent surface + hairline rim, the shared recipe.
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = repoExtension.name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
-            if (iconUrl.isNotBlank()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(iconUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = repoExtension.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            }
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = repoExtension.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 2.dp)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(Radius.controlShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center
             ) {
-                if (repoExtension.type != ExtensionType.UNKNOWN) {
-                    val typeColor = when (repoExtension.type) {
-                        ExtensionType.STREAM -> MaterialTheme.colorScheme.tertiary
-                        ExtensionType.TORRENT -> MaterialTheme.colorScheme.secondary
-                        ExtensionType.MANGA, ExtensionType.ANIME -> MaterialTheme.colorScheme.primary
-                        ExtensionType.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    text = repoExtension.name.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+                if (iconUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(iconUrl)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = repoExtension.name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = repoExtension.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    if (repoExtension.type != ExtensionType.UNKNOWN) {
+                        val typeColor = when (repoExtension.type) {
+                            ExtensionType.STREAM -> MaterialTheme.colorScheme.tertiary
+                            ExtensionType.TORRENT -> MaterialTheme.colorScheme.secondary
+                            ExtensionType.MANGA, ExtensionType.ANIME -> accent
+                            ExtensionType.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            color = typeColor.copy(alpha = 0.12f),
+                            shape = Radius.chipShape
+                        ) {
+                            Text(
+                                text = when (repoExtension.type) {
+                                    ExtensionType.STREAM -> stringResource(R.string.settings_stream_group)
+                                    ExtensionType.TORRENT -> stringResource(R.string.settings_stream_torrent)
+                                    else -> repoExtension.type.label
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = typeColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
-                    Surface(
-                        color = typeColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
+                    if (repoExtension.lang.isNotBlank() && repoExtension.lang != "en") {
                         Text(
-                            text = when (repoExtension.type) {
-                                ExtensionType.STREAM -> stringResource(R.string.settings_stream_group)
-                                ExtensionType.TORRENT -> stringResource(R.string.settings_stream_torrent)
-                                else -> repoExtension.type.label
+                            text = repoExtension.lang.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent.copy(alpha = 0.7f)
+                        )
+                    }
+                    if (repoExtension.nsfw) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                            shape = Radius.chipShape
+                        ) {
+                            Text(
+                                text = "NSFW",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (repoExtension.sources.isNotEmpty()) {
+                        Text(
+                            text = if (repoExtension.sources.size == 1) {
+                                stringResource(R.string.extensions_source_count_one)
+                            } else {
+                                stringResource(R.string.extensions_source_count_many, repoExtension.sources.size)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = typeColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                     }
                 }
-                if (repoExtension.lang.isNotBlank() && repoExtension.lang != "en") {
+                if (repoExtension.version.isNotBlank() || repoExtension.code > 0L) {
                     Text(
-                        text = repoExtension.lang.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                    )
-                }
-                if (repoExtension.nsfw) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = "NSFW",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                if (repoExtension.sources.isNotEmpty()) {
-                    Text(
-                        text = if (repoExtension.sources.size == 1) {
-                            stringResource(R.string.extensions_source_count_one)
-                        } else {
-                            stringResource(R.string.extensions_source_count_many, repoExtension.sources.size)
+                        text = buildString {
+                            if (repoExtension.version.isNotBlank()) append("v${repoExtension.version}")
+                            if (repoExtension.version.isNotBlank() && repoExtension.code > 0L) append(" ")
+                            if (repoExtension.code > 0L) append("(${repoExtension.code})")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (installedVersion != null) {
+                    Text(
+                        text = stringResource(R.string.extensions_installed_version, installedVersion),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent.copy(alpha = 0.8f)
                     )
                 }
             }
-            if (repoExtension.version.isNotBlank() || repoExtension.code > 0L) {
-                Text(
-                    text = buildString {
-                        if (repoExtension.version.isNotBlank()) append("v${repoExtension.version}")
-                        if (repoExtension.version.isNotBlank() && repoExtension.code > 0L) append(" ")
-                        if (repoExtension.code > 0L) append("(${repoExtension.code})")
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            if (installedVersion != null) {
-                Text(
-                    text = stringResource(R.string.extensions_installed_version, installedVersion),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                )
-            }
-        }
 
-        if (hasUpdate) {
-            FilledTonalButton(
-                onClick = onInstall,
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.extensions_update), style = MaterialTheme.typography.labelMedium)
-            }
-        } else if (isInstalled) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    Icons.Default.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                )
-                Text(
-                    text = stringResource(R.string.extensions_installed),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                )
-            }
-        } else {
-            FilledTonalButton(
-                onClick = onInstall,
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.extensions_install), style = MaterialTheme.typography.labelMedium)
+            if (hasUpdate) {
+                FilledTonalButton(
+                    onClick = onInstall,
+                    shape = Radius.chipShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = accent.copy(alpha = 0.14f),
+                        contentColor = accent
+                    )
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.extensions_update), style = MaterialTheme.typography.labelMedium)
+                }
+            } else if (isInstalled) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = accent.copy(alpha = 0.5f)
+                    )
+                    Text(
+                        text = stringResource(R.string.extensions_installed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent.copy(alpha = 0.7f)
+                    )
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onInstall,
+                    shape = Radius.chipShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = accent.copy(alpha = 0.14f),
+                        contentColor = accent
+                    )
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.extensions_install), style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }

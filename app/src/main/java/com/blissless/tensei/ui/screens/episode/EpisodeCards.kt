@@ -12,11 +12,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,8 +45,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -88,7 +85,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -115,6 +111,9 @@ import com.blissless.tensei.viewmodel.setDefaultMagnetExtension
 import com.blissless.tensei.viewmodel.setDefaultStreamExtension
 import com.blissless.tensei.viewmodel.setStreamMethod
 import com.blissless.tensei.util.toast
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.highlightAccentColor
 
 // Episode list and the two episode card styles (simple + TMDB with
 // titles/descriptions).
@@ -204,13 +203,21 @@ fun RichEpisodeList(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "EP$currentEpisode",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1
-                    )
+                    // Tonal accent chip for the playing episode number — the same
+                    // chip language as the filter chips on the search screen.
+                    Surface(
+                        shape = Radius.chipShape,
+                        color = highlightAccentColor().copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, highlightAccentColor().copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            "EP$currentEpisode",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = highlightAccentColor(),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
                     if (!episodeTitle.isNullOrEmpty()) {
                         Text(
                             ": ",
@@ -245,7 +252,7 @@ fun RichEpisodeList(
         }
         // A movie is a single video, so there is no episode list to show below the player.
         if (!isMovie) {
-            HorizontalDivider(color = if (isOled) Color(0xFF333333) else MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -304,23 +311,31 @@ fun RichEpisodeList(
                 // start expanded.
                 if (!showAllEpisodes && episodeCount > currentProgress + 2) {
                     item {
-                        // Plain text button — just the words "All Episodes", no
-                        // background, border, or any other chrome.
-                        Text(
-                            text = stringResource(R.string.lists_all_episodes),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { showAllEpisodes = true }
-                                .padding(horizontal = 12.dp, vertical = 14.dp)
-                        )
+                        // Tonal accent chip — the same "reveal" action language as the
+                        // search screen's load-more chip. Session-only expansion:
+                        // pressing it never writes the "always show full episode
+                        // list" setting; only the Settings toggle can make the list
+                        // start expanded.
+                        val accent = highlightAccentColor()
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = Radius.chipShape,
+                                color = accent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                onClick = { showAllEpisodes = true }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.lists_all_episodes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -344,24 +359,17 @@ internal fun SimpleRichEpisodeCard(
     onPlay: () -> Unit
 ) {
     val context = LocalContext.current
-    val backgroundColor = when {
-        isWatched -> if (isOled) Color(0xFF141414) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        hasAired -> if (isOled) Color(0xFF1A1A1A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        else -> if (isOled) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)
-    }
-
-    // Keep outline indicator for current episode
-    val borderColor = when {
-        isCurrent -> MaterialTheme.colorScheme.secondary
-        isSelected -> MaterialTheme.colorScheme.secondary
-        else -> Color.Transparent
-    }
+    val accent = highlightAccentColor()
+    // Glass card recipe shared with the schedule timeline and search results:
+    // translucent surface inside a hairline rim. The rim picks up the accent
+    // for the current/selected episode; watched vs unaired states are carried
+    // by content alpha instead of container tints.
+    val isActive = isCurrent || isSelected
+    val rimColor =
+        if (isActive) accent.copy(alpha = 0.45f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
     val contentAlpha = if (hasAired) 1f else 0.4f
-
-    // Consistent dark style for badges and icons
-    val badgeBg = Color.Black.copy(alpha = 0.7f)
-    val badgeText = Color.White
 
     // Playback progress
     val epPlaybackKey = "${animeId}_$episodeNumber"
@@ -371,11 +379,11 @@ internal fun SimpleRichEpisodeCard(
     val hasProgress = savedPos > 5000L
 
     AnimatedVisibility(visible = true, enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.95f), exit = fadeOut(tween(200))) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
-                .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, RoundedCornerShape(14.dp)) else Modifier),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = backgroundColor),
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter, vertical = 5.dp),
+            shape = Radius.cardShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, rimColor),
             onClick = {
                 if (hasAired) {
                     onSelect()
@@ -387,20 +395,26 @@ internal fun SimpleRichEpisodeCard(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp).alpha(if (isWatched) 0.55f else contentAlpha),
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.md).alpha(if (isWatched) 0.55f else contentAlpha),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Episode-number tile: a tonal accent chip while this episode
+                    // plays, a quiet tonal tile for the rest.
                     Box(
-                        modifier = Modifier.size(44.dp).background(badgeBg, RoundedCornerShape(12.dp)),
+                        modifier = Modifier.size(44.dp).background(
+                            if (isCurrent) accent.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                            Radius.controlShape
+                        ),
                         contentAlignment = Alignment.Center
                     ) {
                         when {
-                            isCurrent -> Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.lists_current), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                            isCurrent -> Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.lists_current), tint = accent, modifier = Modifier.size(24.dp))
                             else -> Text(
                                 text = "$episodeNumber",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = badgeText
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                             )
                         }
                     }
@@ -421,8 +435,8 @@ internal fun SimpleRichEpisodeCard(
                     LinearProgressIndicator(
                         progress = { progressRatio },
                         modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = if (isOled) Color(0xFF333333) else MaterialTheme.colorScheme.surfaceVariant,
+                        color = accent,
+                        trackColor = if (isOled) Color(0xFF333333) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                         gapSize = 0.dp
                     )
                 }
@@ -453,18 +467,13 @@ internal fun RichTmdbEpisodeCard(
     onPlay: () -> Unit
 ) {
     val context = LocalContext.current
-    val backgroundColor = when {
-        isWatched -> if (isOled) Color(0xFF141414) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        hasAired -> if (isOled) Color(0xFF1A1A1A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        else -> if (isOled) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)
-    }
-
-    // Keep outline indicator for current episode
-    val borderColor = when {
-        isCurrent -> MaterialTheme.colorScheme.secondary
-        isSelected -> MaterialTheme.colorScheme.secondary
-        else -> Color.Transparent
-    }
+    val accent = highlightAccentColor()
+    // Glass card (same recipe as the simple card): translucent surface + hairline
+    // rim, accent rim while current/selected, content alpha carries the rest.
+    val isActive = isCurrent || isSelected
+    val rimColor =
+        if (isActive) accent.copy(alpha = 0.45f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
     val contentAlpha = if (hasAired) 1f else 0.4f
 
@@ -480,11 +489,11 @@ internal fun RichTmdbEpisodeCard(
     val hasProgress = savedPos > 5000L
 
     AnimatedVisibility(visible = true, enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.95f), exit = fadeOut(tween(200))) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-                .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, RoundedCornerShape(14.dp)) else Modifier),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = backgroundColor),
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter, vertical = 4.dp),
+            shape = Radius.cardShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, rimColor),
             onClick = {
                 if (hasAired) {
                     onSelect()
@@ -504,7 +513,7 @@ internal fun RichTmdbEpisodeCard(
                     modifier = Modifier
                         .width(148.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Radius.controlShape)
                         .alpha(if (isWatched) 0.45f else 1f)
                 ) {
                         if (!image.isNullOrEmpty()) {
