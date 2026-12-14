@@ -397,7 +397,7 @@ fun HomeScreen(
                 TenseiErrorBanner(
                     message = if (isOffline) stringResource(R.string.home_offline) else stringResource(R.string.home_anilist_unavailable),
                     icon = if (isOffline) Icons.Default.SignalWifiOff else Icons.Default.CloudOff,
-                    onRetry = { if (viewModel.tryManualRefresh("home")) { isRefreshing = true; viewModel.refreshHome() } },
+                    onRetry = { if (viewModel.tryManualRefresh("home")) { isRefreshing = true; viewModel.refreshHome(force = true) } },
                     isOffline = isOffline,
                     isOled = isOled,
                 )
@@ -468,7 +468,7 @@ fun HomeScreen(
 
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
-                onRefresh = { if (viewModel.tryManualRefresh("home")) { isRefreshing = true; viewModel.refreshHome() } },
+                onRefresh = { if (viewModel.tryManualRefresh("home")) { isRefreshing = true; viewModel.refreshHome(force = true) } },
                 modifier = Modifier.weight(1f)
             ) {
                 Column(
@@ -1077,9 +1077,13 @@ fun HomeScreen(
     // Stop refreshing when loading completes or after timeout
     LaunchedEffect(isLoading, isRefreshing) {
         if (isRefreshing) {
-            // Use a timeout to ensure refreshing stops even if loading state gets stuck
-            delay(15000.milliseconds)
-            isRefreshing = false
+            if (!isLoading) {
+                isRefreshing = false
+            } else {
+                // Use a timeout to ensure refreshing stops even if loading state gets stuck
+                delay(15000.milliseconds)
+                isRefreshing = false
+            }
         }
     }
 }
