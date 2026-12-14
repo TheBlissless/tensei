@@ -31,17 +31,21 @@ fun SkipIconButton(
     ) {
         IconButton(
             onClick = onClick,
-            // In compact (portrait phone) mode, drop the colored background box around the
-            // icon — the icon stands on its own against the video, matching the rest of the
-            // compact controls (which use Color.Transparent backgrounds). The non-compact
-            // (fullscreen) layout keeps the background box for visibility against busy scenes.
+            // Compact (portrait phone) keeps the icon bare; fullscreen uses the same glassy
+            // surface as the rest of the redesigned player controls.
             modifier = Modifier
                 .size(if (isCompact) 36.dp else 48.dp)
-                .then(if (isCompact) Modifier else Modifier.background(backgroundColor, shape = MaterialTheme.shapes.small).border(1.dp, PlayerGlassRim, MaterialTheme.shapes.small))
+                .then(if (isCompact) Modifier else Modifier.playerGlass(androidx.compose.foundation.shape.CircleShape))
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(if (isCompact) 20.dp else 28.dp))
         }
-        Text(text = label, style = if (isCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize), color = Color.White, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
     }
 }
 
