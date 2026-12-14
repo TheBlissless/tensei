@@ -292,8 +292,10 @@ internal fun InfoCard(
             val totalEp = displayData.episodes.takeIf { it > 0 }
             val epDisplay = when {
                 latestEp != null && totalEp != null -> "$latestEp / $totalEp"
+                latestEp != null && displayData.status == "RELEASING" -> "$latestEp / ${stringResource(R.string.home_ongoing)}"
                 latestEp != null -> "$latestEp"
                 totalEp != null -> "$totalEp"
+                displayData.status == "RELEASING" -> stringResource(R.string.home_ongoing)
                 else -> null
             }
             val durationMin = displayData.duration?.takeIf { it > 0 }
