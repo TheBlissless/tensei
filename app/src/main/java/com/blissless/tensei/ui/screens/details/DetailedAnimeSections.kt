@@ -271,19 +271,24 @@ internal fun AnimeDetailHeaderItem(
                                 )
                             }
                             val episodeCount = displayData.episodes.takeIf { it > 0 }
-                            if (episodeCount != null) {
+                            val showOngoingEpisodes = episodeCount == null && displayData.status == "RELEASING"
+                            if (episodeCount != null || showOngoingEpisodes) {
                                 Text(
                                     "\u2022",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                 )
                                 Text(
-                                    stringResource(R.string.anime_detail_eps_count, episodeCount),
+                                    if (episodeCount != null) {
+                                        stringResource(R.string.anime_detail_eps_count, episodeCount)
+                                    } else {
+                                        stringResource(R.string.home_ongoing)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (displayData.year == null && displayData.format == null && episodeCount == null && isLoadingDetails) {
+                            if (displayData.year == null && displayData.format == null && episodeCount == null && !showOngoingEpisodes && isLoadingDetails) {
                                 SkeletonTextLine(width = 96.dp, height = 11.dp)
                             }
                         }
