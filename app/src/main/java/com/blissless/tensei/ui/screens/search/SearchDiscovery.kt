@@ -213,7 +213,7 @@ internal fun SearchDiscovery(
                 TenseiSectionHeader(
                     title = stringResource(R.string.search_trending_anime),
                     icon = Icons.Default.Whatshot,
-                    accent = tenseiColors.airing,
+                    accent = tenseiAccentColor(),
                 )
             }
             item {
@@ -250,7 +250,7 @@ internal fun SearchDiscovery(
                 TenseiSectionHeader(
                     title = stringResource(R.string.search_trending_manga),
                     icon = Icons.Default.Whatshot,
-                    accent = tenseiColors.favorite,
+                    accent = tenseiAccentColor(),
                 )
             }
             item {
