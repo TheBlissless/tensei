@@ -185,9 +185,13 @@ internal fun animeTitle(anime: ExploreAnime, preferEnglishTitles: Boolean): Stri
 internal fun animeMeta(anime: ExploreAnime): String = listOfNotNull(
     anime.format?.replace("_", " "),
     anime.year?.toString(),
-    if (anime.episodes > 0 && anime.format?.uppercase() != "MOVIE") {
-        stringResource(R.string.search_episode_count, anime.episodes)
-    } else null,
+    when {
+        anime.episodes > 0 && anime.format?.uppercase() != "MOVIE" ->
+            stringResource(R.string.search_episode_count, anime.episodes)
+        anime.status == "RELEASING" && anime.format?.uppercase() != "MOVIE" ->
+            stringResource(R.string.search_ongoing)
+        else -> null
+    },
 ).joinToString("  \u2022  ")
 
 
