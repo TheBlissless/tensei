@@ -1,86 +1,43 @@
 package com.blissless.tensei.ui.screens.explore
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -88,12 +45,11 @@ import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.ui.components.AnimeCardBounds
-import com.blissless.tensei.ui.components.rememberCinematicAnimation
-import com.blissless.tensei.ui.screens.status.SortOption
+import com.blissless.tensei.ui.components.RailCardTitle
+import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.ratingColorOnArtwork
 import java.util.Locale
-import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import com.blissless.tensei.ui.components.easeOutCubic
 
@@ -163,8 +119,7 @@ internal fun ExploreCategoryAnimeCard(
     currentStatus: String?,
     showStatusColors: Boolean,
     preferEnglishTitles: Boolean,
-    onClick: (AnimeCardBounds?) -> Unit,
-    onBookmarkClick: () -> Unit
+    onClick: (AnimeCardBounds?) -> Unit
 ) {
     val context = LocalContext.current
     var cardBounds by remember { mutableStateOf<android.graphics.RectF?>(null) }
@@ -179,7 +134,8 @@ internal fun ExploreCategoryAnimeCard(
                 if (anime.episodes == 1) R.string.explore_episode_count_one else R.string.explore_episode_count_other,
                 anime.episodes
             )
-            else -> ""
+            // No episode count published yet -> the series is still airing.
+            else -> context.getString(R.string.explore_ongoing)
         }
     }
 
@@ -190,12 +146,6 @@ internal fun ExploreCategoryAnimeCard(
             .diskCacheKey(anime.cover)
             .crossfade(false)
             .build()
-    }
-
-    val buttonContainerColor = if (hasStatus && showStatusColors) {
-        listStatusColor.copy(alpha = 0.8f)
-    } else {
-        Color.Black.copy(alpha = 0.6f)
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -231,132 +181,46 @@ internal fun ExploreCategoryAnimeCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(80.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))
-                            )
-                        )
-                )
-
-                // Top Row: Episode Counter (left) + Info Button (right)
+                // Top row: episode count (or "Ongoing") on the left, rating on
+                // the right — the only badges on the poster now.
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(8.dp),
+                        .padding(Spacing.sm),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    if (episodeText.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.Black.copy(alpha = 0.7f)
-                        ) {
-                            Text(
-                                text = episodeText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.size(1.dp))
-                    }
+                    TenseiScrimChip(text = episodeText)
 
-                    FilledTonalIconButton(
-                        onClick = { onClick(cardBounds?.let { AnimeCardBounds(anime.id, anime.cover, it) }) },
-                        modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.6f),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = stringResource(R.string.explore_info),
-                            modifier = Modifier.size(18.dp)
+                    anime.averageScore?.takeIf { it > 0 }?.let { score ->
+                        TenseiScrimChip(
+                            text = String.format(Locale.US, "%.1f", score / 10.0),
+                            color = ratingColorOnArtwork(),
+                            leadingIcon = Icons.Default.Star
                         )
                     }
                 }
 
                 if (showStatusColors && listStatusColor != Color.Transparent) {
+                    // Status stripe under the top badge row (padding before
+                    // height — the old order left it with zero height, so it
+                    // never rendered).
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(3.dp)
                             .padding(top = 52.dp)
+                            .height(3.dp)
                             .background(listStatusColor)
                     )
-                }
-
-                // Bottom Row: Save/Bookmark Button (left) + Play/Info Button (right)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(
-                        onClick = onBookmarkClick,
-                        modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = buttonContainerColor,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (hasStatus) Icons.Filled.Bookmark else Icons.Outlined.BookmarkAdd,
-                            contentDescription = if (hasStatus) stringResource(R.string.explore_in_list) else stringResource(R.string.explore_add_to_list),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    FilledTonalIconButton(
-                        onClick = { onClick(null) },
-                        modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.6f),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = stringResource(R.string.explore_open),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
         }
 
         val displayTitle = if (preferEnglishTitles && !anime.titleEnglish.isNullOrEmpty()) anime.titleEnglish else anime.title
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .padding(top = 6.dp)
-        ) {
-            Text(
-                text = displayTitle,
-                maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+        // Same title block the rails render.
+        RailCardTitle(title = displayTitle)
     }
 }
 
@@ -365,8 +229,7 @@ internal fun ExploreCategoryAnimeCard(
 internal fun ExploreCategoryMangaCard(
     manga: MangaExploreMedia,
     preferEnglishTitles: Boolean,
-    onClick: () -> Unit,
-    onBookmarkClick: () -> Unit
+    onClick: () -> Unit
 ) {
     val context = LocalContext.current
     val title = if (preferEnglishTitles && !manga.title.english.isNullOrBlank()) manga.title.english
@@ -385,7 +248,14 @@ internal fun ExploreCategoryMangaCard(
             Box(modifier = Modifier.fillMaxSize()) {
                 if (coverUrl.isNotEmpty()) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context).data(coverUrl).build(),
+                        model = remember(coverUrl) {
+                            ImageRequest.Builder(context)
+                                .data(coverUrl)
+                                .memoryCacheKey(coverUrl)
+                                .diskCacheKey(coverUrl)
+                                .crossfade(false)
+                                .build()
+                        },
                         contentDescription = title,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -396,99 +266,26 @@ internal fun ExploreCategoryMangaCard(
                         contentAlignment = Alignment.Center
                     ) { Text(stringResource(R.string.explore_na), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(80.dp)
-                        .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))))
+                // Top row, mirroring the anime card: chapter count (or
+                // "Ongoing") on the left, rating on the right.
+                TenseiScrimChip(
+                    text = if (manga.chapters != null && manga.chapters > 0) {
+                        stringResource(R.string.explore_chapter_short, manga.chapters)
+                    } else {
+                        stringResource(R.string.explore_ongoing)
+                    },
+                    modifier = Modifier.align(Alignment.TopStart).padding(Spacing.sm)
                 )
-                manga.chapters?.let { ch ->
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.explore_chapter_short, ch),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                manga.averageScore?.let { score ->
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = "★ ${String.format(Locale.US, "%.1f", score / 10.0)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ratingColorOnArtwork(),
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                // Bottom Row: Bookmark Button (left) + Open Button (right)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(
-                        onClick = onBookmarkClick,
-                        modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.6f),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.BookmarkAdd,
-                            contentDescription = stringResource(R.string.explore_add_to_list),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    FilledTonalIconButton(
-                        onClick = onClick,
-                        modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.6f),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = stringResource(R.string.explore_open),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                manga.averageScore?.takeIf { it > 0 }?.let { score ->
+                    TenseiScrimChip(
+                        text = String.format(Locale.US, "%.1f", score / 10.0),
+                        color = ratingColorOnArtwork(),
+                        leadingIcon = Icons.Default.Star,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.sm)
+                    )
                 }
             }
         }
-        Box(
-            modifier = Modifier.fillMaxWidth().height(40.dp).padding(top = 6.dp)
-        ) {
-            Text(
-                text = title,
-                maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+        RailCardTitle(title = title)
     }
 }

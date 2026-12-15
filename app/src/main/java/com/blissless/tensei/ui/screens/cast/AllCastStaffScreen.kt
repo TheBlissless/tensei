@@ -16,21 +16,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,15 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
@@ -56,6 +51,10 @@ import com.blissless.tensei.data.models.CharacterData
 import com.blissless.tensei.data.models.DetailedAnimeStaffEdge
 import com.blissless.tensei.ui.components.StaffEdgeJobText
 import com.blissless.tensei.ui.components.StaffJobLinesUnlimited
+import com.blissless.tensei.ui.components.TenseiTopBar
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.viewmodel.fetchAllCharacters
 import com.blissless.tensei.viewmodel.fetchAllStaff
 
@@ -73,7 +72,6 @@ fun AllCastScreen(
     var characters by remember { mutableStateOf<List<CharacterData>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
-    val statusBarsPadding = WindowInsets.statusBars.asPaddingValues()
     val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues()
     val displayTitle = if (preferEnglishTitles && !animeTitleEnglish.isNullOrBlank()) animeTitleEnglish else animeTitle
 
@@ -98,44 +96,18 @@ fun AllCastScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(top = statusBarsPadding.calculateTopPadding() + 8.dp, bottom = 12.dp)
-                ) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .padding(start = 16.dp)
-                            .size(40.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                            .zIndex(10f)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.Center)) {
-                        Text(
-                            text = stringResource(R.string.lists_cast),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = displayTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 60.dp)
-                        )
-                    }
-                }
+                // The app's standard top bar (back + title + anime subtitle +
+                // hairline) instead of the old floating black back button over an
+                // opaque background.
+                TenseiTopBar(
+                    title = stringResource(R.string.lists_cast),
+                    subtitle = displayTitle,
+                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    onLeadingClick = onDismiss,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    bottomDivider = true
+                )
 
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -143,21 +115,38 @@ fun AllCastScreen(
                     }
                 } else if (characters.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.lists_no_characters_found),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Tinted icon disc, the shared empty-state language.
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(Spacing.md))
+                            Text(
+                                text = stringResource(R.string.lists_no_characters_found),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         contentPadding = PaddingValues(
-                            start = 16.dp, end = 16.dp, top = 8.dp,
-                            bottom = 16.dp + navigationBarsPadding.calculateBottomPadding()
+                            start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm,
+                            bottom = Spacing.lg + navigationBarsPadding.calculateBottomPadding()
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.lg),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(characters) { character ->
@@ -166,12 +155,10 @@ fun AllCastScreen(
                                     .fillMaxWidth()
                                     .clickable { onCharacterClick(character.id) }
                             ) {
-                                Card(
-                                    shape = RoundedCornerShape(12.dp),
+                                Surface(
+                                    shape = Radius.posterShape,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    )
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ) {
                                     AsyncImage(
                                         model = character.image?.large,
@@ -180,14 +167,13 @@ fun AllCastScreen(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(Spacing.xs))
                                 Text(
                                     text = character.name?.full ?: "Unknown",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = TenseiType.cardTitle,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -212,7 +198,6 @@ fun AllStaffScreen(
 var staff by remember { mutableStateOf<List<DetailedAnimeStaffEdge>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
-    val statusBarsPadding = WindowInsets.statusBars.asPaddingValues()
     val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues()
     val displayTitle = if (preferEnglishTitles && !animeTitleEnglish.isNullOrBlank()) animeTitleEnglish else animeTitle
 
@@ -239,44 +224,16 @@ var staff by remember { mutableStateOf<List<DetailedAnimeStaffEdge>>(emptyList()
     ) {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(top = statusBarsPadding.calculateTopPadding() + 8.dp, bottom = 12.dp)
-                ) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .padding(start = 16.dp)
-                            .size(40.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                            .zIndex(10f)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.Center)) {
-                        Text(
-                            text = stringResource(R.string.lists_staff),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = displayTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 60.dp)
-                        )
-                    }
-                }
+                // The app's standard top bar — see AllCastScreen.
+                TenseiTopBar(
+                    title = stringResource(R.string.lists_staff),
+                    subtitle = displayTitle,
+                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    onLeadingClick = onDismiss,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    bottomDivider = true
+                )
 
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -284,36 +241,50 @@ var staff by remember { mutableStateOf<List<DetailedAnimeStaffEdge>>(emptyList()
                     }
                 } else if (staff.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.lists_no_staff_found),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Work,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(Spacing.md))
+                            Text(
+                                text = stringResource(R.string.lists_no_staff_found),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         contentPadding = PaddingValues(
-                            start = 16.dp, end = 16.dp, top = 8.dp,
-                            bottom = 16.dp + navigationBarsPadding.calculateBottomPadding()
+                            start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm,
+                            bottom = Spacing.lg + navigationBarsPadding.calculateBottomPadding()
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.lg),
                         modifier = Modifier.fillMaxSize()
                     ) {
-itemsIndexed(staff) { index, edge ->
+                        itemsIndexed(staff) { index, edge ->
                             val member = edge.node ?: return@itemsIndexed
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onStaffClick(member.id) }
                             ) {
-                                Card(
-                                    shape = RoundedCornerShape(12.dp),
+                                Surface(
+                                    shape = Radius.posterShape,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    )
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ) {
                                     AsyncImage(
                                         model = member.image?.large,
@@ -322,16 +293,15 @@ itemsIndexed(staff) { index, edge ->
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(Spacing.xs))
                                 Text(
                                     text = member.name?.full ?: "Unknown",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = TenseiType.cardTitle,
                                     // Names were clipped to a single line, which cut most
                                     // full names off at the third column's width.
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 StaffEdgeJobText(
                                     role = edge.role,

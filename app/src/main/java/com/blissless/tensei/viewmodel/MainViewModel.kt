@@ -558,8 +558,6 @@ class MainViewModel : ViewModel() {
     val hideEpisodeDescription: StateFlow<Boolean> get() = userPreferences.hideEpisodeDescription
     val preferredCategory: StateFlow<String> get() = userPreferences.preferredCategory
     val showStatusColors: StateFlow<Boolean> get() = userPreferences.showStatusColors
-    val showAnimeCardButtons: StateFlow<Boolean> get() = userPreferences.showAnimeCardButtons
-    val showMangaCardButtons: StateFlow<Boolean> get() = userPreferences.showMangaCardButtons
     val showMangaStatusColors: StateFlow<Boolean> get() = userPreferences.showMangaStatusColors
     val preferEnglishTitles: StateFlow<Boolean> get() = userPreferences.preferEnglishTitles
     val trackingPercentage: StateFlow<Int> get() = userPreferences.trackingPercentage

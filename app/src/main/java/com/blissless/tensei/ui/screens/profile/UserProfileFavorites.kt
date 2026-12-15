@@ -93,13 +93,16 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.data.models.UserAnimeStats
+import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.SectionHeaderSkeleton
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiDisclosureHeader
+import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.TenseiTopBar
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.themeStatusColors
 import com.blissless.tensei.ui.theme.statusColor
@@ -157,13 +160,26 @@ internal fun FavoritesContent(
     if (favorites.isEmpty() && mangaFavorites.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Default.Favorite, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(48.dp)
+                // Tinted icon disc instead of a bare glyph, so the empty state
+                // reads as a designed placeholder rather than missing content.
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .background(tenseiColors.favorite.copy(alpha = 0.10f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Favorite, contentDescription = null,
+                        tint = tenseiColors.favorite.copy(alpha = 0.7f),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(Modifier.height(Spacing.md))
+                Text(
+                    stringResource(R.string.profile_no_favorites),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.profile_no_favorites), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     } else {
@@ -173,9 +189,9 @@ internal fun FavoritesContent(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 2.dp)
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            contentPadding = PaddingValues(vertical = Spacing.sm, horizontal = Spacing.xs)
         ) {
             if (favorites.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -294,8 +310,8 @@ private fun FavoriteItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                    .clip(Radius.posterShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), Radius.posterShape),
                 contentScale = ContentScale.Crop
             )
             if (year != null) {
@@ -325,7 +341,7 @@ private fun FavoriteItem(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
-                        .size(30.dp)
+                        .size(Sizes.overlayButton)
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showRemoveDialog = true },
                     contentAlignment = Alignment.Center
@@ -334,15 +350,9 @@ private fun FavoriteItem(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            displayTitle,
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        // Same title block the Home / Explore rails render, so a favourites
+        // poster and a rail poster are typographically identical.
+        RailCardTitle(title = displayTitle)
     }
 }
 
@@ -355,29 +365,13 @@ internal fun FavoriteCoverBadge(
     tintColor: Color = Color.White,
     scrim: Color = Color.Black.copy(alpha = 0.6f)
 ) {
-    Surface(
+    // Delegates to the shared chip so on-artwork badges stay identical to the
+    // ones the Explore rails draw (same scrim, same badge typography).
+    TenseiScrimChip(
+        text = text,
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
-        color = scrim
-    ) {
-        Row(
-            modifier = Modifier
-                .height(24.dp)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = tintColor, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(2.dp))
-            }
-            Text(
-                text,
-                color = tintColor,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+        color = tintColor,
+        containerColor = scrim,
+        leadingIcon = icon
+    )
 }

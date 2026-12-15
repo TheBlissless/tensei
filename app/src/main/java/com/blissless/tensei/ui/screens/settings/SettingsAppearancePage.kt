@@ -116,8 +116,6 @@ import com.blissless.tensei.viewmodel.setThemeMode
 import com.blissless.tensei.viewmodel.setAppIcon
 import com.blissless.tensei.viewmodel.setColorMode
 import com.blissless.tensei.viewmodel.setShowStatusColors
-import com.blissless.tensei.viewmodel.setShowAnimeCardButtons
-import com.blissless.tensei.viewmodel.setShowMangaCardButtons
 import com.blissless.tensei.viewmodel.setShowMangaStatusColors
 import com.blissless.tensei.viewmodel.setMaxPerformance
 import com.blissless.tensei.viewmodel.setPreferEnglishTitles
@@ -188,8 +186,6 @@ internal fun AppearanceSettingsPage(
     onBack: () -> Unit
 ) {
     val showStatusColorsState by viewModel.showStatusColors.collectAsState(initial = true)
-    val showAnimeCardButtons by viewModel.showAnimeCardButtons.collectAsState(initial = true)
-    val showMangaCardButtons by viewModel.showMangaCardButtons.collectAsState(initial = true)
     val showMangaStatusColors by viewModel.showMangaStatusColors.collectAsState(initial = true)
 
     SettingsPageScaffold(title = stringResource(R.string.settings_group_appearance), onBack = onBack) {
@@ -366,22 +362,10 @@ internal fun AppearanceSettingsPage(
                 onCheckedChange = { viewModel.setShowStatusColors(it) }
             )
             SettingsToggle(
-                title = stringResource(R.string.settings_display_anime_card_buttons),
-                description = stringResource(R.string.settings_display_anime_card_buttons_desc),
-                checked = showAnimeCardButtons,
-                onCheckedChange = { viewModel.setShowAnimeCardButtons(it) }
-            )
-            SettingsToggle(
                 title = stringResource(R.string.settings_display_manga_status_colors),
                 description = stringResource(R.string.settings_display_manga_status_colors_desc),
                 checked = showMangaStatusColors,
                 onCheckedChange = { viewModel.setShowMangaStatusColors(it) }
-            )
-            SettingsToggle(
-                title = stringResource(R.string.settings_display_manga_card_buttons),
-                description = stringResource(R.string.settings_display_manga_card_buttons_desc),
-                checked = showMangaCardButtons,
-                onCheckedChange = { viewModel.setShowMangaCardButtons(it) }
             )
         }
     }

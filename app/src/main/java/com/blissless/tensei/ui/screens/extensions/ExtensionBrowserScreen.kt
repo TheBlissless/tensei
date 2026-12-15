@@ -1,9 +1,5 @@
 package com.blissless.tensei.ui.screens.extensions
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,29 +17,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,9 +44,10 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiSearchField
 import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.highlightAccentColor
-import com.blissless.tensei.util.toast
 import com.blissless.tensei.extensions.repo.ExtensionType
 import com.blissless.tensei.extensions.repo.RepoExtension
 import com.blissless.tensei.extensions.repo.resolveIconUrl
@@ -79,38 +63,9 @@ fun ExtensionBrowserScreen(
     updatableNames: Set<String> = emptySet(),
     installedPackageVersions: Map<String, String> = emptyMap(),
     installedNameVersions: Map<String, String> = emptyMap(),
-    onInstall: (RepoExtension) -> Unit,
-    onBack: () -> Unit,
-    onRemoveRepo: (String) -> Unit = {}
+    onInstall: (RepoExtension) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var showRemoveDialog by remember { mutableStateOf(false) }
-
-    if (showRemoveDialog) {
-        AlertDialog(
-            onDismissRequest = { showRemoveDialog = false },
-            title = { Text(stringResource(R.string.extensions_remove_repo_dialog_title)) },
-            text = {
-                Text(stringResource(R.string.extensions_remove_repo_browser_msg, repoState.repo?.name ?: repoState.url))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showRemoveDialog = false
-                        onRemoveRepo(repoState.url)
-                        onBack()
-                    }
-                ) {
-                    Text(stringResource(R.string.extensions_remove), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
-        )
-    }
 
     val extensions = repoState.repo?.extensions ?: emptyList()
     val installedNamesLower = installedNames.map { it.lowercase() }.toSet()
@@ -124,44 +79,12 @@ fun ExtensionBrowserScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            // Slim bar: navigation + actions only. The repo identity lives in the
-            // glass hero card below, so the title slot stays empty.
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                    }
-                },
-                actions = {
-                    val ctx = LocalContext.current
-                    IconButton(
-                        onClick = {
-                            val clipboard =
-                                ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(
-                                ClipData.newPlainText(ctx.getString(R.string.extensions_repo_url), repoState.url)
-                            )
-                            ctx.toast(ctx.getString(R.string.extensions_url_copied))
-                        }
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.extensions_copy_url))
-                    }
-                    IconButton(onClick = { showRemoveDialog = true }) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.extensions_remove_repo))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding)
-        ) {
+    // No local app bar: the hosting "Extensions" page header is the single
+    // header, carrying the one back button and the copy / remove / sync
+    // actions. This composable renders only the repo card and its listings.
+    Column(
+        modifier = Modifier.fillMaxSize().padding(top = Spacing.sm)
+    ) {
             // Repo hero header — the repository's identity card: icon tile, name,
             // description and a tonal availability chip, on the shared glass
             // recipe. The host is shown as quiet meta text so long repo URLs
@@ -169,13 +92,10 @@ fun ExtensionBrowserScreen(
             val heroAccent = highlightAccentColor()
             val repoName = repoState.repo?.name ?: repoState.url
             val repoDescription = repoState.repo?.description
-            val repoHost = remember(repoState.url) {
-                Uri.parse(repoState.url).host?.takeIf { it.isNotBlank() } ?: repoState.url
-            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = Spacing.gutter),
                 shape = Radius.cardShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -216,16 +136,17 @@ fun ExtensionBrowserScreen(
                             }
                         }
                     }
-                    if (repoHost.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = repoHost,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    // The full repo URL, not just its host: for GitHub-raw
+                    // repositories the host alone ("raw.githubusercontent.com")
+                    // is useless for telling repos apart.
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = repoState.url,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(Modifier.height(12.dp))
                     Surface(
                         shape = Radius.chipShape,
@@ -242,35 +163,16 @@ fun ExtensionBrowserScreen(
                     }
                 }
             }
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(stringResource(R.string.extensions_filter)) },
+            // The app's one list-search field, so filtering a repo's extensions
+            // matches every other list screen.
+            TenseiSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = stringResource(R.string.extensions_filter),
+                clearContentDescription = stringResource(R.string.extensions_clear),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                singleLine = true,
-                shape = Radius.controlShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    focusedBorderColor = highlightAccentColor().copy(alpha = 0.55f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                ),
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = stringResource(R.string.extensions_search),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.extensions_clear))
-                        }
-                    }
-                }
+                    .padding(horizontal = Spacing.gutter, vertical = 8.dp)
             )
 
             if (repoState.isLoading) {
@@ -282,7 +184,7 @@ fun ExtensionBrowserScreen(
                     text = error,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = Spacing.gutter, vertical = 8.dp)
                 )
             }
 
@@ -324,7 +226,7 @@ fun ExtensionBrowserScreen(
                 // recipe) instead of a bare row with hairline dividers.
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = Spacing.gutter, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredExtensions.size) { index ->
@@ -342,7 +244,6 @@ fun ExtensionBrowserScreen(
                 }
             }
         }
-    }
 }
 
 @Composable

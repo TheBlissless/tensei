@@ -141,7 +141,6 @@ import com.blissless.tensei.viewmodel.removeAnimeFromList
 import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
 import com.blissless.tensei.viewmodel.forceRefreshExplore
 import com.blissless.tensei.viewmodel.tryManualRefresh
-import com.blissless.tensei.viewmodel.setLocalAnimeStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,7 +149,6 @@ fun AnimeScreen(
     isLoggedIn: Boolean = false,
     isOled: Boolean = false,
     showStatusColors: Boolean = true,
-    showAnimeCardButtons: Boolean = true,
     preferEnglishTitles: Boolean = true,
     favoriteIds: Set<Int> = emptySet(),
     onPlayEpisode: (AnimeMedia, Int, String?) -> Unit = { _, _, _ -> },
@@ -572,31 +570,11 @@ fun AnimeScreen(
         }
     }
 
-    val onBookmarkClickStable = remember<(ExploreAnime) -> Unit> {
-        { anime ->
-            selectedAnime = anime
-            showStatusDialog = true
-        }
-    }
-
     val onFeaturedAnimeClickStable = remember<(ExploreAnime) -> Unit> {
         { anime ->
             currentCardBounds = null
             selectedAnime = anime
             showDialog = true
-        }
-    }
-
-    val onPlayClickStable = remember<(ExploreAnime) -> Unit> {
-        { anime ->
-            selectedAnime = anime
-            val hasDefault = streamMethod == "magnet" && (defaultStreamExt != null || defaultMagnetExt != null) || streamMethod == "direct" && defaultExtPkg.isNotEmpty()
-            if (hasDefault) {
-                showEpisodeSelection = true
-            } else {
-                showEpisodeSelection = false
-                showNoExtensionDialog = true
-            }
         }
     }
 
@@ -746,33 +724,11 @@ fun AnimeScreen(
                     animeList = filteredSeasonalAnime,
                     animeStatusMap = animeStatusMap,
                     showStatusColors = showStatusColors,
-                    showAnimeCardButtons = showAnimeCardButtons,
                     preferEnglishTitles = preferEnglishTitles,
                     onAnimeClick = onAnimeClickStable,
-                    onBookmarkClick = onBookmarkClickStable,
-                    onPlayClick = onPlayClickStable,
                     isLoggedIn = isLoggedIn,
                     isOled = isOled,
                     localAnimeStatus = localAnimeStatus,
-                    onAddToLocalPlanning = { anime ->
-                        viewModel.setLocalAnimeStatus(
-                            anime.id,
-                            LocalAnimeEntry(
-                                id = anime.id,
-                                status = "PLANNING",
-                                progress = 0,
-                                totalEpisodes = anime.episodes,
-                                title = anime.title,
-                                cover = anime.cover,
-                                banner = anime.banner,
-                                year = anime.year,
-                                averageScore = anime.averageScore
-                            )
-                        )
-                    },
-                    onRemoveFromLocalStatus = { anime ->
-                        viewModel.setLocalAnimeStatus(anime.id, null)
-                    },
                     listIndex = 0,
                     isVisible = isVisible,
                     viewModel = viewModel
@@ -793,33 +749,11 @@ fun AnimeScreen(
                     animeList = filteredTopSeries,
                     animeStatusMap = animeStatusMap,
                     showStatusColors = showStatusColors,
-                    showAnimeCardButtons = showAnimeCardButtons,
                     preferEnglishTitles = preferEnglishTitles,
                     onAnimeClick = onAnimeClickStable,
-                    onBookmarkClick = onBookmarkClickStable,
-                    onPlayClick = onPlayClickStable,
                     isLoggedIn = isLoggedIn,
                     isOled = isOled,
                     localAnimeStatus = localAnimeStatus,
-                    onAddToLocalPlanning = { anime ->
-                        viewModel.setLocalAnimeStatus(
-                            anime.id,
-                            LocalAnimeEntry(
-                                id = anime.id,
-                                status = "PLANNING",
-                                progress = 0,
-                                totalEpisodes = anime.episodes,
-                                title = anime.title,
-                                cover = anime.cover,
-                                banner = anime.banner,
-                                year = anime.year,
-                                averageScore = anime.averageScore
-                            )
-                        )
-                    },
-                    onRemoveFromLocalStatus = { anime ->
-                        viewModel.setLocalAnimeStatus(anime.id, null)
-                    },
                     listIndex = 1,
                     isVisible = isVisible,
                     viewModel = viewModel
@@ -840,33 +774,11 @@ fun AnimeScreen(
                     animeList = filteredTopMovies,
                     animeStatusMap = animeStatusMap,
                     showStatusColors = showStatusColors,
-                    showAnimeCardButtons = showAnimeCardButtons,
                     preferEnglishTitles = preferEnglishTitles,
                     onAnimeClick = onAnimeClickStable,
-                    onBookmarkClick = onBookmarkClickStable,
-                    onPlayClick = onPlayClickStable,
                     isLoggedIn = isLoggedIn,
                     isOled = isOled,
                     localAnimeStatus = localAnimeStatus,
-                    onAddToLocalPlanning = { anime ->
-                        viewModel.setLocalAnimeStatus(
-                            anime.id,
-                            LocalAnimeEntry(
-                                id = anime.id,
-                                status = "PLANNING",
-                                progress = 0,
-                                totalEpisodes = anime.episodes,
-                                title = anime.title,
-                                cover = anime.cover,
-                                banner = anime.banner,
-                                year = anime.year,
-                                averageScore = anime.averageScore
-                            )
-                        )
-                    },
-                    onRemoveFromLocalStatus = { anime ->
-                        viewModel.setLocalAnimeStatus(anime.id, null)
-                    },
                     listIndex = 2,
                     isVisible = isVisible,
                     viewModel = viewModel
@@ -902,37 +814,11 @@ fun AnimeScreen(
                     animeList = genreList,
                     animeStatusMap = animeStatusMap,
                     showStatusColors = showStatusColors,
-                    showAnimeCardButtons = showAnimeCardButtons,
                     isLoading = showLoadingUi,
                     isOled = isOled,
                     isLoggedIn = isLoggedIn,
                     onAnimeClick = onAnimeClickStable,
-                    onBookmarkClick = onBookmarkClickStable,
-                    onPlayClick = onPlayClickStable,
                     localAnimeStatus = localAnimeStatus,
-                    onAddToLocalPlanning = { anime ->
-                        viewModel.setLocalAnimeStatus(
-                            anime.id,
-                            LocalAnimeEntry(
-                                id = anime.id,
-                                status = "PLANNING",
-                                progress = 0,
-                                totalEpisodes = anime.episodes,
-                                title = anime.title,
-                                cover = anime.cover,
-                                banner = anime.banner,
-                                year = anime.year,
-                                averageScore = anime.averageScore
-                            )
-                        )
-                    },
-                    onRemoveFromLocalStatus = { anime ->
-                        viewModel.setLocalAnimeStatus(anime.id, null)
-                    },
-                    onSectionClick = {
-                        openAnimeCategory(genreTitle, genreIcon, genreList)
-                    },
-                    preferEnglishTitles = preferEnglishTitles,
                     listIndex = 3 + index,
                     isVisible = isVisible,
                     viewModel = viewModel
@@ -961,7 +847,6 @@ fun AnimeScreen(
                 showStatusColors = showStatusColors,
                 preferEnglishTitles = preferEnglishTitles,
                 onAnimeClick = onAnimeClickStable,
-                onBookmarkClick = onBookmarkClickStable,
                 onBackClick = { showCategoryList = false },
                 onDismiss = { showCategoryList = false }
             )
@@ -976,16 +861,11 @@ private fun GenreSection(
     animeList: List<ExploreAnime>,
     animeStatusMap: Map<Int, String>,
     showStatusColors: Boolean,
-    showAnimeCardButtons: Boolean,
     isLoading: Boolean,
     isOled: Boolean,
     isLoggedIn: Boolean,
     onAnimeClick: (ExploreAnime, AnimeCardBounds?) -> Unit,
-    onBookmarkClick: (ExploreAnime) -> Unit,
-    onPlayClick: (ExploreAnime) -> Unit = { _ -> },
     localAnimeStatus: Map<Int, LocalAnimeEntry> = emptyMap(),
-    onAddToLocalPlanning: (ExploreAnime) -> Unit = {},
-    onRemoveFromLocalStatus: (ExploreAnime) -> Unit = {},
     preferEnglishTitles: Boolean = true,
     listIndex: Int = 0,
     isVisible: Boolean = true,
@@ -1003,16 +883,11 @@ private fun GenreSection(
                 animeList = animeList,
                 animeStatusMap = animeStatusMap,
                 showStatusColors = showStatusColors,
-                showAnimeCardButtons = showAnimeCardButtons,
                 preferEnglishTitles = preferEnglishTitles,
                 onAnimeClick = onAnimeClick,
-                onBookmarkClick = onBookmarkClick,
-                onPlayClick = onPlayClick,
                 isLoggedIn = isLoggedIn,
                 isOled = isOled,
                 localAnimeStatus = localAnimeStatus,
-                onAddToLocalPlanning = onAddToLocalPlanning,
-                onRemoveFromLocalStatus = onRemoveFromLocalStatus,
                 listIndex = listIndex,
                 isVisible = isVisible,
                 viewModel = viewModel

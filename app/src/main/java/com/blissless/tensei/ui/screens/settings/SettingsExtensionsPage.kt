@@ -1,5 +1,7 @@
 package com.blissless.tensei.ui.screens.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -33,7 +35,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
@@ -59,7 +62,6 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -116,8 +118,6 @@ import com.blissless.tensei.viewmodel.setThemeMode
 import com.blissless.tensei.viewmodel.setAppIcon
 import com.blissless.tensei.viewmodel.setColorMode
 import com.blissless.tensei.viewmodel.setShowStatusColors
-import com.blissless.tensei.viewmodel.setShowAnimeCardButtons
-import com.blissless.tensei.viewmodel.setShowMangaCardButtons
 import com.blissless.tensei.viewmodel.setShowMangaStatusColors
 import com.blissless.tensei.viewmodel.setMaxPerformance
 import com.blissless.tensei.viewmodel.setPreferEnglishTitles
@@ -188,22 +188,51 @@ internal fun ExtensionsSettingsPage(
 ) {
     val extViewModel: ExtensionsViewModel = viewModel()
     var selectedRepoUrl by remember { mutableStateOf<String?>(null) }
+    var showRemoveRepoDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val mangaManager = remember { MangaExtensionManager.get(context) }
+    val uiState by extViewModel.uiState.collectAsState()
 
+    val syncNow = {
+        extViewModel.checkForUpdatesNow()
+        mangaManager.refresh()
+        mangaManager.fetchAvailable()
+    }
+
+    // Single header for the whole page: one back button that goes one screen
+    // back (repo browser -> repo list -> settings root). When a repo is open,
+    // the bar also carries the repo's copy / remove / sync actions instead of
+    // the browser screen stacking a second header of its own.
     SettingsPageScaffold(
         title = stringResource(R.string.settings_group_extensions),
-        onBack = onBack,
+        onBack = { if (selectedRepoUrl != null) selectedRepoUrl = null else onBack() },
         scrollable = false,
         edgeToEdge = true,
-        navigationIcon = if (selectedRepoUrl != null) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
         actions = {
-            IconButton(onClick = {
-                extViewModel.checkForUpdatesNow()
-                mangaManager.refresh()
-                mangaManager.fetchAvailable()
-            }) {
-                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.settings_refresh))
+            if (selectedRepoUrl == null) {
+                IconButton(onClick = syncNow) {
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.settings_refresh))
+                }
+            } else {
+                val url = selectedRepoUrl!!
+                IconButton(
+                    onClick = {
+                        val clipboard =
+                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText(context.getString(R.string.extensions_repo_url), url)
+                        )
+                        context.toast(context.getString(R.string.extensions_url_copied))
+                    }
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.extensions_copy_url))
+                }
+                IconButton(onClick = { showRemoveRepoDialog = true }) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.extensions_remove_repo))
+                }
+                IconButton(onClick = syncNow) {
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.settings_refresh))
+                }
             }
         }
     ) {
@@ -211,6 +240,38 @@ internal fun ExtensionsSettingsPage(
             viewModel = extViewModel,
             selectedRepoUrl = selectedRepoUrl,
             onSelectRepo = { selectedRepoUrl = it }
+        )
+    }
+
+    if (showRemoveRepoDialog && selectedRepoUrl != null) {
+        val url = selectedRepoUrl!!
+        val repoName = uiState.repos.firstOrNull { it.url == url }?.repo?.name ?: url
+        AlertDialog(
+            onDismissRequest = { showRemoveRepoDialog = false },
+            title = { Text(stringResource(R.string.extensions_remove_repo_dialog_title)) },
+            text = {
+                Text(stringResource(R.string.extensions_remove_repo_browser_msg, repoName))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveRepoDialog = false
+                        if (uiState.repos.any { it.url == url }) {
+                            extViewModel.removeRepo(url)
+                        } else {
+                            mangaManager.removeRepo(url)
+                        }
+                        selectedRepoUrl = null
+                    }
+                ) {
+                    Text(stringResource(R.string.extensions_remove), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveRepoDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
         )
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.blissless.tensei.viewmodel.malMangaFavorites
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -77,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -94,6 +97,7 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.data.models.UserAnimeStats
+import com.blissless.tensei.ui.components.CountPill
 import com.blissless.tensei.ui.components.SectionHeaderSkeleton
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiDisclosureHeader
@@ -101,7 +105,11 @@ import com.blissless.tensei.ui.components.TenseiTopBar
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.SectionAccentWidth
+import com.blissless.tensei.ui.theme.SectionStripeShape
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.theme.themeStatusColors
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.StatusLabels
@@ -156,138 +164,197 @@ internal fun AboutMeContent(
     mangaLibrary: List<LibraryStatus> = emptyList()
 ) {
     var showFullscreenAvatar by remember { mutableStateOf(false) }
+    val accent = highlightAccentColor()
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Banner with a scrim that dissolves into the page background, so the
+        // avatar and name below stay legible no matter what the banner depicts.
         userBanner?.let { bannerUrl ->
-            AsyncImage(
-                model = bannerUrl, contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(180.dp),
-                contentScale = ContentScale.Crop
-            )
+            Box(modifier = Modifier.fillMaxWidth().height(196.dp)) {
+                AsyncImage(
+                    model = bannerUrl, contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, MaterialTheme.colorScheme.background)
+                        )
+                    )
+                )
+            }
         }
 
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.gutter),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(if (userBanner != null) 140.dp else 8.dp))
+            Spacer(modifier = Modifier.height(if (userBanner != null) 136.dp else Spacing.xl))
 
-            Box {
-                userAvatar?.let { avatarUrl ->
-                    AsyncImage(
-                        model = avatarUrl, contentDescription = stringResource(R.string.profile_avatar),
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(RoundedCornerShape(48.dp))
-                            .clickable { showFullscreenAvatar = true },
-                        contentScale = ContentScale.Crop
-                    )
-                }
+            userAvatar?.let { avatarUrl ->
+                // Double ring: theme background separates the avatar from the
+                // banner, accent ring ties it to the screen's accent colour.
+                AsyncImage(
+                    model = avatarUrl, contentDescription = stringResource(R.string.profile_avatar),
+                    modifier = Modifier
+                        .size(104.dp)
+                        .clip(CircleShape)
+                        .border(3.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        .padding(3.dp)
+                        .border(2.dp, accent.copy(alpha = 0.65f), CircleShape)
+                        .padding(2.dp)
+                        .clickable { showFullscreenAvatar = true },
+                    contentScale = ContentScale.Crop
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(Spacing.md))
 
             Text(
                 username,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
 
-            userBio?.let { bio ->
-                if (bio.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+            userCreatedAt?.let { timestamp ->
+                Spacer(modifier = Modifier.height(Spacing.xs))
+                Row(
+                    modifier = Modifier
+                        .background(
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            Radius.chipShape
+                        )
+                        .padding(horizontal = Spacing.md, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
                     Text(
-                        anilistAnnotated(bio, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.primary),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 5,
-                        textAlign = TextAlign.Center,
-                        overflow = TextOverflow.Ellipsis
+                        stringResource(R.string.profile_joined, formatDate(timestamp, LocaleDate.localeOf(LocalContext.current))),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            userCreatedAt?.let { timestamp ->
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.profile_joined, formatDate(timestamp, LocaleDate.localeOf(LocalContext.current))),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
+            userBio?.let { bio ->
+                if (bio.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(Spacing.lg))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = Radius.cardShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            anilistAnnotated(bio, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.primary),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(Spacing.cardPadding + Spacing.xs)
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(Spacing.xl))
 
             if (userStats != null || animeLibrary.any { it.count > 0 }) {
-                Text(
-                    stringResource(R.string.profile_anime),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
+                // No "Anime <count>" section header here: the first stat card
+                // right below already states the tracked count, and the library
+                // section further down carries its own "Anime Library" header.
                 if (userStats != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         Box(Modifier.weight(1f)) {
-                            StatCard(value = userStats.count.toString(), label = stringResource(R.string.profile_anime), color = MaterialTheme.colorScheme.primary)
+                            StatCard(
+                                value = userStats.count.toString(),
+                                label = stringResource(R.string.profile_anime),
+                                color = MaterialTheme.colorScheme.primary,
+                                icon = Icons.Rounded.Movie
+                            )
                         }
                         Box(Modifier.weight(1f)) {
-                            StatCard(value = formatEpisodes(userStats.episodesWatched), label = stringResource(R.string.profile_episodes), color = MaterialTheme.colorScheme.tertiary)
+                            StatCard(
+                                value = formatEpisodes(userStats.episodesWatched),
+                                label = stringResource(R.string.profile_episodes),
+                                color = MaterialTheme.colorScheme.tertiary,
+                                icon = Icons.Default.PlayArrow
+                            )
                         }
                         Box(Modifier.weight(1f)) {
                             StatCard(
                                 value = userStats.meanScore?.let { "%.1f".format(it / 10.0) } ?: "-",
-                                label = stringResource(R.string.profile_mean), color = MaterialTheme.colorScheme.secondary
+                                label = stringResource(R.string.profile_mean),
+                                color = MaterialTheme.colorScheme.secondary,
+                                icon = Icons.Default.Star
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(Spacing.sm))
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    // Total watch time as an accent-tinted chip — it's a summary,
+                    // not a stat of the same rank as the three cards above.
+                    val minutesWatched = userStats.minutesWatched
+                    val watchedHours = minutesWatched / 60
+                    val watchedDays = watchedHours / 24
+                    val watchedText = when {
+                        watchedDays > 0 -> stringResource(R.string.profile_days, watchedDays)
+                        watchedHours > 0 -> stringResource(R.string.profile_hours, watchedHours)
+                        else -> stringResource(R.string.profile_min, minutesWatched)
+                    }
+                    Surface(
+                        shape = Radius.controlShape,
+                        color = accent.copy(alpha = 0.12f)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.Center
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val minutesWatched = userStats.minutesWatched
-                            val watchedHours = minutesWatched / 60
-                            val watchedDays = watchedHours / 24
-                            val watchedText = when {
-                                watchedDays > 0 -> stringResource(R.string.profile_days, watchedDays)
-                                watchedHours > 0 -> stringResource(R.string.profile_hours, watchedHours)
-                                else -> stringResource(R.string.profile_min, minutesWatched)
-                            }
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(Spacing.xs))
                             Text(
                                 stringResource(R.string.profile_total, watchedText),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(Spacing.lg))
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
                 LibrarySection(title = stringResource(R.string.profile_anime_library), statuses = animeLibrary, labels = StatusLabels, colors = themeStatusColors())
             }
 
             val mangaTotal = mangaLibrary.sumOf { it.count }
             if (mangaTotal > 0) {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(Spacing.section))
 
                 LibrarySection(title = stringResource(R.string.profile_manga_library), statuses = mangaLibrary, labels = MangaStatusLabels, colors = themeStatusColors())
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(Spacing.section))
         }
 
         if (showFullscreenAvatar) {
@@ -308,19 +375,50 @@ internal fun AboutMeContent(
 }
 
 
+/**
+ * Striped section label used above the library card — the same stripe +
+ * [TenseiType.sectionLabel] language as [TenseiSectionHeader], minus its
+ * rail gutter (the About column already provides the inset).
+ */
 @Composable
-private fun StatCard(value: String, label: String, color: Color) {
-    Card(
+private fun ProfileLibraryHeader(title: String, count: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .width(SectionAccentWidth)
+                .height(18.dp)
+                .background(highlightAccentColor(), SectionStripeShape)
+        )
+        Spacer(Modifier.width(Spacing.sm))
+        Text(
+            title,
+            style = TenseiType.sectionLabel,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        if (count > 0) {
+            Spacer(Modifier.width(Spacing.sm))
+            CountPill(count = count, accent = highlightAccentColor())
+        }
+    }
+}
+
+
+@Composable
+private fun StatCard(value: String, label: String, color: Color, icon: ImageVector) {
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.15f)),
-        shape = RoundedCornerShape(12.dp)
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(value, style = TenseiType.statValue, color = color)
+            Text(label, style = TenseiType.statLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -346,20 +444,22 @@ private fun LibrarySection(
     colors: Map<String, Color>
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+        ProfileLibraryHeader(
+            title = title,
+            count = statuses.sumOf { it.count }
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(
+        Spacer(modifier = Modifier.height(Spacing.sm))
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            shape = Radius.cardShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         ) {
             val total = statuses.sumOf { it.count }.coerceAtLeast(1)
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(Spacing.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 statuses.forEach { status ->
                     LibraryStatRow(
                         status = status,
@@ -378,41 +478,51 @@ private fun LibrarySection(
 @Composable
 private fun LibraryStatRow(status: LibraryStatus, total: Int, icon: ImageVector, color: Color, label: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+        // Status icon in its own tinted tile so the colour reads as a badge,
+        // not as free-floating icon colour next to a grey label.
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .background(color.copy(alpha = 0.14f), Radius.chipShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        }
+        Spacer(modifier = Modifier.width(Spacing.sm))
         Text(
             label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.width(96.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(modifier = Modifier.width(Spacing.sm))
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .height(6.dp)
+                .clip(Radius.chipShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(status.count.toFloat() / total)
+                    .fillMaxWidth((status.count.toFloat() / total).coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Radius.chipShape)
                     .background(color)
             )
         }
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(Spacing.sm))
         Text(
             status.count.toString(),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = color,
-            modifier = Modifier.width(28.dp),
+            modifier = Modifier.width(32.dp),
             textAlign = TextAlign.End
         )
     }

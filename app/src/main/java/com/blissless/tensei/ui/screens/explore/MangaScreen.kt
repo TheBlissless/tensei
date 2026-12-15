@@ -153,7 +153,6 @@ import com.blissless.tensei.viewmodel.tryManualRefresh
 fun MangaScreen(
     viewModel: MainViewModel,
     isOled: Boolean = false,
-    showMangaCardButtons: Boolean = false,
     showMangaStatusColors: Boolean = false,
     preferEnglishTitles: Boolean = true,
     isVisible: Boolean = true,
@@ -456,22 +455,9 @@ fun MangaScreen(
                             mangaList = list,
                             isOled = isOled,
                             preferEnglishTitles = preferEnglishTitles,
-                            showMangaCardButtons = showMangaCardButtons,
                             showMangaStatusColors = showMangaStatusColors,
                             mangaStatusMap = mangaStatusMap,
                             onMangaClick = onMangaClick,
-                            onStatusClick = { manga ->
-                                selectedMangaForStatus = manga
-                                showMangaStatusDialog = true
-                            },
-                            onReadClick = { manga ->
-                                if (!hasMangaSource) {
-                                    pendingMangaReadAfterSettings = manga
-                                    showMangaNoExtensionDialog = true
-                                } else {
-                                    onMangaReadClick(manga)
-                                }
-                            },
                             listIndex = sectionIndex,
                             isVisible = isVisible
                         )
@@ -541,10 +527,6 @@ fun MangaScreen(
                     isManga = true,
                     preferEnglishTitles = preferEnglishTitles,
                     onMangaClick = onMangaClick,
-                    onMangaBookmarkClick = { manga ->
-                        selectedMangaForStatus = manga
-                        showMangaStatusDialog = true
-                    },
                     onBackClick = { showCategoryList = false },
                     onDismiss = { showCategoryList = false }
                 )

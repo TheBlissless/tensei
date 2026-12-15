@@ -118,8 +118,6 @@ fun MainScreen(
     viewModel: MainViewModel,
     isOled: Boolean,
     showStatusColors: Boolean,
-    showAnimeCardButtons: Boolean,
-    showMangaCardButtons: Boolean,
     showMangaStatusColors: Boolean,
     preferEnglishTitles: Boolean,
     isLoggedIn: Boolean
@@ -662,8 +660,6 @@ fun MainScreen(
                         isLoggedIn = isLoggedIn,
                         preferEnglishTitles = preferEnglishTitles,
                         showStatusColors = showStatusColors,
-                        showAnimeCardButtons = showAnimeCardButtons,
-                        showMangaCardButtons = showMangaCardButtons,
                         showMangaStatusColors = showMangaStatusColors,
                         settingsReturnVersion = settingsReturnVersion,
                         currentlyWatching = currentlyWatching,

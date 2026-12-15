@@ -118,8 +118,6 @@ import com.blissless.tensei.viewmodel.setThemeMode
 import com.blissless.tensei.viewmodel.setAppIcon
 import com.blissless.tensei.viewmodel.setColorMode
 import com.blissless.tensei.viewmodel.setShowStatusColors
-import com.blissless.tensei.viewmodel.setShowAnimeCardButtons
-import com.blissless.tensei.viewmodel.setShowMangaCardButtons
 import com.blissless.tensei.viewmodel.setShowMangaStatusColors
 import com.blissless.tensei.viewmodel.setMaxPerformance
 import com.blissless.tensei.viewmodel.setPreferEnglishTitles

@@ -1,6 +1,5 @@
 package com.blissless.tensei.ui.screens.explore
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -9,11 +8,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -63,10 +59,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -150,12 +144,9 @@ internal fun MangaExploreHorizontalRow(
     mangaList: List<MangaExploreMedia>,
     isOled: Boolean,
     preferEnglishTitles: Boolean,
-    showMangaCardButtons: Boolean = false,
     showMangaStatusColors: Boolean = false,
     mangaStatusMap: Map<Int, String> = emptyMap(),
     onMangaClick: (MangaExploreMedia) -> Unit,
-    onStatusClick: (MangaExploreMedia) -> Unit = {},
-    onReadClick: (MangaExploreMedia) -> Unit = {},
     listIndex: Int = 0,
     isVisible: Boolean = true
 ) {
@@ -195,15 +186,8 @@ internal fun MangaExploreHorizontalRow(
             val status = mangaStatusMap[manga.id]
             val hasStatus = status != null
             val resolvedStatusColor = statusColor(status)
-            // No status -> no top stripe and no tinted bookmark; the status button then
-            // mirrors the read button so the pair reads consistently in every theme.
+            // No status -> no top stripe.
             val statusIndicatorColor = if (showMangaStatusColors && hasStatus) resolvedStatusColor else Color.Transparent
-            val playButtonContainerColor = Color.Black.copy(alpha = 0.5f)
-            val buttonContainerColor = if (showMangaStatusColors && hasStatus) {
-                resolvedStatusColor.copy(alpha = 0.8f)
-            } else {
-                playButtonContainerColor
-            }
             // Mirrors the anime explore rows: a per-card center-offset 3D tilt while
             // scrolling plus a staggered cinematic fade/slide-in when the screen appears.
             val layoutInfo by remember { derivedStateOf { listState.layoutInfo } }
@@ -324,59 +308,6 @@ internal fun MangaExploreHorizontalRow(
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
-                            }
-                        }
-
-                        if (showMangaCardButtons) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                FilledTonalIconButton(
-                                    onClick = { onStatusClick(manga) },
-                                    modifier = Modifier.size(34.dp),
-                                    shape = Radius.chipShape,
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = buttonContainerColor,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    AnimatedContent(
-                                        targetState = hasStatus,
-                                        transitionSpec = {
-                                            (scaleIn(animationSpec = tween(200)) + fadeIn())
-                                                .togetherWith(scaleOut(animationSpec = tween(200)) + fadeOut())
-                                        },
-                                        label = "mangaBookmarkIcon"
-                                    ) { statusExists ->
-                                        Icon(
-                                            imageVector = if (statusExists) Icons.Filled.Bookmark else Icons.Outlined.BookmarkAdd,
-                                            contentDescription = if (statusExists) stringResource(R.string.explore_change_status) else stringResource(R.string.explore_add_status),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                FilledTonalIconButton(
-                                    onClick = { onReadClick(manga) },
-                                    modifier = Modifier.size(34.dp),
-                                    shape = Radius.chipShape,
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = playButtonContainerColor,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = stringResource(R.string.explore_read),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
                             }
                         }
                     }

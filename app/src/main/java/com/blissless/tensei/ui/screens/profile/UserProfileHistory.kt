@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -101,6 +102,7 @@ import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.themeStatusColors
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.StatusLabels
@@ -157,13 +159,25 @@ internal fun HistoryContent(
     if (history.isEmpty() && mangaHistory.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Default.History, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(48.dp)
+                // Same tinted-icon-disc empty state as the favourites tab.
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.History, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(Modifier.height(Spacing.md))
+                Text(
+                    stringResource(R.string.profile_no_history),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.profile_no_history), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     } else {
@@ -174,10 +188,10 @@ internal fun HistoryContent(
 
         LazyColumn(
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
             // Must mirror the favourites grid's horizontal inset, otherwise the
             // disclosure headers shift sideways when switching tabs.
-            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 2.dp)
+            contentPadding = PaddingValues(vertical = Spacing.sm, horizontal = Spacing.xs)
         ) {
             if (history.isNotEmpty()) {
                 item {
@@ -251,35 +265,38 @@ private fun HistoryItem(
 
     val displayTitle = if (preferEnglishTitles && !entry.titleEnglish.isNullOrEmpty()) entry.titleEnglish else entry.title
 
-    Card(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    // Shared "activity row" recipe: translucent surface + hairline rim (the
+    // same glass card as the manga activity rows and the chapter list).
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(Radius.cardShape).clickable(onClick = onClick),
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(Spacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
                 model = entry.cover, contentDescription = displayTitle,
-                modifier = Modifier.width(56.dp).height(80.dp).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.width(60.dp).height(84.dp).clip(Radius.posterShape),
                 contentScale = ContentScale.Crop
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Spacer(modifier = Modifier.width(Spacing.md))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
-                    displayTitle, color = MaterialTheme.colorScheme.onBackground,
-                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    displayTitle,
+                    style = TenseiType.cardTitle,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     modifier = Modifier
-                        .background(statusColor.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                        .background(statusColor.copy(alpha = 0.14f), Radius.chipShape)
+                        .padding(horizontal = Spacing.sm, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(12.dp))
                     Text(
@@ -288,10 +305,20 @@ private fun HistoryItem(
                     )
                 }
                 entry.date?.let { date ->
-                    Text(
-                        date, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(Modifier.width(Spacing.xxs))
+                        Text(
+                            date,
+                            style = TenseiType.cardMeta,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             Icon(

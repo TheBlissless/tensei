@@ -409,8 +409,6 @@ class MainActivity : ComponentActivity() {
             val colorMode by mainViewModel.colorMode.collectAsState()
             val resolvedColorMode = remember(colorMode) { ColorMode.fromValue(colorMode) }
             val showStatusColors by mainViewModel.showStatusColors.collectAsState()
-            val showAnimeCardButtons by mainViewModel.showAnimeCardButtons.collectAsState()
-            val showMangaCardButtons by mainViewModel.showMangaCardButtons.collectAsState()
             val showMangaStatusColors by mainViewModel.showMangaStatusColors.collectAsState()
             val preferEnglishTitles by mainViewModel.preferEnglishTitles.collectAsState()
 
@@ -527,8 +525,6 @@ class MainActivity : ComponentActivity() {
                     viewModel = mainViewModel,
                     isOled = isOled,
                     showStatusColors = showStatusColors,
-                    showAnimeCardButtons = showAnimeCardButtons,
-                    showMangaCardButtons = showMangaCardButtons,
                     showMangaStatusColors = showMangaStatusColors,
                     preferEnglishTitles = preferEnglishTitles,
                     isLoggedIn = isLoggedIn

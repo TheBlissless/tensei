@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -94,6 +95,7 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.data.models.UserAnimeStats
+import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.SectionHeaderSkeleton
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiDisclosureHeader
@@ -101,7 +103,9 @@ import com.blissless.tensei.ui.components.TenseiTopBar
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.themeStatusColors
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.StatusLabels
@@ -154,37 +158,11 @@ internal fun MangaFavoriteItem(
 ) {
     var showRemoveDialog by remember { mutableStateOf(false) }
 
-    if (showRemoveDialog && onRemove != null) {
-        val title = if (preferEnglishTitles) {
-            manga.title?.english ?: manga.title?.romaji ?: stringResource(R.string.profile_unknown)
-        } else {
-            manga.title?.romaji ?: manga.title?.english ?: stringResource(R.string.profile_unknown)
-        }
-        AlertDialog(
-            onDismissRequest = { showRemoveDialog = false },
-            title = { Text(stringResource(R.string.profile_remove_favorite_title)) },
-            text = { Text(stringResource(R.string.profile_remove_favorite_message, title)) },
-            confirmButton = {
-                TextButton(onClick = { showRemoveDialog = false; onRemove() }) {
-                    Text(stringResource(R.string.profile_remove))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveDialog = false }) {
-                    Text(stringResource(R.string.profile_cancel))
-                }
-            }
-        )
-    }
-
     val displayTitle = if (preferEnglishTitles) {
         manga.title?.english ?: manga.title?.romaji ?: stringResource(R.string.profile_unknown)
     } else {
         manga.title?.romaji ?: manga.title?.english ?: stringResource(R.string.profile_unknown)
     }
-    val startYear = manga.startDate?.year
-    val format = manga.format
-    val displayScore = manga.userScore?.let { com.blissless.tensei.ui.dialogs.userScoreToDisplay(it) }?.takeIf { it > 0 }
 
     if (showRemoveDialog && onRemove != null) {
         AlertDialog(
@@ -204,6 +182,10 @@ internal fun MangaFavoriteItem(
         )
     }
 
+    val startYear = manga.startDate?.year
+    val format = manga.format
+    val displayScore = manga.userScore?.let { com.blissless.tensei.ui.dialogs.userScoreToDisplay(it) }?.takeIf { it > 0 }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -216,8 +198,8 @@ internal fun MangaFavoriteItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                    .clip(Radius.posterShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), Radius.posterShape),
                 contentScale = ContentScale.Crop
             )
             if (startYear != null) {
@@ -247,7 +229,7 @@ internal fun MangaFavoriteItem(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
-                        .size(30.dp)
+                        .size(Sizes.overlayButton)
                         .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showRemoveDialog = true },
                     contentAlignment = Alignment.Center
@@ -256,15 +238,8 @@ internal fun MangaFavoriteItem(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            displayTitle,
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        // Same title block as the anime favourites grid and every rail.
+        RailCardTitle(title = displayTitle)
     }
 }
 
@@ -312,45 +287,57 @@ internal fun MangaActivityItem(
     }
     val statusText = if (progressSuffix != null) "$statusLabel $progressSuffix" else statusLabel
 
-    Card(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    // Shared "activity row" recipe: translucent surface + hairline rim (the same
+    // glass card the chapter list and settings use) instead of a raised Card.
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(Radius.cardShape).clickable(onClick = onClick),
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(Spacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
                 model = media?.coverImage?.extraLarge ?: media?.coverImage?.large,
                 contentDescription = displayTitle,
-                modifier = Modifier.width(56.dp).height(80.dp).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.width(60.dp).height(84.dp).clip(Radius.posterShape),
                 contentScale = ContentScale.Crop
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Spacer(modifier = Modifier.width(Spacing.md))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
-                    displayTitle, color = MaterialTheme.colorScheme.onBackground,
-                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    displayTitle,
+                    style = TenseiType.cardTitle,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     modifier = Modifier
-                        .background(statusColor.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                        .background(statusColor.copy(alpha = 0.14f), Radius.chipShape)
+                        .padding(horizontal = Spacing.sm, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(12.dp))
                     Text(statusText, color = statusColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
                 }
-                Text(
-                    formatTimestamp(node.createdAt, LocaleDate.localeOf(LocalContext.current)),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Spacer(Modifier.width(Spacing.xxs))
+                    Text(
+                        formatTimestamp(node.createdAt, LocaleDate.localeOf(LocalContext.current)),
+                        style = TenseiType.cardMeta,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,

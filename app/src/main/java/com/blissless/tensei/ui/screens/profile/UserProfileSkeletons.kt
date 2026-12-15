@@ -2,6 +2,8 @@ package com.blissless.tensei.ui.screens.profile
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
@@ -102,6 +104,7 @@ import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.theme.themeStatusColors
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.StatusLabels
@@ -145,38 +148,61 @@ import com.blissless.tensei.viewmodel.toggleMangaFavorite
 
 
 
+/**
+ * One tab of the profile's bottom tab strip.
+ *
+ * Rendered as a horizontal pill (icon + label) whose container and content
+ * colours cross-fade with selection, matching the segmented controls used in
+ * Settings. The old vertical icon-over-label stack made the strip taller than
+ * it needed to be and gave selection no shape, only a tinted rectangle.
+ */
 @Composable
 internal fun UserProfileNavButton(
     icon: ImageVector, title: String, isSelected: Boolean,
     onClick: () -> Unit, badge: Int? = null
 ) {
-    Column(
+    val accent = highlightAccentColor()
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = tween(200),
+        label = "navContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(200),
+        label = "navContent"
+    )
+
+    Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .clip(Radius.controlShape)
+            .background(containerColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
             Icon(
                 icon, contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
             )
             if (badge != null && badge > 0) {
                 androidx.compose.material3.Badge(
                     modifier = Modifier.offset(x = 10.dp, y = (-4).dp),
-                    containerColor = MaterialTheme.colorScheme.primary
+                    containerColor = accent
                 ) {
                     Text(badge.toString(), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.width(Spacing.xs))
         Text(
-            title, color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+            title,
+            color = contentColor,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
         )
     }
 }

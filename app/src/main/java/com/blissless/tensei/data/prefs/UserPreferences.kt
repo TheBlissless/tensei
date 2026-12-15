@@ -41,8 +41,6 @@ class UserPreferences(context: Context) {
         internal const val KEY_COLOR_MODE = "color_mode"
         internal const val KEY_PREFERRED_CATEGORY = "preferred_category"
         internal const val KEY_SHOW_STATUS_COLORS = "show_status_colors"
-        internal const val KEY_SHOW_ANIME_CARD_BUTTONS = "show_anime_card_buttons"
-        internal const val KEY_SHOW_MANGA_CARD_BUTTONS = "show_manga_card_buttons"
         internal const val KEY_SHOW_MANGA_STATUS_COLORS = "show_manga_status_colors"
         internal const val KEY_PREFER_ENGLISH_TITLES = "prefer_english_titles"
         internal const val KEY_TRACKING_PERCENTAGE = "tracking_percentage"
@@ -166,12 +164,6 @@ class UserPreferences(context: Context) {
 
     private val _showStatusColors = MutableStateFlow(true)
     val showStatusColors: StateFlow<Boolean> = _showStatusColors.asStateFlow()
-
-    private val _showAnimeCardButtons = MutableStateFlow(false)
-    val showAnimeCardButtons: StateFlow<Boolean> = _showAnimeCardButtons.asStateFlow()
-
-    private val _showMangaCardButtons = MutableStateFlow(false)
-    val showMangaCardButtons: StateFlow<Boolean> = _showMangaCardButtons.asStateFlow()
 
     private val _showMangaStatusColors = MutableStateFlow(false)
     val showMangaStatusColors: StateFlow<Boolean> = _showMangaStatusColors.asStateFlow()
@@ -372,8 +364,6 @@ class UserPreferences(context: Context) {
         // / Completed / On Hold / Dropped) on anime and manga cards out of the box. Users
         // who prefer a cleaner look can still turn them OFF in Settings → Display.
         _showStatusColors.value = sharedPreferences.getBoolean(KEY_SHOW_STATUS_COLORS, true)
-        _showAnimeCardButtons.value = sharedPreferences.getBoolean(KEY_SHOW_ANIME_CARD_BUTTONS, false)
-        _showMangaCardButtons.value = sharedPreferences.getBoolean(KEY_SHOW_MANGA_CARD_BUTTONS, false)
         _showMangaStatusColors.value = sharedPreferences.getBoolean(KEY_SHOW_MANGA_STATUS_COLORS, true)
         _preferEnglishTitles.value = sharedPreferences.getBoolean(KEY_PREFER_ENGLISH_TITLES, true)
 
@@ -570,16 +560,6 @@ class UserPreferences(context: Context) {
     fun setShowStatusColors(enabled: Boolean) {
         _showStatusColors.value = enabled
         sharedPreferences.edit { putBoolean(KEY_SHOW_STATUS_COLORS, enabled) }
-    }
-
-    fun setShowAnimeCardButtons(enabled: Boolean) {
-        _showAnimeCardButtons.value = enabled
-        sharedPreferences.edit { putBoolean(KEY_SHOW_ANIME_CARD_BUTTONS, enabled) }
-    }
-
-    fun setShowMangaCardButtons(enabled: Boolean) {
-        _showMangaCardButtons.value = enabled
-        sharedPreferences.edit { putBoolean(KEY_SHOW_MANGA_CARD_BUTTONS, enabled) }
     }
 
     fun setShowMangaStatusColors(enabled: Boolean) {

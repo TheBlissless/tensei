@@ -26,42 +26,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -99,6 +90,7 @@ import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeStatusColors
+import com.blissless.tensei.ui.components.TenseiSearchField
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.theme.tenseiColors
@@ -278,88 +270,80 @@ fun StatusListScreen(
             }
     ) {
         Column(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { scrollToTop() }
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = stringResource(
-                                    if (isManga) R.string.lists_count_manga else R.string.lists_count_anime,
-                                    if (isManga) mangaList.size else animeList.size
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                             contentDescription = stringResource(R.string.lists_back),
-                             tint = MaterialTheme.colorScheme.onSurface
-                         )
-                    }
-                },
-                actions = {
-                    // Rating switch, left of the sort button: the labeled
-                    // You/Avg pill slides between the user's own rating and
-                    // the AniList/MAL average on the cards.
-                    RatingToggle(
-                        showUserRating = showUserRating,
-                        onUserSelected = { showUserRating = true },
-                        onPublicSelected = { showUserRating = false },
-                    )
-                    IconButton(onClick = { focusManager.clearFocus(); showSortSheet = true }) {
-                        Icon(
-                             imageVector = Icons.AutoMirrored.Filled.Sort,
-                             contentDescription = stringResource(R.string.lists_sort_by),
-                             tint = MaterialTheme.colorScheme.onSurfaceVariant
-                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                windowInsets = WindowInsets(0, 0, 0, 0)
-            )
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+            // Header row: the list's status colour gets its own tinted icon tile,
+            // mirroring the icon-tile language of the Home status chips. The
+            // rating toggle + sort stay on the right, unchanged in behaviour.
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                placeholder = { Text(stringResource(R.string.lists_search_in_this_list)) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                 contentDescription = stringResource(R.string.lists_clear_search)
-                             )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp)
+                    .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackClick) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.lists_back),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(iconTint.copy(alpha = 0.14f), Radius.controlShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(Spacing.sm))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { scrollToTop() }
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isManga) R.string.lists_count_manga else R.string.lists_count_anime,
+                            if (isManga) mangaList.size else animeList.size
+                        ),
+                        style = TenseiType.cardMeta,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                RatingToggle(
+                    showUserRating = showUserRating,
+                    onUserSelected = { showUserRating = true },
+                    onPublicSelected = { showUserRating = false },
+                )
+                IconButton(onClick = { focusManager.clearFocus(); showSortSheet = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.lists_sort_by),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            TenseiSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = stringResource(R.string.lists_search_in_this_list),
+                clearContentDescription = stringResource(R.string.lists_clear_search),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.gutter, vertical = Spacing.xs)
             )
 
             if ((if (isManga) mangaList.size else animeList.size) == 0) {
@@ -367,28 +351,28 @@ fun StatusListScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Tinted icon disc, same empty-state language as the
+                        // profile tabs.
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .background(iconTint.copy(alpha = 0.10f), CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = iconTint.copy(alpha = 0.5f),
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                 text = if (isManga) stringResource(R.string.lists_no_manga_in_this_list) else stringResource(R.string.lists_no_anime_in_this_list),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = iconTint.copy(alpha = 0.7f),
+                                modifier = Modifier.size(30.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        Text(
+                            text = if (isManga) stringResource(R.string.lists_no_manga_in_this_list) else stringResource(R.string.lists_no_anime_in_this_list),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             } else {
@@ -550,34 +534,37 @@ fun StatusListScreen(
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
                 Column(modifier = Modifier.padding(bottom = 32.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                    ) {
                         Text(
-                             stringResource(R.string.lists_sort_by),
-                             style = MaterialTheme.typography.titleLarge,
-                             fontWeight = FontWeight.Bold,
-                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                         )
-                    HorizontalDivider()
+                            stringResource(R.string.lists_sort_by),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     SortOption.entries.forEach { option ->
                         val isSelected = option == selectedSort
                         val displayLabel = option.displayLabel(isManga)
+                        // Selected option reads as a rounded, tinted row instead
+                        // of a full-bleed band, matching the app's pill language.
                         Surface(
                             onClick = { focusManager.clearFocus(); selectedSort = option; showSortSheet = false },
                             color = if (isSelected) iconTint.copy(alpha = 0.12f) else Color.Transparent,
-                            shape = RoundedCornerShape(0.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = Radius.controlShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                                    .padding(horizontal = Spacing.lg, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                             ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = null,
-                                    colors = RadioButtonDefaults.colors(selectedColor = iconTint)
-                                )
                                 Icon(
                                     imageVector = option.icon,
                                     contentDescription = null,
@@ -588,6 +575,7 @@ fun StatusListScreen(
                                     displayLabel,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) iconTint else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (isSelected) {

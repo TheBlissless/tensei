@@ -92,6 +92,8 @@ import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeStatusColors
+import com.blissless.tensei.ui.components.RailCardTitle
+import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.animeEpisodeProgressText
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
@@ -174,26 +176,18 @@ internal fun StatusListAnimeCard(
                         )
                 )
 
-                // Top Row: Episode Counter (left) + Rating (right)
+                // Top Row: Episode Counter (left) + Rating (right), both on the
+                // shared scrim-chip recipe the Explore rails use.
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(8.dp),
+                        .padding(Spacing.sm),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = progressText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
+                    if (progressText.isNotEmpty()) {
+                        TenseiScrimChip(text = progressText)
                     }
 
                     // Rating (right): the user's own list rating by default (none while
@@ -201,53 +195,31 @@ internal fun StatusListAnimeCard(
                     // switches the list to public ratings.
                     if (showUserRating) {
                         userScoreToDisplay(anime.userScore)?.takeIf { it > 0 }?.let { rating ->
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Black.copy(alpha = 0.65f)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = ratingBadgeColor(),
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = rating.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ratingBadgeColor(),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    } else if (anime.averageScore != null && anime.averageScore > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.Black.copy(alpha = 0.65f)
-                        ) {
-                            Text(
-                                text = "★ ${String.format(java.util.Locale.US, "%.1f", anime.averageScore / 10.0)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tenseiColors.rating,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            TenseiScrimChip(
+                                text = rating.toString(),
+                                leadingIcon = Icons.Default.Star,
+                                color = ratingBadgeColor()
                             )
                         }
+                    } else if (anime.averageScore != null && anime.averageScore > 0) {
+                        TenseiScrimChip(
+                            text = String.format(java.util.Locale.US, "%.1f", anime.averageScore / 10.0),
+                            leadingIcon = Icons.Default.Star,
+                            color = tenseiColors.rating
+                        )
                     }
                 }
 
                 if (showStatusColors) {
+                    // Status stripe under the top badge row. Padding comes before
+                    // height: the old order (height first) left the stripe with
+                    // negative height, so it never rendered at all.
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(3.dp)
                             .padding(top = 52.dp)
+                            .height(3.dp)
                             .background(statusColor)
                     )
                 }
@@ -258,13 +230,13 @@ internal fun StatusListAnimeCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                        .padding(horizontal = Spacing.sm, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalIconButton(
                         onClick = onStatusClick,
                         modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radius.chip),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.6f),
                             contentColor = Color.White
@@ -282,7 +254,7 @@ internal fun StatusListAnimeCard(
                     FilledTonalIconButton(
                         onClick = onPlayClick,
                         modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radius.chip),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.6f),
                             contentColor = Color.White
@@ -299,20 +271,9 @@ internal fun StatusListAnimeCard(
         }
 
         val displayTitle = if (preferEnglishTitles && !anime.titleEnglish.isNullOrEmpty()) anime.titleEnglish else anime.title
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .padding(top = 6.dp)
-        ) {
-            Text(
-                text = displayTitle,
-                maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+        // Same title block the rails render, so a status-list poster and a rail
+        // poster are typographically identical.
+        RailCardTitle(title = displayTitle)
     }
 }
 
@@ -347,7 +308,14 @@ internal fun StatusListMangaCard(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(manga.cover).build(),
+                    model = remember(manga.cover) {
+                        ImageRequest.Builder(context)
+                            .data(manga.cover)
+                            .memoryCacheKey(manga.cover)
+                            .diskCacheKey(manga.cover)
+                            .crossfade(false)
+                            .build()
+                    },
                     contentDescription = displayMangaTitle,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
@@ -360,27 +328,19 @@ internal fun StatusListMangaCard(
                         .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))))
                 )
 
-                // Top Row: Chapter Counter (left) + Rating (right)
+                // Top Row: Chapter Counter (left) + Rating (right), both on the
+                // shared scrim-chip recipe.
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(8.dp)
+                        .padding(Spacing.sm)
                 ) {
                     if (progressText != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.Black.copy(alpha = 0.7f),
+                        TenseiScrimChip(
+                            text = progressText,
                             modifier = Modifier.align(Alignment.TopStart)
-                        ) {
-                            Text(
-                                text = progressText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                            )
-                        }
+                        )
                     }
 
                     // Rating (top right): the user's own list rating by default (none
@@ -388,55 +348,32 @@ internal fun StatusListMangaCard(
                     // app bar switches the list to public ratings.
                     if (showUserRating) {
                         userScoreToDisplay(manga.userScore)?.takeIf { it > 0 }?.let { rating ->
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Black.copy(alpha = 0.65f),
+                            TenseiScrimChip(
+                                text = rating.toString(),
+                                leadingIcon = Icons.Default.Star,
+                                color = ratingBadgeColor(),
                                 modifier = Modifier.align(Alignment.TopEnd)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Star,
-                                        contentDescription = null,
-                                        tint = ratingBadgeColor(),
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = rating.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ratingBadgeColor(),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    } else if (manga.averageScore != null && manga.averageScore > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.Black.copy(alpha = 0.65f),
-                            modifier = Modifier.align(Alignment.TopEnd)
-                        ) {
-                            Text(
-                                text = "★ ${String.format(java.util.Locale.US, "%.1f", manga.averageScore / 10.0)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tenseiColors.rating,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
+                    } else if (manga.averageScore != null && manga.averageScore > 0) {
+                        TenseiScrimChip(
+                            text = String.format(java.util.Locale.US, "%.1f", manga.averageScore / 10.0),
+                            leadingIcon = Icons.Default.Star,
+                            color = tenseiColors.rating,
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        )
                     }
                 }
 
                 if (showStatusColors) {
+                    // Status stripe under the top badge row (padding before height —
+                    // see the anime card).
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(3.dp)
                             .padding(top = 52.dp)
+                            .height(3.dp)
                             .background(statusColor)
                     )
                 }
@@ -447,13 +384,13 @@ internal fun StatusListMangaCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                        .padding(horizontal = Spacing.sm, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilledTonalIconButton(
                         onClick = onStatusClick,
                         modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radius.chip),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.6f),
                             contentColor = Color.White
@@ -471,7 +408,7 @@ internal fun StatusListMangaCard(
                     FilledTonalIconButton(
                         onClick = onChaptersClick,
                         modifier = Modifier.size(32.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(Radius.chip),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.6f),
                             contentColor = Color.White
@@ -486,16 +423,6 @@ internal fun StatusListMangaCard(
                 }
             }
         }
-        Box(
-            modifier = Modifier.fillMaxWidth().height(40.dp).padding(top = 6.dp)
-        ) {
-            Text(
-                text = displayMangaTitle,
-                maxLines = 2,
-                style = MaterialTheme.typography.labelMedium,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+        RailCardTitle(title = displayMangaTitle)
     }
 }

@@ -20,15 +20,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -38,23 +40,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -88,6 +81,7 @@ import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.ui.components.AnimeCardBounds
+import com.blissless.tensei.ui.components.TenseiSearchField
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.status.SortOption
 import com.blissless.tensei.ui.theme.statusColor
@@ -108,9 +102,7 @@ fun ExploreCategoryListScreen(
     showStatusColors: Boolean = true,
     preferEnglishTitles: Boolean = true,
     onAnimeClick: (ExploreAnime, AnimeCardBounds?) -> Unit = { _, _ -> },
-    onBookmarkClick: (ExploreAnime) -> Unit = {},
     onMangaClick: (MangaExploreMedia) -> Unit = {},
-    onMangaBookmarkClick: (MangaExploreMedia) -> Unit = {},
     onBackClick: () -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
@@ -210,77 +202,72 @@ fun ExploreCategoryListScreen(
                 detectTapGestures { focusManager.clearFocus() }
             }
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { scrollToTop() }
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isManga) stringResource(R.string.explore_count_manga, mangaList.size) else stringResource(R.string.explore_count_anime, animeList.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { focusManager.clearFocus(); showSortSheet = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Sort,
-                            contentDescription = stringResource(R.string.explore_sort),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            // Header row: tinted icon tile + title/count, mirroring the status
+            // list header so every pushed list screen reads the same.
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                placeholder = { Text(stringResource(R.string.explore_search_in_list)) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.explore_clear_search)
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp)
+                    .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackClick) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(iconTint.copy(alpha = 0.14f), Radius.controlShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(Spacing.sm))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { scrollToTop() }
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isManga) stringResource(R.string.explore_count_manga, mangaList.size) else stringResource(R.string.explore_count_anime, animeList.size),
+                        style = TenseiType.cardMeta,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { focusManager.clearFocus(); showSortSheet = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.explore_sort),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            TenseiSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = stringResource(R.string.explore_search_in_list),
+                clearContentDescription = stringResource(R.string.explore_clear_search),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.gutter, vertical = Spacing.xs)
             )
 
             if ((if (isManga) mangaList.size else animeList.size) == 0) {
@@ -288,28 +275,27 @@ fun ExploreCategoryListScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Tinted icon disc, the shared empty-state language.
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .background(iconTint.copy(alpha = 0.10f), CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = iconTint.copy(alpha = 0.5f),
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = if (isManga) stringResource(R.string.explore_no_manga_in_list) else stringResource(R.string.explore_no_anime_in_list),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = iconTint.copy(alpha = 0.7f),
+                                modifier = Modifier.size(30.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        Text(
+                            text = if (isManga) stringResource(R.string.explore_no_manga_in_list) else stringResource(R.string.explore_no_anime_in_list),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             } else {
@@ -341,8 +327,7 @@ fun ExploreCategoryListScreen(
                                 ExploreCategoryMangaCard(
                                     manga = manga,
                                     preferEnglishTitles = preferEnglishTitles,
-                                    onClick = { onMangaClick(manga) },
-                                    onBookmarkClick = { onMangaBookmarkClick(manga) }
+                                    onClick = { onMangaClick(manga) }
                                 )
                             }
                         }
@@ -357,8 +342,7 @@ fun ExploreCategoryListScreen(
                                     currentStatus = animeStatusMap[anime.id],
                                     showStatusColors = showStatusColors,
                                     preferEnglishTitles = preferEnglishTitles,
-                                    onClick = { bounds -> onAnimeClick(anime, bounds) },
-                                    onBookmarkClick = { onBookmarkClick(anime) }
+                                    onClick = { bounds -> onAnimeClick(anime, bounds) }
                                 )
                             }
                         }
@@ -381,27 +365,26 @@ fun ExploreCategoryListScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     SortOption.entries.forEach { option ->
                         val isSelected = option == selectedSort
+                        // Selected option reads as a rounded, tinted row instead
+                        // of a full-bleed band, matching the app's pill language.
                         Surface(
                             onClick = { focusManager.clearFocus(); selectedSort = option; showSortSheet = false; scrollToTop() },
                             color = if (isSelected) iconTint.copy(alpha = 0.12f) else Color.Transparent,
-                            shape = RoundedCornerShape(0.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = Radius.controlShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                                    .padding(horizontal = Spacing.lg, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                             ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = null,
-                                    colors = RadioButtonDefaults.colors(selectedColor = iconTint)
-                                )
                                 Icon(
                                     imageVector = option.icon,
                                     contentDescription = null,
@@ -412,6 +395,7 @@ fun ExploreCategoryListScreen(
                                     option.displayLabel(isManga),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) iconTint else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (isSelected) {

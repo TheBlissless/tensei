@@ -24,8 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,12 +33,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Work
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -52,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -72,11 +72,14 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.CharacterData
 import com.blissless.tensei.data.models.StaffData
+import com.blissless.tensei.ui.components.CountPill
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.details.easeOut
+import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.ratingColorOnArtwork
 import com.blissless.tensei.viewmodel.fetchStaff
 
@@ -146,15 +149,19 @@ fun StaffScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            // Scrim in two jobs: dark at the top so the status bar
+                            // and floating buttons stay legible over any artwork,
+                            // then easing into the page background so the name
+                            // block below blends in — same as CharacterScreen.
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                MaterialTheme.colorScheme.background
-                                            )
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Black.copy(alpha = 0.28f),
+                                            0.25f to Color.Transparent,
+                                            0.55f to MaterialTheme.colorScheme.background.copy(alpha = 0.35f),
+                                            1.0f to MaterialTheme.colorScheme.background
                                         )
                                     )
                             )
@@ -205,7 +212,7 @@ fun StaffScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = Spacing.gutter)
                         ) {
                             Text(
                                 text = staffData.name?.full ?: "Unknown",
@@ -216,40 +223,80 @@ fun StaffScreen(
                             staffData.name?.native?.let { native ->
                                 Text(
                                     text = native,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            // Primary occupations as accent-tinted chips — the one
+                            // piece of structured data AniList gives us here, so the
+                            // header tells you what this person does at a glance.
+                            staffData.primaryOccupations?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { occupations ->
+                                Spacer(Modifier.height(Spacing.sm))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    occupations.take(3).forEach { occupation ->
+                                        Surface(
+                                            shape = Radius.chipShape,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                        ) {
+                                            Text(
+                                                text = occupation,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    if (occupations.size > 3) {
+                                        Surface(
+                                            shape = Radius.chipShape,
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                        ) {
+                                            Text(
+                                                text = "+${occupations.size - 3}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
                     if (!staffData.description.isNullOrEmpty()) {
                         item {
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Card(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
+                            Spacer(modifier = Modifier.height(Spacing.xl))
+                            // Glass card (translucent surface + hairline rim), the same
+                            // recipe the detail pages use for their sections.
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter),
+                                shape = Radius.cardShape,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
+                                Column(modifier = Modifier.padding(Spacing.lg)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             Icons.Default.Work,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(Spacing.sm))
                                         Text(
-                                            "About",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onBackground
+                                            stringResource(R.string.lists_about),
+                                            style = TenseiType.sectionLabel,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Spacer(modifier = Modifier.height(Spacing.sm))
                                     val staffAnimeTitles = staffData.anime?.edges?.mapNotNull { edge ->
                                         edge.node
                                     }?.flatMap { node ->
@@ -299,22 +346,28 @@ fun StaffScreen(
                     staffData.anime?.edges?.let { edges ->
                         if (edges.isNotEmpty()) {
                             item {
-                                Spacer(modifier = Modifier.height(20.dp))
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    )
+                                Spacer(modifier = Modifier.height(Spacing.xl))
+                                // Glass card — see the About section above.
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter),
+                                    shape = Radius.cardShape,
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 ) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
-                                        Text(
-                                            stringResource(R.string.lists_worked_on),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onBackground
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
+                                    Column(modifier = Modifier.padding(Spacing.lg)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                stringResource(R.string.lists_worked_on),
+                                                style = TenseiType.sectionLabel,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(Modifier.width(Spacing.sm))
+                                            CountPill(
+                                                count = edges.size,
+                                                accent = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(Spacing.sm))
                                         val workedListState = rememberLazyListState()
                                         val isWorkedScrolling by remember {
                                             derivedStateOf { workedListState.isScrollInProgress }
@@ -324,7 +377,7 @@ fun StaffScreen(
                                         LazyRow(
                                             state = workedListState,
                                             contentPadding = PaddingValues(start = 0.dp, end = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                                         ) {
                                             itemsIndexed(edges) { index, edge ->
                                                 val centerOffset = com.blissless.tensei.ui.components.rememberRailItemCenterOffset(
@@ -364,12 +417,10 @@ fun StaffScreen(
                                                         horizontalAlignment = Alignment.CenterHorizontally
                                                     ) {
                                                         Box(modifier = Modifier.aspectRatio(3f / 4f)) {
-                                                            Card(
-                                                                shape = RoundedCornerShape(12.dp),
+                                                            Surface(
+                                                                shape = Radius.posterShape,
                                                                 modifier = Modifier.fillMaxSize(),
-                                                                colors = CardDefaults.cardColors(
-                                                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                                                )
+                                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                                             ) {
                                                                 AsyncImage(
                                                                     model = anime.coverImage?.extraLarge,
@@ -421,7 +472,7 @@ fun StaffScreen(
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(80.dp)) }
+                    item { Spacer(modifier = Modifier.height(Spacing.xxxl)) }
                     }
                 }
             } else {

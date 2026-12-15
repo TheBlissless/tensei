@@ -243,14 +243,6 @@ fun ExtensionsScreen(
                     // The manga store's apk field carries the absolute APK URL already.
                     mangaManager.install(ext.packageName, ext.apk)
                 }
-            },
-            onBack = { onSelectRepo(null) },
-            onRemoveRepo = { url ->
-                if (selectedRepoState != null) {
-                    viewModel.removeRepo(url)
-                } else {
-                    mangaManager.removeRepo(url)
-                }
             }
         )
         return
@@ -317,9 +309,10 @@ fun ExtensionsScreen(
         uiState.repos.isEmpty() &&
         uiState.error == null
 
-    // Edge-to-edge layout: group cards span the full screen width, so every
-    // non-card item (headers, banners, search field) carries its own gutter
-    // inset.
+    // Edge-to-edge layout: group cards are inset by the gutter so their outer
+    // edge lines up with the accent stripe of the header above them (the same
+    // inset the repo browser screen uses); every non-card item (headers,
+    // banners, search field) carries the same gutter inset.
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = Spacing.sm, bottom = 100.dp),

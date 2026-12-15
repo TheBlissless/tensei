@@ -1,43 +1,22 @@
 package com.blissless.tensei.ui.components
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -47,8 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -57,8 +34,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -71,7 +46,6 @@ import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.artworkGradient
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.tenseiColors
-import com.blissless.tensei.ui.theme.StatusLabels
 import java.util.Locale
 import kotlin.math.absoluteValue
 
@@ -86,16 +60,11 @@ fun ExploreAnimeHorizontalList(
     animeList: List<ExploreAnime>,
     animeStatusMap: Map<Int, String>,
     showStatusColors: Boolean,
-    showAnimeCardButtons: Boolean = true,
     preferEnglishTitles: Boolean = true,
     onAnimeClick: (ExploreAnime, AnimeCardBounds?) -> Unit,
-    onBookmarkClick: (ExploreAnime) -> Unit,
-    onPlayClick: (ExploreAnime) -> Unit = { _ -> },
     isLoggedIn: Boolean = false,
     isOled: Boolean = false,
     localAnimeStatus: Map<Int, com.blissless.tensei.data.models.LocalAnimeEntry> = emptyMap(),
-    onAddToLocalPlanning: (ExploreAnime) -> Unit = {},
-    onRemoveFromLocalStatus: (ExploreAnime) -> Unit = {},
     listIndex: Int = 0,
     isVisible: Boolean = true,
     viewModel: com.blissless.tensei.viewmodel.MainViewModel? = null
@@ -165,9 +134,7 @@ fun ExploreAnimeHorizontalList(
             val finalAlpha = baseAlpha * easedProgress
 
             val localStatus = localAnimeStatus[anime.id]?.status
-            val handleAddLocalPlanning: () -> Unit = { onAddToLocalPlanning(anime) }
-            val handleRemoveLocalStatus: () -> Unit = { onRemoveFromLocalStatus(anime) }
-            
+
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -195,19 +162,14 @@ fun ExploreAnimeHorizontalList(
                     anime = anime,
                     currentStatus = animeStatusMap[anime.id],
                     showStatusColors = showStatusColors,
-                    showAnimeCardButtons = showAnimeCardButtons,
                     preferEnglishTitles = preferEnglishTitles,
                     onClick = { bounds ->
                         viewModel?.setExploreAnimeCardBounds(anime.id, anime.cover, bounds?.bounds)
                         onAnimeClick(anime, bounds)
                     },
-                    onBookmarkClick = { onBookmarkClick(anime) },
-                    onPlayClick = { onPlayClick(anime) },
                     isLoggedIn = isLoggedIn,
                     isOled = isOled,
-                    localStatus = localStatus,
-                    onAddToLocalPlanning = handleAddLocalPlanning,
-                    onRemoveFromLocalStatus = handleRemoveLocalStatus
+                    localStatus = localStatus
                 )
             }
         }
@@ -219,31 +181,14 @@ fun ExploreAnimeCard(
     anime: ExploreAnime,
     currentStatus: String?,
     showStatusColors: Boolean,
-    showAnimeCardButtons: Boolean = true,
     preferEnglishTitles: Boolean = true,
     onClick: (AnimeCardBounds?) -> Unit,
-    onBookmarkClick: () -> Unit,
-    onPlayClick: () -> Unit = {},
     isLoggedIn: Boolean = false,
     isOled: Boolean = false,
-    localStatus: String? = null,
-    onAddToLocalPlanning: () -> Unit = {},
-    onRemoveFromLocalStatus: () -> Unit = {}
+    localStatus: String? = null
 ) {
     val context = LocalContext.current
     var cardBounds by remember { mutableStateOf<android.graphics.RectF?>(null) }
-
-    var showAnimation by remember { mutableStateOf(false) }
-    val bookmarkScale by animateFloatAsState(
-        targetValue = if (showAnimation) 1.3f else 1f,
-        animationSpec = tween(200),
-        finishedListener = {
-            if (showAnimation) {
-                showAnimation = false
-            }
-        },
-        label = "bookmarkScale"
-    )
 
     val effectiveHasStatus = if (isLoggedIn) currentStatus != null else localStatus != null
 
@@ -264,17 +209,6 @@ fun ExploreAnimeCard(
 
     val displayScore = remember(anime.averageScore) {
         anime.averageScore?.let { it / 10.0 }
-    }
-
-    // Single source of truth for the on-artwork button color. The play button and the
-    // status/bookmark button (when it carries no status tint) share it, so they read as a
-    // pair in every theme (OLED, white, dark, Material 3) instead of the no-status button
-    // falling back to the theme's outline tone.
-    val playButtonContainerColor = Color.Black.copy(alpha = 0.5f)
-    val buttonContainerColor = if (showStatusColors && effectiveHasStatus) {
-        resolvedStatusColor.copy(alpha = 0.8f)
-    } else {
-        playButtonContainerColor
     }
 
     // Ongoing anime carry an "Ongoing" badge instead of an episode count: while a series
@@ -366,72 +300,6 @@ fun ExploreAnimeCard(
                             .align(Alignment.TopStart)
                             .padding(Spacing.sm),
                     )
-                }
-
-                if (showAnimeCardButtons) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                showAnimation = true
-                                if (isLoggedIn) {
-                                    onBookmarkClick()
-                                } else {
-                                    if (localStatus != null) {
-                                        onRemoveFromLocalStatus()
-                                    } else {
-                                        onAddToLocalPlanning()
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .scale(if (showAnimation) bookmarkScale else 1f),
-                            shape = RoundedCornerShape(4.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = buttonContainerColor,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            AnimatedContent(
-                                targetState = effectiveHasStatus,
-                                transitionSpec = {
-                                    (scaleIn(animationSpec = tween(200)) + fadeIn())
-                                        .togetherWith(scaleOut(animationSpec = tween(200)) + fadeOut())
-                                },
-                                label = "bookmarkIcon"
-                            ) { hasStatus ->
-                                Icon(
-                                    imageVector = if (hasStatus) Icons.Filled.Bookmark else Icons.Outlined.BookmarkAdd,
-                                    contentDescription = if (hasStatus) stringResource(R.string.explore_remove_from_list) else stringResource(R.string.explore_add_to_planning),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        FilledTonalIconButton(
-                            onClick = onPlayClick,
-                            modifier = Modifier.size(34.dp),
-                            shape = RoundedCornerShape(4.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = playButtonContainerColor,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = stringResource(R.string.explore_play),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
                 }
             }
         }

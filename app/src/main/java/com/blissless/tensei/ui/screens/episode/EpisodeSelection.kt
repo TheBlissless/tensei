@@ -46,8 +46,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
@@ -103,6 +102,7 @@ import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.TmdbEpisode
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.highlightAccentColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -578,12 +578,12 @@ fun RichEpisodeScreen(
                             model = anime.cover,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(76.dp).height(106.dp).clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.width(76.dp).height(106.dp).clip(Radius.posterShape)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(Spacing.md))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = displayTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis, color = Color.White)
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(Spacing.xs))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Frosted scrim chips over the artwork — the same chip
                                 // component the schedule cards use.
@@ -603,8 +603,41 @@ fun RichEpisodeScreen(
                             }
                         }
                     }
+                    // Watch progress — same language as the chapter list header: a
+                    // ring with the percentage docked top right, plus the linear
+                    // bar along the banner's bottom edge. Airing shows have no
+                    // final episode count yet (AniList leaves `episodes` null),
+                    // so the ring measures against the episodes aired so far
+                    // instead of never showing at all.
+                    val progressTotal = if (total > 0) total else released
+                    val heroProgress = if (progressTotal > 0) (currentProgress.toFloat() / progressTotal).coerceIn(0f, 1f) else 0f
+                    if (progressTotal > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = statusBarsPadding.calculateTopPadding() + 12.dp, end = 16.dp)
+                                .size(46.dp)
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                                .padding(3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                progress = { heroProgress },
+                                modifier = Modifier.size(40.dp),
+                                strokeWidth = 3.dp,
+                                color = Color.White,
+                                trackColor = Color.White.copy(alpha = 0.25f)
+                            )
+                            Text(
+                                text = "${(heroProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
                     // Watch progress bar along the bottom edge of the banner
-                    val heroProgress = if (total > 0) (currentProgress.toFloat() / total).coerceIn(0f, 1f) else 0f
                     LinearProgressIndicator(
                         progress = { heroProgress },
                         modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter),
@@ -643,23 +676,28 @@ fun RichEpisodeScreen(
             ) {
                 // Header section (scrolls away)
                 item {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        // Navigation actions
-                        // Navigation actions — chip-radius buttons (Radius.control) instead
-                        // of fully-rounded pills, matching the rest of the modern controls.
+                    Column(modifier = Modifier.padding(horizontal = Spacing.md)) {
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        // Navigation actions — the Resume button sits on the same
+                        // accent-tinted recipe as the chapter list's Continue chip,
+                        // so the two "keep watching" affordances read as one feature.
+                        val accent = highlightAccentColor()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val nextEp = currentProgress + 1
                             if (nextEp <= released) {
-                                Button(
+                                FilledTonalButton(
                                     onClick = { onEpisodeSelect(nextEp, null) },
                                     shape = Radius.controlShape,
                                     modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = accent.copy(alpha = 0.14f),
+                                        contentColor = accent
+                                    )
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -685,8 +723,8 @@ fun RichEpisodeScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), thickness = 1.dp)
                     }
                 }
 

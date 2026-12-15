@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -499,40 +500,51 @@ fun UserProfileScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-                // Absorb taps in the gaps and below the section buttons (full hitbox of the
-                // row + its padding) so they don't fall through to the page content behind the
-                // profile overlay. Child button taps are unaffected.
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-                .padding(
-                    start = Spacing.gutter,
-                    end = Spacing.gutter,
-                    top = Spacing.md,
-                    bottom = navigationBarsPadding.calculateBottomPadding() + Spacing.md,
-                ),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+        // Tab strip: opaque surface + hairline top divider, with the tab pills
+        // rendered by [UserProfileNavButton] on top of it.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
         ) {
-            UserProfileNavButton(
-                icon = Icons.Default.Person, title = stringResource(R.string.profile_about_me),
-                isSelected = selectedSection == UserProfileSection.ABOUT_ME,
-                onClick = { selectedSection = UserProfileSection.ABOUT_ME }
-            )
-            UserProfileNavButton(
-                icon = Icons.Default.Favorite, title = stringResource(R.string.profile_favorites),
-                isSelected = selectedSection == UserProfileSection.FAVORITES,
-                onClick = { selectedSection = UserProfileSection.FAVORITES },
-                badge = favorites.size + mangaFavorites.size
-            )
-            UserProfileNavButton(
-                icon = Icons.Default.History, title = stringResource(R.string.profile_history),
-                isSelected = selectedSection == UserProfileSection.HISTORY,
-                onClick = { selectedSection = UserProfileSection.HISTORY },
-                badge = history.size + mangaActivity.size
-            )
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Absorb taps in the gaps and below the section buttons (full hitbox of the
+                        // row + its padding) so they don't fall through to the page content behind the
+                        // profile overlay. Child button taps are unaffected.
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                        .padding(
+                            start = Spacing.gutter,
+                            end = Spacing.gutter,
+                            top = Spacing.sm,
+                            bottom = navigationBarsPadding.calculateBottomPadding() + Spacing.sm,
+                        ),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UserProfileNavButton(
+                        icon = Icons.Default.Person, title = stringResource(R.string.profile_about_me),
+                        isSelected = selectedSection == UserProfileSection.ABOUT_ME,
+                        onClick = { selectedSection = UserProfileSection.ABOUT_ME }
+                    )
+                    UserProfileNavButton(
+                        icon = Icons.Default.Favorite, title = stringResource(R.string.profile_favorites),
+                        isSelected = selectedSection == UserProfileSection.FAVORITES,
+                        onClick = { selectedSection = UserProfileSection.FAVORITES },
+                        badge = favorites.size + mangaFavorites.size
+                    )
+                    UserProfileNavButton(
+                        icon = Icons.Default.History, title = stringResource(R.string.profile_history),
+                        isSelected = selectedSection == UserProfileSection.HISTORY,
+                        onClick = { selectedSection = UserProfileSection.HISTORY },
+                        badge = history.size + mangaActivity.size
+                    )
+                }
+            }
         }
     }
 }

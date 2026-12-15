@@ -244,6 +244,9 @@ internal fun AnimeDetailRelationsItem(
             preferEnglishTitle = preferEnglishTitles,
             titleHeight = 32.dp,
             modifier = Modifier.fillMaxWidth(),
+            // The rail cards navigate exactly like the "All relations" grid
+            // (anime -> anime detail, manga formats -> manga detail).
+            onClick = { onRelationClick(relation) },
         )
     }
 }
@@ -271,6 +274,7 @@ internal fun AnimeDetailRecommendationsItem(
             preferEnglishTitle = preferEnglishTitles,
             titleHeight = 32.dp,
             modifier = Modifier.fillMaxWidth(),
+            onClick = { onRecommendationClick(rec) },
         )
     }
 }

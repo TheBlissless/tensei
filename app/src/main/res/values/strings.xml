@@ -96,12 +96,8 @@
     <string name="settings_section_display">DISPLAY</string>
     <string name="settings_display_anime_status_colors">Anime Status Color Indicators</string>
     <string name="settings_display_anime_status_colors_desc">Show colored status bars on anime cards</string>
-    <string name="settings_display_anime_card_buttons">Anime Card Buttons</string>
-    <string name="settings_display_anime_card_buttons_desc">Bookmark and play buttons on anime cards in Explore</string>
     <string name="settings_display_manga_status_colors">Manga Status Color Indicators</string>
     <string name="settings_display_manga_status_colors_desc">Show colored status bars on manga cards</string>
-    <string name="settings_display_manga_card_buttons">Manga Card Buttons</string>
-    <string name="settings_display_manga_card_buttons_desc">Bookmark and read buttons on manga cards in Explore</string>
     <string name="settings_section_launch">LAUNCH</string>
     <string name="settings_launch_desc">Choose which screen appears when you open the app</string>
     <string name="settings_startup_schedule">Schedule</string>

@@ -41,12 +41,6 @@ fun MainViewModel.setPreferredCategory(category: String) =
 fun MainViewModel.setShowStatusColors(enabled: Boolean) =
     userPreferences.setShowStatusColors(enabled)
 
-fun MainViewModel.setShowAnimeCardButtons(enabled: Boolean) =
-    userPreferences.setShowAnimeCardButtons(enabled)
-
-fun MainViewModel.setShowMangaCardButtons(enabled: Boolean) =
-    userPreferences.setShowMangaCardButtons(enabled)
-
 fun MainViewModel.setShowMangaStatusColors(enabled: Boolean) =
     userPreferences.setShowMangaStatusColors(enabled)
 

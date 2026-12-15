@@ -24,12 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -38,7 +35,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,8 +46,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,8 +69,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,6 +80,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.SkeletonBlock
+import com.blissless.tensei.ui.components.TenseiSearchField
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.SectionStripeShape
@@ -371,7 +364,9 @@ internal fun ExtensionsGroupHeader(
  * One card per section, rows separated by hairlines.
  *
  * The shared glass card recipe (translucent surface inside a hairline rim) so
- * extensions pages match the schedule / search / detail surfaces.
+ * extensions pages match the schedule / search / detail surfaces. The card is
+ * inset by the gutter so its outer edge lines up with the accent stripe of
+ * the section header above it instead of running out to the screen edge.
  */
 @Composable
 internal fun ExtensionsGroupCard(
@@ -379,7 +374,9 @@ internal fun ExtensionsGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.gutter),
         shape = Radius.cardShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -930,48 +927,18 @@ internal fun ExtensionsRowSkeleton() {
 
 // --- Dialogs and search ------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExtensionsSearchField(query: String, onQueryChange: (String) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val accent = highlightAccentColor()
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
+    // Delegates to the app's one list-search field (glass rim, accent while
+    // typing) so filtering extensions looks and behaves exactly like filtering
+    // chapters / status lists / category lists.
+    TenseiSearchField(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholder = stringResource(R.string.extensions_search_installed),
+        clearContentDescription = stringResource(R.string.extensions_clear),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.gutter, vertical = Spacing.xs),
-        placeholder = { Text(stringResource(R.string.extensions_search_installed)) },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null,
-                tint = if (query.isNotEmpty()) accent else scheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.extensions_clear),
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        } else {
-            null
-        },
-        singleLine = true,
-        shape = Radius.controlShape,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { }),
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = scheme.outlineVariant.copy(alpha = 0.45f),
-            focusedBorderColor = accent.copy(alpha = 0.55f)
-        )
+            .padding(horizontal = Spacing.gutter, vertical = Spacing.xs)
     )
 }

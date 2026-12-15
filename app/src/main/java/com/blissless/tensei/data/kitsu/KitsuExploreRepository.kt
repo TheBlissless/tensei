@@ -10,6 +10,7 @@ import com.blissless.tensei.data.models.MediaTitle
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.data.models.MangaFuzzyDate
 import com.blissless.tensei.data.models.MangaTitle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -181,7 +182,12 @@ class KitsuExploreRepository(
                     ?: p["small"]?.jsonPrimitive?.contentOrNull
                     ?: p["tiny"]?.jsonPrimitive?.contentOrNull
             }
-            val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt()
+            // Kitsu's averageRating is on a 20-point scale (e.g. 18.58 for a
+            // ~93% title) while every averageScore consumer in the app assumes
+            // AniList's 0-100 and divides by 10. Convert here so Kitsu cards
+            // show the same 0-10 rating the AniList screens do.
+            val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                ?.let { (it * 5).roundToInt() }
             val count = attrs[countField]?.jsonPrimitive?.intOrNull
             val year = attrs["startDate"]?.jsonPrimitive?.contentOrNull?.take(4)?.toIntOrNull()
             val status = normalizeStatus(attrs["status"]?.jsonPrimitive?.contentOrNull)

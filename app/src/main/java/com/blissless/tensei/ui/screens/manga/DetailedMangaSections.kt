@@ -484,6 +484,9 @@ internal fun MangaDetailRelationsItem(
             preferEnglishTitle = preferEnglishTitles,
             titleHeight = 32.dp,
             modifier = Modifier.fillMaxWidth(),
+            // Same behaviour as the anime side: the handler decides whether
+            // the target is a manga or an anime.
+            onClick = { onRelationClick(relation) },
         )
     }
 }
@@ -511,6 +514,7 @@ internal fun MangaDetailRecommendationsItem(
             preferEnglishTitle = preferEnglishTitles,
             titleHeight = 32.dp,
             modifier = Modifier.fillMaxWidth(),
+            onClick = { navigateToMangaDetail(rec.id) },
         )
     }
 }
