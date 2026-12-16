@@ -66,6 +66,9 @@ internal val DetailCoverHeight = 200.dp
  * tapped grid card), the three title lines (each tap-copies it), the AniList +
  * Kitsu score badges and the status badge, and the year / format / episodes
  * meta line.
+ *
+ * @param isMalDetail True while the MAL fallback serves this page — the primary
+ *   rating chip is labelled "MAL" instead of "AniList".
  */
 @Composable
 internal fun AnimeDetailHeaderItem(
@@ -77,6 +80,7 @@ internal fun AnimeDetailHeaderItem(
     statusDisplay: String,
     isLoadingDetails: Boolean,
     kitsuScore: Int?,
+    isMalDetail: Boolean = false,
     onShowFullscreenImage: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -231,6 +235,11 @@ internal fun AnimeDetailHeaderItem(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 displayData.averageScore?.let { score ->
+                    // Two source-labelled chips instead of one combined badge, so
+                    // the two numbers can't read as a single source's score. The
+                    // primary rating is AniList (MAL while AniList is down and the
+                    // MAL detail fallback serves the page).
+                    val primaryLabel = if (isMalDetail) "MAL" else "AniList"
                     Surface(
                         shape = Radius.chipShape,
                         color = tenseiColors.rating.copy(alpha = 0.16f),
@@ -252,17 +261,41 @@ internal fun AnimeDetailHeaderItem(
                                 fontWeight = FontWeight.Bold,
                                 color = tenseiColors.rating,
                             )
-                            // AniList's averageScore is the primary rating; the Kitsu
-                            // rating (looked up per detail open) shows as a quieter
-                            // secondary readout inside the same chip.
-                            kitsuScore?.let { kitsu ->
-                                Text(
-                                    text = " · " + String.format(Locale.US, "%.1f", kitsu / 10.0),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = tenseiColors.rating.copy(alpha = 0.7f),
-                                )
-                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = primaryLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tenseiColors.rating.copy(alpha = 0.75f),
+                            )
+                        }
+                    }
+                }
+                // Kitsu rating (0-100 on its API) normalized to the same 0-10
+                // scale in its own labelled chip; hidden when the lookup found
+                // no Kitsu entry for this title.
+                kitsuScore?.let { kitsu ->
+                    Surface(
+                        shape = Radius.chipShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "%.1f", kitsu / 10.0),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Kitsu",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
+                            )
                         }
                     }
                 }

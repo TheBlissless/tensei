@@ -621,6 +621,7 @@ item {
                     statusDisplay = statusDisplay,
                     isLoadingDetails = isLoadingDetails,
                     kitsuScore = kitsuScore,
+                    isMalDetail = animeDetailSource == "mal",
                     onShowFullscreenImage = { fullscreenImageUrl = it },
                 )
             }

@@ -514,6 +514,7 @@ item {
                     statusProgress = statusProgress,
                     statusToCheck = statusToCheck,
                     totalCh = totalCh,
+                    seriesStatus = displayData.status,
                     onShowStatusDialogChange = { showStatusDialog = it },
                     onShowRatingSheetChange = { showRatingSheet = it },
                 )

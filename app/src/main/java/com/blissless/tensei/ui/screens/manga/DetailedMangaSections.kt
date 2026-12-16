@@ -337,6 +337,7 @@ internal fun MangaDetailStatusItem(
     statusProgress: Int,
     statusToCheck: String?,
     totalCh: Int,
+    seriesStatus: String?,
     onShowStatusDialogChange: (Boolean) -> Unit,
     onShowRatingSheetChange: (Boolean) -> Unit,
 ) {
@@ -396,9 +397,14 @@ internal fun MangaDetailStatusItem(
                             }
                             Spacer(Modifier.width(Spacing.sm))
                         }
-                        if (statusToCheck != null && totalCh > 0) {
+                        // A releasing manga has no final chapter count — AniList's
+                        // number is only "published so far", so progress always
+                        // reads over "?" ("371 / ?") for ongoing series instead
+                        // of a total that looks final.
+                        val releasing = seriesStatus == "RELEASING"
+                        if (statusToCheck != null && (totalCh > 0 || releasing)) {
                             // A COMPLETED manga is fully read even if the tracker has a stale 0 progress
-                            val completedProgress = if (statusToCheck == "COMPLETED") totalCh else statusProgress.coerceAtLeast(0)
+                            val completedProgress = if (statusToCheck == "COMPLETED" && totalCh > 0) totalCh else statusProgress.coerceAtLeast(0)
                             Text(
                                 text = "$completedProgress",
                                 style = MaterialTheme.typography.titleSmall,
@@ -406,7 +412,7 @@ internal fun MangaDetailStatusItem(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = " / $totalCh",
+                                text = if (releasing) " / ?" else " / $totalCh",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Light,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),

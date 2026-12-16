@@ -129,12 +129,15 @@ internal fun InfoCard(
     // ----- Stat strip (Episodes / Score / Duration) -----
     val latestEp = displayData.latestEpisode?.takeIf { it > 0 }
     val totalEp = displayData.episodes.takeIf { it > 0 }
+    // Releasing anime read "aired / ?": AniList has no final count while a series
+    // airs, so the denominator is a question mark rather than the "Ongoing" label
+    // (One Piece shows "1180 / ?"). No airing data at all yet reads "0 / ?".
     val epDisplay = when {
         latestEp != null && totalEp != null -> "$latestEp / $totalEp"
-        latestEp != null && displayData.status == "RELEASING" -> "$latestEp / ${stringResource(R.string.home_ongoing)}"
+        latestEp != null && displayData.status == "RELEASING" -> "$latestEp / ?"
         latestEp != null -> "$latestEp"
         totalEp != null -> "$totalEp"
-        displayData.status == "RELEASING" -> stringResource(R.string.home_ongoing)
+        displayData.status == "RELEASING" -> "0 / ?"
         else -> null
     }
     val durationMin = displayData.duration?.takeIf { it > 0 }

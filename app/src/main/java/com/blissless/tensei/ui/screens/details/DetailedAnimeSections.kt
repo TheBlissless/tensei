@@ -137,7 +137,13 @@ internal fun AnimeDetailStatusItem(
                             }
                             Spacer(Modifier.width(Spacing.sm))
                         }
-                        if (statusToCheck != null && totalEps > 0) {
+                        // An airing anime AniList has no final count for still shows
+                        // progress over "?" — a fresh watch entry reads "0 / ?",
+                        // a caught-up one "1180 / ?". Non-airing series keep the
+                        // old behavior of hiding the readout when the count is
+                        // unknown (nothing meaningful to show).
+                        val airingUnknownTotal = totalEps <= 0 && anime.status == "RELEASING"
+                        if (statusToCheck != null && (totalEps > 0 || airingUnknownTotal)) {
                             Text(
                                 text = "$statusProgress",
                                 style = MaterialTheme.typography.titleSmall,
@@ -145,7 +151,7 @@ internal fun AnimeDetailStatusItem(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = " / $totalEps",
+                                text = " / ${if (totalEps > 0) totalEps else "?"}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Light,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
