@@ -744,12 +744,8 @@ fun RichEpisodeScreen(
                             isWatched = isWatched,
                             isCurrent = isCurrent,
                             hasAired = hasAired,
-                            isOled = isOled,
                             hideDescription = hideEpisodeDescriptions,
                             isSelected = selectedEpisode == episodeNum,
-                            playbackPositions = playbackPositions,
-                            playbackDurations = playbackDurations,
-                            animeId = anime.id,
                             onSelect = { selectedEpisode = episodeNum },
                             onPlay = {
                                 if (hasAired) {
@@ -779,11 +775,7 @@ fun RichEpisodeScreen(
                              isWatched = isWatched,
                              isCurrent = isCurrent,
                              hasAired = hasAired,
-                             isOled = isOled,
                              isSelected = selectedEpisode == episodeNum,
-                             playbackPositions = playbackPositions,
-                             playbackDurations = playbackDurations,
-                             animeId = anime.id,
                              onSelect = { selectedEpisode = episodeNum },
                              onPlay = {
                                  if (hasAired) {

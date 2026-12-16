@@ -104,21 +104,16 @@ import com.blissless.tensei.ui.theme.tenseiColors
 import com.blissless.tensei.util.LocaleDate
 import com.blissless.tensei.viewmodel.malMangaFavorites
 import com.blissless.tensei.viewmodel.fetchMangaDetail
-import com.blissless.tensei.viewmodel.loadMangaChapters
-import com.blissless.tensei.viewmodel.mangaChapters
-import com.blissless.tensei.viewmodel.mangaChaptersOwnerId
+import com.blissless.tensei.viewmodel.fetchKitsuRating
+import com.blissless.tensei.viewmodel.kitsuRatings
 import com.blissless.tensei.viewmodel.mangaDetail
 import com.blissless.tensei.viewmodel.mangaTotalChapters
 import com.blissless.tensei.viewmodel.isLoadingManga
-import com.blissless.tensei.viewmodel.isLoadingMangaChapters
 import com.blissless.tensei.viewmodel.mangaDetailSource
 import com.blissless.tensei.viewmodel.toggleMangaFavorite
 import com.blissless.tensei.viewmodel.favoritedMangaIds
 import com.blissless.tensei.viewmodel.updateMangaScore
 import com.blissless.tensei.viewmodel.updateMangaProgress
-import com.blissless.tensei.viewmodel.selectedExtensionAuthority
-import com.blissless.tensei.viewmodel.mangaSourceMethod
-import com.blissless.tensei.viewmodel.defaultExternalMangaExtension
 import com.blissless.tensei.viewmodel.mangaCurrentlyReading
 import com.blissless.tensei.viewmodel.mangaPlanningToRead
 import com.blissless.tensei.viewmodel.mangaCompleted
@@ -172,19 +167,12 @@ fun DetailedMangaScreen(
     }
 
     val loadedDetail by viewModel.mangaDetail.collectAsState()
-    val allChapters by viewModel.mangaChapters.collectAsState()
-    val chaptersOwnerId by viewModel.mangaChaptersOwnerId.collectAsState()
     // Global detail/chapter state can briefly belong to the manga that was just dismissed.
     // Ignore it unless it was resolved for this manga, so opening manga B never renders A.
     val detail = loadedDetail?.takeIf { d ->
         d.id == manga.id || (manga.malId?.let { it > 0 && (d.id == it || d.malId == it) } == true)
     }
-    val chapters = allChapters.takeIf { chaptersOwnerId == manga.id }.orEmpty()
     val isLoading by viewModel.isLoadingManga.collectAsState()
-    val isLoadingChapters by viewModel.isLoadingMangaChapters.collectAsState()
-    val selectedExtension by viewModel.selectedExtensionAuthority.collectAsState()
-    val mangaSourceMethod by viewModel.mangaSourceMethod.collectAsState()
-    val defaultExternalMangaExtension by viewModel.defaultExternalMangaExtension.collectAsState()
     val favoritedMangaIds by viewModel.favoritedMangaIds.collectAsState()
     // MAL-local favorites — consulted when loginProvider == MAL so the heart reflects
     // locally-stored manga favorites even when AniList isn't the active provider. In
@@ -228,8 +216,12 @@ fun DetailedMangaScreen(
 
     var autoOpenedChapters by remember { mutableStateOf(false) }
     if (autoShowChapters) {
-        LaunchedEffect(chapters, isLoadingChapters) {
-            if (!isLoadingChapters && chapters.isNotEmpty() && !autoOpenedChapters) {
+        // The detail screen no longer preloads the chapter list (see the fetch
+        // LaunchedEffect below), so the auto-open can't wait for chapters to
+        // arrive — it starts the reader at once and lets the reader load the
+        // list itself (initialChapterIndex = -1 opens the chapter list view).
+        LaunchedEffect(manga.id) {
+            if (!autoOpenedChapters) {
                 autoOpenedChapters = true
                 onStartReader(-1)
             }
@@ -240,9 +232,15 @@ fun DetailedMangaScreen(
     val dismissSlideOffset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(manga.id, selectedExtension, mangaSourceMethod, defaultExternalMangaExtension) {
+    LaunchedEffect(manga.id) {
+        // Only the detail metadata is fetched here. The chapter list is deliberately
+        // NOT loaded via the extension on open — that was a network round-trip whose
+        // only purpose was the "N ch." count, and it made every detail open slow.
+        // Like the anime detail screen (which shows "Ongoing" instead of fetching a
+        // latest episode count), a RELEASING manga without an AniList chapter count
+        // shows an "Ongoing" label. The reader loads the real chapter list on demand
+        // the moment the user starts reading.
         viewModel.fetchMangaDetail(manga.id, manga.malId)
-        viewModel.loadMangaChapters(manga.id, manga.title, manga.malId)
     }
 
     // NOTE: We intentionally do NOT call viewModel.clearMangaDetail() on dispose here.
@@ -290,18 +288,26 @@ fun DetailedMangaScreen(
     val statusToCheck = (liveStatus ?: currentStatus ?: manga.listStatus).takeIf { it.isNotBlank() }
     val statusProgress = liveProgress
     val liveScore = (liveTrack?.userScore ?: manga.userScore)?.takeIf { it > 0 }
-    // Total chapters from the user-selected extension (current release count). Overrides the
-    // stale AniList value once loadMangaChapters has run for this manga.
+    // The detail screen no longer loads the extension chapter list, so the display
+    // denominator comes from the fetched detail / list entry alone. The flow is only
+    // non-zero while the READER (composed on top) has loaded chapters for this manga.
     val extensionTotalChapters by viewModel.mangaTotalChapters.collectAsState()
     val totalCh = if (extensionTotalChapters > 0) extensionTotalChapters else manga.totalChapters
 
     val displayData = detail ?: manga.asDetail()
 
-    // Single source of truth for the displayed chapter count so the header ("N ch.") and the
-    // Information card's "Chapters" cell can never disagree. The extension-derived total wins
-    // because AniList counts extras/prologues the release actually splits differently.
+    // Single source of truth for the displayed chapter count so the header ("N ch." /
+    // "Ongoing") and the Information card's "Chapters" cell can never disagree. With the
+    // extension preload removed, this is the AniList detail count — a RELEASING manga
+    // without one shows "Ongoing" in the header instead (see MangaDetailHeaderItem).
     val resolvedChapterCount = extensionTotalChapters.takeIf { it > 0 }
         ?: displayData.chapters.takeIf { it > 0 }
+
+    // Kitsu rating for the hero chip: looked up once per manga id (AniList id ->
+    // Kitsu averageRating via the mappings endpoint). Missing entries stay null.
+    viewModel.fetchKitsuRating(manga.id, mediaType = "manga")
+    val kitsuRatings by viewModel.kitsuRatings.collectAsState()
+    val kitsuScore = kitsuRatings[manga.id]
 
     val statusDisplay = when (displayData.status) {
         "RELEASING" -> stringResource(R.string.manga_detail_status_publishing)
@@ -486,6 +492,7 @@ item {
                     statusDisplay = statusDisplay,
                     isLoading = isLoading,
                     resolvedChapterCount = resolvedChapterCount,
+                    kitsuScore = kitsuScore,
                     onShowFullscreenImage = { fullscreenImageUrl = it },
                 )
             }
@@ -845,6 +852,10 @@ private fun MangaInfoCard(
         }
         if (chaptersCount != null) {
             add(SpecEntry(label = chaptersLabel, value = chaptersCount.toString()))
+        } else if (displayData.status == "RELEASING") {
+            // Mirrors the header: a releasing manga with no AniList chapter count
+            // gets the "Ongoing" label instead of a number.
+            add(SpecEntry(label = chaptersLabel, value = stringResource(R.string.home_ongoing)))
         }
         displayData.volumes?.let {
             add(SpecEntry(label = volumesLabel, value = it.toString()))

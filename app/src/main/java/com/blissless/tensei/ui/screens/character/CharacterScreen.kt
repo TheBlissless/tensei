@@ -268,19 +268,33 @@ fun CharacterScreen(
                                         onClick = { offset ->
                                             val animeAnnot = annotatedBio.getStringAnnotations("ANIME", offset, offset).firstOrNull()
                                             if (animeAnnot != null) {
-                                                onMediaClick(animeAnnot.item.toInt(), null)
+                                                // The bio's title mentions map to ids from this
+                                                // character's ANIME roles, so they always route to
+                                                // the anime detail ("ANIME" is a synthetic non-manga
+                                                // format — openMedia sends anything non-manga to the
+                                                // anime overlay).
+                                                onMediaClick(animeAnnot.item.toInt(), "ANIME")
                                             } else {
                                                 val urlAnnot = annotatedBio.getStringAnnotations("URL", offset, offset).firstOrNull()
                                                 if (urlAnnot != null) {
                                                     val url = urlAnnot.item
+                                                    // AniList deep links stay IN the app: characters,
+                                                    // staff and media pages all have in-app equivalents
+                                                    // (e.g. a bio linking anilist.co/anime/<id> opens
+                                                    // the anime detail overlay, not the browser).
                                                     val charMatch = Regex("anilist\\.co/character/(\\d+)").find(url)
                                                     val staffMatch = Regex("anilist\\.co/staff/(\\d+)").find(url)
-                                                    if (charMatch != null) {
-                                                        onCharacterClick?.invoke(charMatch.groupValues[1].toInt())
-                                                    } else if (staffMatch != null) {
-                                                        onStaffClick?.invoke(staffMatch.groupValues[1].toInt())
-                                                    } else {
-                                                        context.startActivity(
+                                                    val animeMatch = Regex("anilist\\.co/anime/(\\d+)").find(url)
+                                                    val mangaMatch = Regex("anilist\\.co/manga/(\\d+)").find(url)
+                                                    when {
+                                                        charMatch != null -> onCharacterClick?.invoke(charMatch.groupValues[1].toInt())
+                                                        staffMatch != null -> onStaffClick?.invoke(staffMatch.groupValues[1].toInt())
+                                                        // The URL itself names the media type, so the link
+                                                        // routes exactly where it points — "ANIME" is a
+                                                        // synthetic non-manga format token for the router.
+                                                        animeMatch != null -> onMediaClick(animeMatch.groupValues[1].toInt(), "ANIME")
+                                                        mangaMatch != null -> onMediaClick(mangaMatch.groupValues[1].toInt(), "MANGA")
+                                                        else -> context.startActivity(
                                                             Intent(Intent.ACTION_VIEW, url.toUri())
                                                         )
                                                     }

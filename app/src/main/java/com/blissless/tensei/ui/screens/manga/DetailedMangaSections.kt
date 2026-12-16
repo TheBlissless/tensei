@@ -83,6 +83,7 @@ internal fun MangaDetailHeaderItem(
     statusDisplay: String,
     isLoading: Boolean,
     resolvedChapterCount: Int?,
+    kitsuScore: Int?,
     onShowFullscreenImage: (String?) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -222,6 +223,17 @@ internal fun MangaDetailHeaderItem(
                                 fontWeight = FontWeight.Bold,
                                 color = tenseiColors.rating,
                             )
+                            // AniList's averageScore is the primary rating; the Kitsu
+                            // rating (looked up per detail open) shows as a quieter
+                            // secondary readout inside the same chip.
+                            kitsuScore?.let { kitsu ->
+                                Text(
+                                    text = " · " + String.format(Locale.US, "%.1f", kitsu / 10.0),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tenseiColors.rating.copy(alpha = 0.7f),
+                                )
+                            }
                         }
                     }
                 }
@@ -265,15 +277,23 @@ internal fun MangaDetailHeaderItem(
                     Text(formatDisplay, style = MaterialTheme.typography.bodySmall, color = metaAlpha)
                 }
                 val chapterCount = resolvedChapterCount
-                if (chapterCount != null) {
+                // Releasing manga without a chapter count mirror the anime header:
+                // the number is provisional, so an "Ongoing" label reads clearer
+                // than a stale count fetched from the extension.
+                val showOngoingChapters = chapterCount == null && displayData.status == "RELEASING"
+                if (chapterCount != null || showOngoingChapters) {
                     Text("•", style = MaterialTheme.typography.bodySmall, color = dot)
                     Text(
-                        stringResourceManga(R.string.manga_detail_chapters_short, chapterCount),
+                        if (chapterCount != null) {
+                            stringResourceManga(R.string.manga_detail_chapters_short, chapterCount)
+                        } else {
+                            stringResourceManga(R.string.home_ongoing)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = metaAlpha,
                     )
                 }
-                if (displayData.year == null && displayData.format == null && resolvedChapterCount == null && isLoading) {
+                if (displayData.year == null && displayData.format == null && resolvedChapterCount == null && !showOngoingChapters && isLoading) {
                     SkeletonTextLine(width = 96.dp, height = 11.dp)
                 }
             }

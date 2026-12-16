@@ -335,10 +335,14 @@ internal fun AutoplayRow(
         onClick = { onAutoPlayChange(!autoPlayNextEpisode) }
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = if (isCompact) 8.dp else 12.dp,
-                vertical = if (isCompact) 6.dp else 8.dp
-            ),
+            // Same fixed content height as PlaybackSpeedSelector so both pills on
+            // the bottom row render at one height/thickness.
+            modifier = Modifier
+                .height(20.dp)
+                .padding(
+                    horizontal = if (isCompact) 8.dp else 12.dp,
+                    vertical = if (isCompact) 6.dp else 8.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 8.dp)
         ) {
@@ -394,7 +398,12 @@ internal fun PlaybackSpeedSelector(
             onClick = { onShowMenuChange(true) }
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = if (isCompact) 6.dp else 10.dp),
+                // Same vertical padding and content height as AutoplayRow so the
+                // speed dial and the autoplay pill render at one height/thickness
+                // on the bottom row.
+                modifier = Modifier
+                    .height(20.dp)
+                    .padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = if (isCompact) 6.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)
             ) {

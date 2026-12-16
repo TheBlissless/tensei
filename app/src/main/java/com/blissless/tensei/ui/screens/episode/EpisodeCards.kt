@@ -53,7 +53,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -139,8 +138,6 @@ fun RichEpisodeList(
     currentProgress: Int = 0,
     isOled: Boolean = false,
     tmdbEpisodes: List<TmdbEpisode> = emptyList(),
-    playbackPositions: Map<String, Long> = emptyMap(),
-    playbackDurations: Map<String, Long> = emptyMap(),
     animeId: Int = 0,
     animeTitle: String = "",
     episodeTitle: String? = null,
@@ -157,19 +154,22 @@ fun RichEpisodeList(
     // the theme — white-on-white was unreadable in light mode while OLED stays true black.
     val headerContentColor = if (isOled) Color.White else MaterialTheme.colorScheme.onBackground
 
-    // Anti-spoiler, applied fresh on every entry: the list shows the current episode
-    // AND the next one right below it (so "what plays next" is always visible in the
-    // minimized player); everything beyond that stays hidden (titles/thumbnails of
-    // further episodes spoil future plot). "All Episodes" expands the list for this
-    // session only — deliberately NOT persisted, so the cutoff returns the next time
-    // the minimized player opens or another anime is played (remember(animeId)).
+    // Anti-spoiler, applied fresh on every entry: the list shows the watched
+    // episodes plus exactly ONE upcoming episode (so "what plays next" is always
+    // visible in the minimized player); everything beyond that stays hidden
+    // (titles/thumbnails of further episodes spoil future plot). The old cutoff
+    // was currentProgress + 2, which after an auto-sync (progress already
+    // incremented for the episode just watched) leaked TWO unwatched episodes —
+    // watching ep 1 made ep 3 appear. "All Episodes" expands the list for this
+    // session only — deliberately NOT persisted, so the cutoff returns the next
+    // time the minimized player opens or another anime is played (remember(animeId)).
     // The only thing that makes the list start expanded is the Settings toggle, mirrored
     // in via alwaysShowEpisodes (seeded once per anime, then live-applied when it turns on).
     var showAllEpisodes by remember(animeId) { mutableStateOf(alwaysShowEpisodes) }
     LaunchedEffect(alwaysShowEpisodes) {
         if (alwaysShowEpisodes) showAllEpisodes = true
     }
-    val spoilerCutoff = if (showAllEpisodes) Int.MAX_VALUE else currentProgress + 2
+    val spoilerCutoff = if (showAllEpisodes) Int.MAX_VALUE else currentProgress + 1
     val visibleCount = episodeCount.coerceAtMost(spoilerCutoff)
 
     // Keep the list anchored at the currently playing episode when it changes
@@ -223,7 +223,10 @@ fun RichEpisodeList(
                             ": ",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = headerContentColor
+                            color = headerContentColor,
+                            // Breathing room between the EP chip and the colon —
+                            // without the start padding the two render glued together.
+                            modifier = Modifier.padding(start = 6.dp)
                         )
                         Text(
                             episodeTitle,
@@ -279,12 +282,8 @@ fun RichEpisodeList(
                             isWatched = isWatched,
                             isCurrent = isCurrent,
                             hasAired = hasAired,
-                            isOled = isOled,
                             hideDescription = hideDescription,
                             isSelected = isCurrent,
-                            playbackPositions = playbackPositions,
-                            playbackDurations = playbackDurations,
-                            animeId = animeId,
                             onSelect = {},
                             onPlay = { onEpisodeSelect(ep) }
                         )
@@ -294,22 +293,18 @@ fun RichEpisodeList(
                             isWatched = isWatched,
                             isCurrent = isCurrent,
                             hasAired = hasAired,
-                            isOled = isOled,
                             isSelected = isCurrent,
-                            playbackPositions = playbackPositions,
-                            playbackDurations = playbackDurations,
-                            animeId = animeId,
                             onSelect = {},
                             onPlay = { onEpisodeSelect(ep) }
                         )
                     }
                 }
                 // Anti-spoiler reveal: the hidden episodes continue right below the
-                // NEXT episode card (current + next stay visible). Session-only
+                // NEXT episode card (watched + one upcoming stay visible). Session-only
                 // expansion — pressing the button never writes the "always show full
                 // episode list" setting; only the Settings toggle can make the list
                 // start expanded.
-                if (!showAllEpisodes && episodeCount > currentProgress + 2) {
+                if (!showAllEpisodes && episodeCount > currentProgress + 1) {
                     item {
                         // Tonal accent chip — the same "reveal" action language as the
                         // search screen's load-more chip. Session-only expansion:
@@ -350,11 +345,7 @@ internal fun SimpleRichEpisodeCard(
     isWatched: Boolean,
     isCurrent: Boolean,
     hasAired: Boolean,
-    isOled: Boolean,
     isSelected: Boolean,
-    playbackPositions: Map<String, Long> = emptyMap(),
-    playbackDurations: Map<String, Long> = emptyMap(),
-    animeId: Int = 0,
     onSelect: () -> Unit,
     onPlay: () -> Unit
 ) {
@@ -371,13 +362,6 @@ internal fun SimpleRichEpisodeCard(
 
     val contentAlpha = if (hasAired) 1f else 0.4f
 
-    // Playback progress
-    val epPlaybackKey = "${animeId}_$episodeNumber"
-    val savedPos = playbackPositions[epPlaybackKey] ?: 0L
-    val epDuration = playbackDurations[epPlaybackKey] ?: 0L
-    val progressRatio = if (savedPos > 0 && epDuration > 0) (savedPos.toFloat() / epDuration).coerceIn(0f, 1f) else 0f
-    val hasProgress = savedPos > 5000L
-
     AnimatedVisibility(visible = true, enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.95f), exit = fadeOut(tween(200))) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.gutter, vertical = 5.dp),
@@ -393,52 +377,40 @@ internal fun SimpleRichEpisodeCard(
                 }
             }
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(Spacing.md).alpha(if (isWatched) 0.55f else contentAlpha),
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(Spacing.md).alpha(if (isWatched) 0.55f else contentAlpha),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Episode-number tile: a tonal accent chip while this episode
+                // plays, a quiet tonal tile for the rest.
+                Box(
+                    modifier = Modifier.size(44.dp).background(
+                        if (isCurrent) accent.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                        Radius.controlShape
+                    ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Episode-number tile: a tonal accent chip while this episode
-                    // plays, a quiet tonal tile for the rest.
-                    Box(
-                        modifier = Modifier.size(44.dp).background(
-                            if (isCurrent) accent.copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                            Radius.controlShape
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when {
-                            isCurrent -> Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.lists_current), tint = accent, modifier = Modifier.size(24.dp))
-                            else -> Text(
-                                text = "$episodeNumber",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                             Text(
-                                 text = stringResource(R.string.lists_episode, episodeNumber),
-                                 style = MaterialTheme.typography.titleSmall,
-                                 fontWeight = FontWeight.SemiBold,
-                                 color = MaterialTheme.colorScheme.onSurface
-                             )
-                        }
+                    when {
+                        isCurrent -> Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.lists_current), tint = accent, modifier = Modifier.size(24.dp))
+                        else -> Text(
+                            text = "$episodeNumber",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                        )
                     }
                 }
-                // Progress bar only
-                if (hasProgress) {
-                    LinearProgressIndicator(
-                        progress = { progressRatio },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = accent,
-                        trackColor = if (isOled) Color(0xFF333333) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        gapSize = 0.dp
-                    )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                         Text(
+                             text = stringResource(R.string.lists_episode, episodeNumber),
+                             style = MaterialTheme.typography.titleSmall,
+                             fontWeight = FontWeight.SemiBold,
+                             color = MaterialTheme.colorScheme.onSurface
+                         )
+                    }
                 }
             }
         }
@@ -457,12 +429,8 @@ internal fun RichTmdbEpisodeCard(
     isWatched: Boolean,
     isCurrent: Boolean,
     hasAired: Boolean,
-    isOled: Boolean,
     hideDescription: Boolean = false,
     isSelected: Boolean,
-    playbackPositions: Map<String, Long> = emptyMap(),
-    playbackDurations: Map<String, Long> = emptyMap(),
-    animeId: Int = 0,
     onSelect: () -> Unit,
     onPlay: () -> Unit
 ) {
@@ -480,13 +448,6 @@ internal fun RichTmdbEpisodeCard(
     // Inline expandable description (keeps cards compact until the user taps "More")
     var descriptionExpanded by remember { mutableStateOf(false) }
     var descriptionTruncated by remember { mutableStateOf(false) }
-
-    // Playback progress
-    val epPlaybackKey = "${animeId}_$episodeNumber"
-    val savedPos = playbackPositions[epPlaybackKey] ?: 0L
-    val epDuration = playbackDurations[epPlaybackKey] ?: 0L
-    val progressRatio = if (savedPos > 0 && epDuration > 0) (savedPos.toFloat() / epDuration).coerceIn(0f, 1f) else 0f
-    val hasProgress = savedPos > 5000L
 
     AnimatedVisibility(visible = true, enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.95f), exit = fadeOut(tween(200))) {
         Surface(
@@ -558,17 +519,6 @@ internal fun RichTmdbEpisodeCard(
                                     Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.lists_play), modifier = Modifier.size(22.dp))
                                 }
                             }
-                        }
-                        // Continue watching bar, flush with the bottom of the cover
-                        // (the cover's clip rounds its ends)
-                        if (hasProgress) {
-                            LinearProgressIndicator(
-                                progress = { progressRatio },
-                                modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter),
-                                color = Color.White,
-                                trackColor = Color.White.copy(alpha = 0.3f),
-                                gapSize = 0.dp
-                            )
                         }
                     }
                 // Right side: title, status dot, progress, description

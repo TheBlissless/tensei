@@ -287,8 +287,6 @@ fun PlayerHost(
                 currentProgress = maxOf(animeProgressMap[anime.id] ?: 0, state.currentEpisode - 1),
                 isOled = isOled,
                 tmdbEpisodes = tmdbEpisodes[anime.id] ?: emptyList(),
-                playbackPositions = playbackPositions,
-                playbackDurations = playbackDurations,
                 animeId = anime.id,
                 animeTitle = playerDisplayTitle,
                 episodeTitle = state.currentEpisodeTitle,

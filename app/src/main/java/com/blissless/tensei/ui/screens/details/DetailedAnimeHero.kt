@@ -63,8 +63,9 @@ internal val DetailCoverHeight = 200.dp
 
 /**
  * The detail header: cover poster (with the shared-element animation from the
- * tapped grid card), the three title lines (each tap-copies it), the score and
- * status badges, and the year / format / episodes meta line.
+ * tapped grid card), the three title lines (each tap-copies it), the AniList +
+ * Kitsu score badges and the status badge, and the year / format / episodes
+ * meta line.
  */
 @Composable
 internal fun AnimeDetailHeaderItem(
@@ -75,6 +76,7 @@ internal fun AnimeDetailHeaderItem(
     formatDisplay: String,
     statusDisplay: String,
     isLoadingDetails: Boolean,
+    kitsuScore: Int?,
     onShowFullscreenImage: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -250,6 +252,17 @@ internal fun AnimeDetailHeaderItem(
                                 fontWeight = FontWeight.Bold,
                                 color = tenseiColors.rating,
                             )
+                            // AniList's averageScore is the primary rating; the Kitsu
+                            // rating (looked up per detail open) shows as a quieter
+                            // secondary readout inside the same chip.
+                            kitsuScore?.let { kitsu ->
+                                Text(
+                                    text = " · " + String.format(Locale.US, "%.1f", kitsu / 10.0),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tenseiColors.rating.copy(alpha = 0.7f),
+                                )
+                            }
                         }
                     }
                 }

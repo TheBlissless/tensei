@@ -10,7 +10,6 @@ import com.blissless.tensei.data.models.MediaTitle
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.data.models.MangaFuzzyDate
 import com.blissless.tensei.data.models.MangaTitle
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -182,12 +181,10 @@ class KitsuExploreRepository(
                     ?: p["small"]?.jsonPrimitive?.contentOrNull
                     ?: p["tiny"]?.jsonPrimitive?.contentOrNull
             }
-            // Kitsu's averageRating is on a 20-point scale (e.g. 18.58 for a
-            // ~93% title) while every averageScore consumer in the app assumes
-            // AniList's 0-100 and divides by 10. Convert here so Kitsu cards
-            // show the same 0-10 rating the AniList screens do.
-            val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
-                ?.let { (it * 5).roundToInt() }
+            // Kitsu's averageRating is already on a 0-100 scale (e.g. 84.38 for
+            // Attack on Titan), the same scale AniList's averageScore uses — no
+            // conversion needed. Every consumer divides by 10 for the 0-10 readout.
+            val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt()
             val count = attrs[countField]?.jsonPrimitive?.intOrNull
             val year = attrs["startDate"]?.jsonPrimitive?.contentOrNull?.take(4)?.toIntOrNull()
             val status = normalizeStatus(attrs["status"]?.jsonPrimitive?.contentOrNull)
@@ -255,6 +252,38 @@ class KitsuExploreRepository(
         "hiatus" -> "HIATUS"
         "cancelled" -> "CANCELLED"
         else -> status?.uppercase()
+    }
+
+    /**
+     * Looks up a media's Kitsu average rating (0-100) from its AniList id via the
+     * mappings endpoint (`filter[externalSite]=anilist/<type>&filter[externalId]=<id>`).
+     * Returns null when the mapping or the Kitsu entry has no rating.
+     */
+    suspend fun fetchKitsuRatingForAniListId(anilistId: Int, mediaType: String = "anime"): Int? = withContext(Dispatchers.IO) {
+        if (anilistId <= 0) return@withContext null
+        try {
+            val query = "filter[externalSite]=anilist/$mediaType&filter[externalId]=$anilistId&include=item" +
+                "&fields[$mediaType]=averageRating"
+            val req = Request.Builder()
+                .url("${Endpoints.Kitsu.API_BASE}/mappings?$query")
+                .header("Accept", "application/vnd.api+json")
+                .header("User-Agent", "Tensei/1.0")
+                .build()
+            okHttpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val body = resp.body?.string() ?: return@withContext null
+                val included = json.parseToJsonElement(body).jsonObject["included"]?.jsonArray.orEmpty()
+                for (item in included) {
+                    val attrs = item.jsonObject["attributes"]?.jsonObject ?: continue
+                    val rating = attrs["averageRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                    if (rating != null) return@withContext rating.toInt()
+                }
+                null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Kitsu rating lookup failed for $mediaType/$anilistId: ${e.message}")
+            null
+        }
     }
 
     private fun normalizeFormat(subtype: String?, mediaType: String): String? {

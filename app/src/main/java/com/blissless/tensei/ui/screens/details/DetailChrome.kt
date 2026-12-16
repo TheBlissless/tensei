@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,6 +29,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.blissless.tensei.ui.components.TenseiSectionHeader
+import com.blissless.tensei.ui.components.animateRailItemOffset
+import com.blissless.tensei.ui.components.railScrollTransforms
+import com.blissless.tensei.ui.components.rememberRailItemCenterOffset
 import com.blissless.tensei.ui.theme.GlassRim
 import com.blissless.tensei.ui.theme.GlassScrim
 import com.blissless.tensei.ui.theme.Radius
@@ -397,9 +405,15 @@ internal fun TrackingIconAction(
  * and a "view all" chevron when [onViewAll] is set) over a horizontally
  * scrolling row whose cards run under the screen edge.
  *
- * [intro] drives the staggered entrance (0 → 1): each card fades in and rises
- * a few dp, staggered by index — the same language as the old rails but
- * without the dated 3D cover-flow tilt.
+ * Two animations combine here, the same pair the staff screen's "worked on"
+ * section uses:
+ *
+ *  - [intro] drives the staggered entrance (0 → 1): each card fades in and rises
+ *    a few dp, staggered by index.
+ *  - while the row scrolls, each card gets the carousel treatment from
+ *    [rememberRailItemCenterOffset] / [animateRailItemOffset] /
+ *    [railScrollTransforms]: cards shrink, fade, drift and rotate away toward
+ *    the edges and settle back with a soft bounce when the scroll stops.
  */
 @Composable
 internal fun <T> DetailRail(
@@ -423,21 +437,40 @@ internal fun <T> DetailRail(
             onClick = onViewAll,
         )
         Spacer(Modifier.height(Spacing.sm))
+        val listState = rememberLazyListState()
+        val isScrolling by remember { derivedStateOf { listState.isScrollInProgress } }
+        val cameraDistancePx = with(LocalDensity.current) { 12.dp.toPx() }
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(horizontal = Spacing.railGutter),
             horizontalArrangement = Arrangement.spacedBy(Spacing.railItem),
         ) {
             itemsIndexed(items, key = { index, item -> keyOf(index, item) }) { index, item ->
                 val eased = easeOut(((intro * 1000f - index * 40f) / 1000f).coerceIn(0f, 1f))
+                // Carousel scroll transforms — the same effect the staff screen's
+                // "worked on" rail applies (see StaffScreen's media LazyRow).
+                val centerOffset = rememberRailItemCenterOffset(
+                    listState = listState,
+                    index = index,
+                )
+                val animatedOffset = animateRailItemOffset(
+                    centerOffset = centerOffset,
+                    isScrolling = isScrolling,
+                    label = "railCenterOffset_$index",
+                )
+                val railTransforms = railScrollTransforms(animatedOffset)
                 Box(
                     modifier = Modifier
                         .width(itemWidth)
                         .graphicsLayer {
                             val progress = if (intro >= 1f) 1f else eased
-                            alpha = progress
-                            scaleX = 0.92f + 0.08f * progress
-                            scaleY = 0.92f + 0.08f * progress
+                            alpha = progress * railTransforms.alpha
+                            scaleX = (0.92f + 0.08f * progress) * railTransforms.scale
+                            scaleY = (0.92f + 0.08f * progress) * railTransforms.scale
+                            translationX = railTransforms.translationX
                             translationY = (1f - progress) * 12.dp.toPx()
+                            rotationY = railTransforms.rotationY
+                            cameraDistance = cameraDistancePx
                         }
                 ) {
                     itemContent(index, item)

@@ -76,6 +76,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.blissless.tensei.viewmodel.MainViewModel
+import com.blissless.tensei.viewmodel.fetchKitsuRating
+import com.blissless.tensei.viewmodel.kitsuRatings
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.DetailedAnimeData
@@ -394,6 +396,12 @@ fun DetailedAnimeScreen(
         else -> displayData.status ?: stringResource(R.string.anime_detail_unknown)
     }
 
+    // Kitsu rating for the hero chip: looked up once per anime id (AniList id ->
+    // Kitsu averageRating via the mappings endpoint). Missing entries stay null.
+    viewModel.fetchKitsuRating(anime.id, mediaType = "anime")
+    val kitsuRatings by viewModel.kitsuRatings.collectAsState()
+    val kitsuScore = kitsuRatings[anime.id]
+
     // The Information card's Status cell shows the user's tracking status, not the series
     // publication status (that one already has the header badge). Driven by the live tracking
     // state so it updates the instant the status dialog saves.
@@ -612,6 +620,7 @@ item {
                     formatDisplay = formatDisplay,
                     statusDisplay = statusDisplay,
                     isLoadingDetails = isLoadingDetails,
+                    kitsuScore = kitsuScore,
                     onShowFullscreenImage = { fullscreenImageUrl = it },
                 )
             }

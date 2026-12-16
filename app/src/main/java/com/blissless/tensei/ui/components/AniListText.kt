@@ -70,81 +70,79 @@ fun anilistAnnotated(
         .replace(starItalicRegex, "_$1_")
 
     return buildAnnotatedString {
-        var remaining = cleaned
-        while (remaining.isNotEmpty()) {
-            val boldMatch = boldRegex.find(remaining)
-            val italicMatch = italicRegex.find(remaining)
-            val linkMatch = linkRegex.find(remaining)
-
-            val candidates = mutableListOf<Pair<Int, Regex>>()
-            boldMatch?.let { candidates.add(it.range.first to boldRegex) }
-            italicMatch?.let { candidates.add(it.range.first to italicRegex) }
-            linkMatch?.let { candidates.add(it.range.first to linkRegex) }
-
-            if (candidates.isEmpty()) {
-                appendAnimeTitles(remaining, animeTitles, primary)
-                break
-            }
-
-            candidates.sortBy { it.first }
-            val (_, chosenRegex) = if (candidates.size > 1 && candidates[0].first == candidates[1].first) {
-                val bold = candidates.find { it.second == boldRegex }
-                bold ?: candidates.first()
-            } else {
-                candidates.first()
-            }
-            val match = chosenRegex.find(remaining)!!
-
-            if (match.range.first > 0) {
-                appendAnimeTitles(remaining.substring(0, match.range.first), animeTitles, primary)
-            }
-
-            when (chosenRegex) {
-                boldRegex -> {
-                    pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                    appendWithAnimeLinks(match.groupValues[1], animeTitles, primary)
-                    pop()
-                }
-                italicRegex -> {
-                    pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
-                    appendWithAnimeLinks(match.groupValues[1], animeTitles, primary)
-                    pop()
-                }
-                linkRegex -> {
-                    val url = match.groupValues[2]
-                    pushStringAnnotation("URL", url)
-                    pushStyle(SpanStyle(
-                        color = primary,
-                        textDecoration = TextDecoration.Underline
-                    ))
-                    append(match.groupValues[1])
-                    pop()
-                    pop()
-                }
-            }
-
-            remaining = remaining.substring(match.range.last + 1)
-        }
+        // Parsed recursively: AniList bios nest links inside bold/italic ("_...the
+        // [animator](https://anilist.co/staff/...)_"), and a flat pass would print
+        // those links as literal `[x](url)` text.
+        appendParsedMarkdown(cleaned, animeTitles, primary)
         addStyle(SpanStyle(color = color), 0, length)
     }
 }
 
-private fun AnnotatedString.Builder.appendWithAnimeLinks(text: String, animeTitles: Map<String, Int>, primary: Color) {
-    if (animeTitles.isEmpty()) {
-        append(text)
-        return
-    }
-    val titleMatch = animeTitles.entries.firstOrNull { (title, _) ->
-        text.equals(title, ignoreCase = true)
-    }
-    if (titleMatch != null) {
-        pushStringAnnotation("ANIME", titleMatch.value.toString())
-        pushStyle(SpanStyle(color = primary, textDecoration = TextDecoration.Underline))
-        append(text)
-        pop()
-        pop()
-    } else {
-        append(text)
+/**
+ * Appends `text` to the builder, converting markdown bold/italic/links into spans.
+ * Bold and italic recurse into their content, so a link nested inside them keeps
+ * its `URL` annotation and link styling while the surrounding emphasis span stays
+ * applied on top of it.
+ */
+private fun AnnotatedString.Builder.appendParsedMarkdown(
+    text: String,
+    animeTitles: Map<String, Int>,
+    primary: Color
+) {
+    var remaining = text
+    while (remaining.isNotEmpty()) {
+        val boldMatch = boldRegex.find(remaining)
+        val italicMatch = italicRegex.find(remaining)
+        val linkMatch = linkRegex.find(remaining)
+
+        val candidates = mutableListOf<Pair<Int, Regex>>()
+        boldMatch?.let { candidates.add(it.range.first to boldRegex) }
+        italicMatch?.let { candidates.add(it.range.first to italicRegex) }
+        linkMatch?.let { candidates.add(it.range.first to linkRegex) }
+
+        if (candidates.isEmpty()) {
+            appendAnimeTitles(remaining, animeTitles, primary)
+            break
+        }
+
+        candidates.sortBy { it.first }
+        val (_, chosenRegex) = if (candidates.size > 1 && candidates[0].first == candidates[1].first) {
+            val bold = candidates.find { it.second == boldRegex }
+            bold ?: candidates.first()
+        } else {
+            candidates.first()
+        }
+        val match = chosenRegex.find(remaining)!!
+
+        if (match.range.first > 0) {
+            appendAnimeTitles(remaining.substring(0, match.range.first), animeTitles, primary)
+        }
+
+        when (chosenRegex) {
+            boldRegex -> {
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                appendParsedMarkdown(match.groupValues[1], animeTitles, primary)
+                pop()
+            }
+            italicRegex -> {
+                pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
+                appendParsedMarkdown(match.groupValues[1], animeTitles, primary)
+                pop()
+            }
+            linkRegex -> {
+                val url = match.groupValues[2]
+                pushStringAnnotation("URL", url)
+                pushStyle(SpanStyle(
+                    color = primary,
+                    textDecoration = TextDecoration.Underline
+                ))
+                append(match.groupValues[1])
+                pop()
+                pop()
+            }
+        }
+
+        remaining = remaining.substring(match.range.last + 1)
     }
 }
 
