@@ -396,8 +396,9 @@ fun DetailedAnimeScreen(
         else -> displayData.status ?: stringResource(R.string.anime_detail_unknown)
     }
 
-    // Kitsu rating for the hero chip: looked up once per anime id (AniList id ->
-    // Kitsu averageRating via the mappings endpoint). Missing entries stay null.
+    // Kitsu rating for the Information section's score stats: looked up once per anime
+    // id (AniList id -> Kitsu averageRating via the mappings endpoint). Missing entries
+    // stay null.
     viewModel.fetchKitsuRating(anime.id, mediaType = "anime")
     val kitsuRatings by viewModel.kitsuRatings.collectAsState()
     val kitsuScore = kitsuRatings[anime.id]
@@ -620,7 +621,6 @@ item {
                     formatDisplay = formatDisplay,
                     statusDisplay = statusDisplay,
                     isLoadingDetails = isLoadingDetails,
-                    kitsuScore = kitsuScore,
                     isMalDetail = animeDetailSource == "mal",
                     onShowFullscreenImage = { fullscreenImageUrl = it },
                 )
@@ -641,7 +641,12 @@ item {
 
 item {
                 AnimeDetailStatusItem(
-                    anime = anime,
+                    // displayData, not the passed-in `anime`: the list entry carries no
+                    // episode count for airing series (AniList has none yet), so the
+                    // "N / ?" progress readout could never appear from it — a tracked
+                    // airing anime showed no badge at all. The fetched detail has the
+                    // live status/episodes the readout keys off.
+                    anime = displayData,
                     isLoggedIn = isLoggedIn,
                     effectiveIsFavorite = effectiveIsFavorite,
                     effectiveUserScore = effectiveUserScore,
@@ -658,6 +663,8 @@ item {
                         displayData = displayData,
                         userStatusDisplay = userStatusDisplay,
                         isLoading = isLoadingDetails,
+                        kitsuScore = kitsuScore,
+                        isMalDetail = animeDetailSource == "mal",
                     )
                 }
 

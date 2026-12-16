@@ -101,13 +101,17 @@ internal fun NoDefaultExtensionDialog(
 }
 
 /**
- * The Information section: a flat stat strip (episodes / score / duration)
- * over the bento spec grid built from the anime's metadata.
+ * The Information section: a flat stat strip (episodes / AniList + Kitsu scores /
+ * duration) over the bento spec grid built from the anime's metadata.
  *
  * @param displayData  The detailed anime data to show
  * @param userStatusDisplay The user's own list status (e.g. "Watching", "Completed"). Null when
  *   the user has not tracked this title. The series publication status is already shown as the
  *   header badge, so it is deliberately not repeated here.
+ * @param kitsuScore The Kitsu average rating (0-100) for this title, or null when the lookup
+ *   found no Kitsu entry — the Kitsu stat is simply omitted then.
+ * @param isMalDetail True while the MAL fallback serves this page — the primary score stat is
+ *   labelled "MAL" instead of "AniList".
  * @param isLoading True while the detail fetch is still running. Sections the list data already
  *   filled in are rendered normally; only the empty ones fall back to a skeleton.
  */
@@ -116,6 +120,8 @@ internal fun InfoCard(
     displayData: DetailedAnimeData,
     userStatusDisplay: String?,
     isLoading: Boolean = false,
+    kitsuScore: Int? = null,
+    isMalDetail: Boolean = false,
 ) {
     val locale = com.blissless.tensei.util.LocaleDate.localeOf(LocalContext.current)
 
@@ -126,7 +132,7 @@ internal fun InfoCard(
     )
     Spacer(Modifier.height(Spacing.md))
 
-    // ----- Stat strip (Episodes / Score / Duration) -----
+    // ----- Stat strip (Episodes / AniList / Kitsu / Duration) -----
     val latestEp = displayData.latestEpisode?.takeIf { it > 0 }
     val totalEp = displayData.episodes.takeIf { it > 0 }
     // Releasing anime read "aired / ?": AniList has no final count while a series
@@ -154,7 +160,17 @@ internal fun InfoCard(
         scoreValue?.let {
             DetailStat(
                 value = String.format(Locale.US, "%.1f", it / 10.0),
-                label = stringResource(R.string.anime_detail_score),
+                // Brand label, like the header chip — AniList unless the MAL fallback
+                // serves the page, then MAL. (Kitsu follows in its own stat below.)
+                label = if (isMalDetail) "MAL" else "AniList",
+                accent = tenseiColors.rating,
+                icon = Icons.Default.Star,
+            )
+        },
+        kitsuScore?.let { kitsu ->
+            DetailStat(
+                value = String.format(Locale.US, "%.1f", kitsu / 10.0),
+                label = "Kitsu",
                 accent = tenseiColors.rating,
                 icon = Icons.Default.Star,
             )

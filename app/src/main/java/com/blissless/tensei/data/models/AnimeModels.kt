@@ -202,6 +202,11 @@ fun AnimeMedia.toDetailedAnimeData(): DetailedAnimeData {
         cover = cover,
         banner = banner,
         episodes = totalEpisodes,
+        // The list entry's series status (e.g. "RELEASING") must survive the mapping:
+        // the status card's "0 / ?" progress readout for a tracked airing anime with
+        // no episode count depends on it, and dropping it made the badge vanish until
+        // the detail fetch finished — and forever when the entry was all we had.
+        status = status.takeIf { it.isNotBlank() },
         averageScore = averageScore,
         genres = genres,
         year = year,

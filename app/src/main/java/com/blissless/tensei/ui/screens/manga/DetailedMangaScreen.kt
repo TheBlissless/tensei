@@ -288,9 +288,11 @@ fun DetailedMangaScreen(
     val statusToCheck = (liveStatus ?: currentStatus ?: manga.listStatus).takeIf { it.isNotBlank() }
     val statusProgress = liveProgress
     val liveScore = (liveTrack?.userScore ?: manga.userScore)?.takeIf { it > 0 }
-    // The detail screen no longer loads the extension chapter list, so the display
-    // denominator comes from the fetched detail / list entry alone. The flow is only
-    // non-zero while the READER (composed on top) has loaded chapters for this manga.
+    // The detail screen no longer loads the extension chapter list, so the header's
+    // displayed count comes from the fetched detail alone (see resolvedChapterCount).
+    // This flow is only non-zero while the READER (composed on top) has loaded chapters
+    // for this manga — and stays set right after it closes — so it feeds only the
+    // tracking denominator (status card progress + status dialog), never the header.
     val extensionTotalChapters by viewModel.mangaTotalChapters.collectAsState()
     val totalCh = if (extensionTotalChapters > 0) extensionTotalChapters else manga.totalChapters
 
@@ -300,11 +302,15 @@ fun DetailedMangaScreen(
     // "Ongoing") and the Information card's "Chapters" cell can never disagree. With the
     // extension preload removed, this is the AniList detail count — a RELEASING manga
     // without one shows "Ongoing" in the header instead (see MangaDetailHeaderItem).
-    val resolvedChapterCount = extensionTotalChapters.takeIf { it > 0 }
-        ?: displayData.chapters.takeIf { it > 0 }
+    // The reader's extension count is deliberately NOT consulted: it stays non-zero
+    // after "Read Now" closed the reader (only MainActivity's clearMangaDetail resets
+    // it), and letting it through swapped that "Ongoing" label for the extension's
+    // latest count the moment the user returned from reading. The extension count still
+    // drives the tracking denominator (totalCh) below.
+    val resolvedChapterCount = displayData.chapters.takeIf { it > 0 }
 
-    // Kitsu rating for the hero chip: looked up once per manga id (AniList id ->
-    // Kitsu averageRating via the mappings endpoint). Missing entries stay null.
+    // Kitsu rating for the Information section's score stats: looked up once per manga id
+    // (AniList id -> Kitsu averageRating via the mappings endpoint). Missing entries stay null.
     viewModel.fetchKitsuRating(manga.id, mediaType = "manga")
     val kitsuRatings by viewModel.kitsuRatings.collectAsState()
     val kitsuScore = kitsuRatings[manga.id]
@@ -492,7 +498,7 @@ item {
                     statusDisplay = statusDisplay,
                     isLoading = isLoading,
                     resolvedChapterCount = resolvedChapterCount,
-                    kitsuScore = kitsuScore,
+                    isMalDetail = mangaDetailSource == "mal",
                     onShowFullscreenImage = { fullscreenImageUrl = it },
                 )
             }
@@ -527,6 +533,8 @@ item {
                         userStatusDisplay = userStatusDisplay,
                         chaptersCount = resolvedChapterCount,
                         isLoading = isLoading,
+                        kitsuScore = kitsuScore,
+                        isMalDetail = mangaDetailSource == "mal",
                     )
                 }
 
@@ -771,10 +779,11 @@ private fun MangaInfoCard(
     userStatusDisplay: String?,
     chaptersCount: Int?,
     isLoading: Boolean = false,
+    kitsuScore: Int? = null,
+    isMalDetail: Boolean = false,
 ) {
     val locale = LocaleDate.localeOf(LocalContext.current)
     val popularityLabel = stringResource(R.string.manga_detail_popularity)
-    val scoreLabel = stringResource(R.string.manga_detail_score)
     val favoritesLabel = stringResource(R.string.manga_detail_favorites)
     val volumesLabel = stringResource(R.string.manga_detail_volumes)
     val formatLabel = stringResource(R.string.manga_detail_format)
@@ -792,7 +801,7 @@ private fun MangaInfoCard(
     )
     Spacer(Modifier.height(Spacing.md))
 
-    // Stat strip: Popularity / Score / Favorites
+    // Stat strip: Popularity / AniList + Kitsu scores / Favorites
     val heroStats = buildList {
         displayData.popularity?.takeIf { it > 0 }?.let {
             add(
@@ -807,7 +816,20 @@ private fun MangaInfoCard(
             add(
                 DetailStat(
                     value = String.format(Locale.US, "%.1f", it / 10.0),
-                    label = scoreLabel,
+                    // Brand label, like the header chip — AniList unless the MAL
+                    // fallback serves the page, then MAL. Kitsu follows in its own
+                    // stat below.
+                    label = if (isMalDetail) "MAL" else "AniList",
+                    accent = tenseiColors.rating,
+                    icon = Icons.Default.Star,
+                )
+            )
+        }
+        kitsuScore?.let { kitsu ->
+            add(
+                DetailStat(
+                    value = String.format(Locale.US, "%.1f", kitsu / 10.0),
+                    label = "Kitsu",
                     accent = tenseiColors.rating,
                     icon = Icons.Default.Star,
                 )

@@ -83,7 +83,7 @@ internal fun MangaDetailHeaderItem(
     statusDisplay: String,
     isLoading: Boolean,
     resolvedChapterCount: Int?,
-    kitsuScore: Int?,
+    isMalDetail: Boolean = false,
     onShowFullscreenImage: (String?) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -223,17 +223,17 @@ internal fun MangaDetailHeaderItem(
                                 fontWeight = FontWeight.Bold,
                                 color = tenseiColors.rating,
                             )
-                            // AniList's averageScore is the primary rating; the Kitsu
-                            // rating (looked up per detail open) shows as a quieter
-                            // secondary readout inside the same chip.
-                            kitsuScore?.let { kitsu ->
-                                Text(
-                                    text = " · " + String.format(Locale.US, "%.1f", kitsu / 10.0),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = tenseiColors.rating.copy(alpha = 0.7f),
-                                )
-                            }
+                            // Source-labelled like the anime header's rating chip — AniList
+                            // (MAL while the MAL fallback serves the page). The Kitsu rating
+                            // moved down to the Information section's stat strip, which
+                            // shows both sources side by side.
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (isMalDetail) "MAL" else "AniList",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tenseiColors.rating.copy(alpha = 0.75f),
+                            )
                         }
                     }
                 }
