@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -76,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -84,12 +87,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
@@ -106,6 +111,9 @@ import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.TenseiSectionHeader
+import com.blissless.tensei.ui.components.animateRailItemOffset
+import com.blissless.tensei.ui.components.rememberRailItemCenterOffset
+import com.blissless.tensei.ui.components.railScrollTransforms
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
@@ -145,6 +153,39 @@ import com.blissless.tensei.ui.theme.onArtworkColor
 // Discovery (no query / no filters)
 // ─────────────────────────────────────────────────────────────────────────
 
+/**
+ * Wraps a trending card with the same scroll-driven carousel motion used by
+ * the home screen rails: stiff tracking while swiping, spring settle when the
+ * row stops. The shared [railScrollTransforms] keeps the feel identical.
+ */
+@Composable
+private fun SearchTrendingCardFrame(
+    listState: LazyListState,
+    index: Int,
+    cameraDistancePx: Float,
+    isScrolling: Boolean,
+    label: String,
+    content: @Composable () -> Unit,
+) {
+    val centerOffset = rememberRailItemCenterOffset(listState, index)
+    val animatedOffset = animateRailItemOffset(centerOffset, isScrolling, label)
+    val transforms = railScrollTransforms(animatedOffset)
+    Box(
+        modifier = Modifier
+            .width(Sizes.railPosterWidth)
+            .graphicsLayer {
+                scaleX = transforms.scale
+                scaleY = transforms.scale
+                alpha = transforms.alpha
+                translationX = transforms.translationX
+                rotationY = transforms.rotationY
+                cameraDistance = cameraDistancePx
+            }
+    ) {
+        content()
+    }
+}
+
 @Composable
 internal fun SearchDiscovery(
     searchType: String,
@@ -174,6 +215,14 @@ internal fun SearchDiscovery(
     // Staggered entrance for the discovery view — same cinematic language as the
     // schedule list: cards fade in, rise and settle 40ms apart as the screen opens.
     val intro = rememberCinematicAnimation("search_discovery", isVisible = true, playOncePerSession = true)
+
+    // Trending rails use the home screen's scroll-driven carousel state: cards
+    // track the swipe with a stiff spring and settle back with a soft one.
+    val animeTrendingListState = rememberLazyListState()
+    val mangaTrendingListState = rememberLazyListState()
+    val animeTrendingScrolling by remember { derivedStateOf { animeTrendingListState.isScrollInProgress } }
+    val mangaTrendingScrolling by remember { derivedStateOf { mangaTrendingListState.isScrollInProgress } }
+    val trendingCameraDistancePx = with(LocalDensity.current) { 12.dp.toPx() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -223,6 +272,7 @@ internal fun SearchDiscovery(
             }
             item {
                 LazyRow(
+                    state = animeTrendingListState,
                     contentPadding = PaddingValues(horizontal = Spacing.gutter),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
@@ -232,7 +282,13 @@ internal fun SearchDiscovery(
                         // result grid path so the discovery trending cards render the same
                         // status badges.
                         val trackStatus = savedAnimeMap[anime.id] ?: savedAnimeByMalMap[anime.malId ?: anime.id]
-                        Box(modifier = Modifier.width(Sizes.railPosterWidth)) {
+                        SearchTrendingCardFrame(
+                            listState = animeTrendingListState,
+                            index = index,
+                            cameraDistancePx = trendingCameraDistancePx,
+                            isScrolling = animeTrendingScrolling,
+                            label = "searchTrendingAnimeOffset",
+                        ) {
                             SearchPosterCard(
                                 title = animeTitle(anime, preferEnglishTitles),
                                 cover = anime.cover,
@@ -244,6 +300,8 @@ internal fun SearchDiscovery(
                                 onClick = { onAnimeClick(anime) },
                                 intro = intro,
                                 introIndex = index,
+                                titleLines = 2,
+                                reserveTitleLines = true,
                             )
                         }
                     }
@@ -262,6 +320,7 @@ internal fun SearchDiscovery(
             }
             item {
                 LazyRow(
+                    state = mangaTrendingListState,
                     contentPadding = PaddingValues(horizontal = Spacing.gutter),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
@@ -272,7 +331,13 @@ internal fun SearchDiscovery(
                         // MAL-id fallback). Mirrors the actual search result grid path so the
                         // discovery trending cards render the same status badges.
                         val trackStatus = mangaTrackMap[manga.id] ?: mangaTrackByMalMap[manga.idMal]
-                        Box(modifier = Modifier.width(Sizes.railPosterWidth)) {
+                        SearchTrendingCardFrame(
+                            listState = mangaTrendingListState,
+                            index = index,
+                            cameraDistancePx = trendingCameraDistancePx,
+                            isScrolling = mangaTrendingScrolling,
+                            label = "searchTrendingMangaOffset",
+                        ) {
                             SearchPosterCard(
                                 title = title,
                                 cover = manga.coverImage?.large ?: manga.coverImage?.medium ?: "",
@@ -284,6 +349,8 @@ internal fun SearchDiscovery(
                                 onClick = { onMangaClick(manga) },
                                 intro = intro,
                                 introIndex = index,
+                                titleLines = 2,
+                                reserveTitleLines = true,
                             )
                         }
                     }

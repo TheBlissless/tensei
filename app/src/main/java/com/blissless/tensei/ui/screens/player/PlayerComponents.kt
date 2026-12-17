@@ -62,6 +62,11 @@ import com.blissless.tensei.R
  * Extracted from PlayerScreen.kt to reduce file size.
  */
 
+// Same chrome scale as the resize / settings / fullscreen buttons in the top bar:
+// 18dp icon + 10dp vertical padding = 38dp tall, 14dp corner radius.
+private val PlayerControlPillHeight = 38.dp
+private val PlayerControlPillCorner = 14.dp
+
 /**
  * Stream error overlay shown when playback fails.
  *
@@ -329,33 +334,37 @@ internal fun AutoplayRow(
     isOled: Boolean = false,
 ) {
     Surface(
-        shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
+        modifier = Modifier.height(if (isCompact) 34.dp else PlayerControlPillHeight),
+        shape = RoundedCornerShape(if (isCompact) 10.dp else PlayerControlPillCorner),
         color = if (isCompact) Color.Transparent else PlayerGlassScrim,
         border = if (isCompact) null else PlayerGlassBorder,
         onClick = { onAutoPlayChange(!autoPlayNextEpisode) }
     ) {
         Row(
-            // Same fixed content height as PlaybackSpeedSelector so both pills on
-            // the bottom row render at one height/thickness.
-            modifier = Modifier
-                .height(20.dp)
-                .padding(
-                    horizontal = if (isCompact) 8.dp else 12.dp,
-                    vertical = if (isCompact) 6.dp else 8.dp
-                ),
+            modifier = Modifier.padding(
+                horizontal = if (isCompact) 8.dp else 12.dp,
+                vertical = if (isCompact) 6.dp else 10.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)
         ) {
             Text(
                 text = stringResource(R.string.player_autoplay),
                 color = Color.White,
-                style = MaterialTheme.typography.labelSmall
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Box(modifier = Modifier.size(if (isCompact) 14.dp else 20.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.size(if (isCompact) 26.dp else 34.dp, if (isCompact) 16.dp else 22.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Switch(
                     checked = autoPlayNextEpisode,
-                    onCheckedChange = onAutoPlayChange,
-                    modifier = Modifier.scale(if (isCompact) 0.35f else 0.5f),
+                    // The whole pill is clickable; let it own the toggle so the switch
+                    // doesn't fire a second, cancelling change when tapped directly.
+                    onCheckedChange = null,
+                    modifier = Modifier.scale(if (isCompact) 0.5f else 0.65f),
                     colors = SwitchDefaults.colors(
                         // Accent-coloured track: the switch floats over the video, so it uses
                         // the player's (always light) accent instead of the theme's primary.
@@ -392,18 +401,19 @@ internal fun PlaybackSpeedSelector(
     val speedOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     Box {
         Surface(
-            shape = RoundedCornerShape(if (isCompact) 10.dp else 14.dp),
+            modifier = Modifier.height(if (isCompact) 34.dp else PlayerControlPillHeight),
+            shape = RoundedCornerShape(if (isCompact) 10.dp else PlayerControlPillCorner),
             color = if (isCompact) Color.Transparent else PlayerGlassScrim,
             border = if (isCompact) null else PlayerGlassBorder,
             onClick = { onShowMenuChange(true) }
         ) {
             Row(
-                // Same vertical padding and content height as AutoplayRow so the
-                // speed dial and the autoplay pill render at one height/thickness
-                // on the bottom row.
-                modifier = Modifier
-                    .height(20.dp)
-                    .padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = if (isCompact) 6.dp else 8.dp),
+                // Same chrome scale as ResizeButton / the fullscreen button, with
+                // just enough extra width for the speed label.
+                modifier = Modifier.padding(
+                    horizontal = if (isCompact) 8.dp else 12.dp,
+                    vertical = if (isCompact) 6.dp else 10.dp
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp)
             ) {
@@ -415,7 +425,7 @@ internal fun PlaybackSpeedSelector(
                 )
                 Text(
                     text = "${currentSpeed}x",
-                    style = if (isCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = Color.White
                 )
             }

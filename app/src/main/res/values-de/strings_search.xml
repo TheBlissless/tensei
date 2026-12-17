@@ -4,6 +4,9 @@
     <string name="search_action">Suchen</string>
     <string name="search_close">Schließen</string>
     <string name="search_clear">Löschen</string>
+    <string name="search_voice_search">Sprachsuche</string>
+    <string name="search_voice_prompt">Sag, wonach du suchen möchtest</string>
+    <string name="search_voice_unavailable">Sprachsuche ist auf diesem Gerät nicht verfügbar</string>
     <string name="search_query_hint">Anime suchen...</string>
     <string name="search_query_hint_anime">Anime suchen...</string>
     <string name="search_query_hint_manga">Manga suchen...</string>

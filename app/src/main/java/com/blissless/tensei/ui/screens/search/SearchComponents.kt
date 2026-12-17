@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -88,6 +89,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -115,7 +117,6 @@ import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.Radius
-import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.StatusLabels
 import com.blissless.tensei.ui.theme.MangaStatusLabels
@@ -158,6 +159,7 @@ internal fun SearchHeader(
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
     onCancel: () -> Unit,
+    onVoiceSearch: () -> Unit,
     onSearchAction: () -> Unit,
     focusRequester: FocusRequester,
     // searchType-aware placeholder — switches between "Search anime..." / "Search manga..."
@@ -180,38 +182,35 @@ internal fun SearchHeader(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = Spacing.xs, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.sm),
+            .padding(horizontal = Spacing.gutter, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = onCancel,
-            modifier = Modifier.size(Sizes.iconButton),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.search_close),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(Spacing.xs))
+        // YouTube Music-style header: the back arrow, query and voice button all
+        // live inside a single search bar instead of sitting beside it.
         Surface(
-            modifier = Modifier.weight(1f).height(50.dp),
-            shape = Radius.controlShape,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            // YouTube Music uses a fully rounded search field, not the app's
+            // standard 12dp control radius.
+            shape = RoundedCornerShape(percent = 50),
             color = searchContainerColor(isOled),
             border = BorderStroke(1.dp, rimColor),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(start = Spacing.md, end = Spacing.xs),
+                modifier = Modifier.fillMaxSize().padding(start = 2.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = if (isTyping) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(Spacing.sm))
+                IconButton(
+                    onClick = onCancel,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.search_close),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -235,7 +234,7 @@ internal fun SearchHeader(
                     },
                 )
                 AnimatedVisibility(visible = query.isNotEmpty()) {
-                    IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Default.Clear,
                             contentDescription = stringResource(R.string.search_clear),
@@ -243,6 +242,18 @@ internal fun SearchHeader(
                             modifier = Modifier.size(18.dp),
                         )
                     }
+                }
+                IconButton(
+                    onClick = onVoiceSearch,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Mic,
+                        contentDescription = stringResource(R.string.search_voice_search),
+                        // Google-style coloured mic, using the app's current accent.
+                        tint = accent,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         }
@@ -563,8 +574,18 @@ internal fun SearchPosterCard(
     typeMarker: Boolean? = null,
     intro: Float = 1f,
     introIndex: Int = 0,
+    // Trending rails reserve title space so a 1-line name and a 2-line name
+    // produce the same card height and the row doesn't jump while swiping.
+    titleLines: Int = 2,
+    reserveTitleLines: Boolean = false,
 ) {
     val context = LocalContext.current
+    val titleModifier = if (reserveTitleLines) {
+        Modifier.height(with(LocalDensity.current) { (TenseiType.cardTitle.lineHeight * titleLines).toDp() })
+    } else Modifier
+    val metaModifier = if (reserveTitleLines) {
+        Modifier.height(with(LocalDensity.current) { TenseiType.cardMeta.lineHeight.toDp() })
+    } else Modifier
     // The stagger is capped so even deep-grid cards still get animation time
     // within the ~550ms intro window (an uncapped index could exceed it and
     // pop in instead of settling).
@@ -685,10 +706,11 @@ internal fun SearchPosterCard(
                     text = title,
                     style = TenseiType.cardTitle,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = titleModifier,
                 )
-                if (meta.isNotBlank()) {
+                if (reserveTitleLines || meta.isNotBlank()) {
                     Spacer(Modifier.height(Spacing.xxs))
                     Text(
                         text = meta,
@@ -696,6 +718,7 @@ internal fun SearchPosterCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = metaModifier,
                     )
                 }
             }

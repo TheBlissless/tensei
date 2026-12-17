@@ -1,7 +1,11 @@
 package com.blissless.tensei.ui.screens.search
 
+import android.content.Intent
+import android.speech.RecognizerIntent
 import com.blissless.tensei.ui.components.TenseiEmptyState
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -383,6 +387,39 @@ fun SearchScreen(
         recentSearches = recentStore.add(query)
     }
 
+    // Voice input uses Android/Google speech recognition (speech-to-text), which
+    // fills the search field with whatever was spoken. No RECORD_AUDIO permission
+    // is needed because the system/Google recognizer owns the microphone UI.
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spokenQuery = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (spokenQuery != null) {
+            filters = filters.copy(query = spokenQuery)
+            commitRecent(spokenQuery)
+            keyboardController?.hide()
+        }
+    }
+
+    fun startVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.search_voice_prompt))
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        if (intent.resolveActivity(context.packageManager) == null) {
+            context.longToast(context.getString(R.string.search_voice_unavailable))
+            return
+        }
+        runCatching { voiceSearchLauncher.launch(intent) }
+            .onFailure { context.longToast(context.getString(R.string.search_voice_unavailable)) }
+    }
+
     fun closeAndCommit() {
         if (filters.query.isNotBlank()) commitRecent(filters.query)
         keyboardController?.hide()
@@ -649,6 +686,7 @@ fun SearchScreen(
                 onQueryChange = { filters = filters.copy(query = it) },
                 onClear = { filters = filters.copy(query = "") },
                 onCancel = { closeAndCommit() },
+                onVoiceSearch = { startVoiceSearch() },
                 onSearchAction = {
                     if (filters.query.isNotBlank()) commitRecent(filters.query)
                     keyboardController?.hide()
