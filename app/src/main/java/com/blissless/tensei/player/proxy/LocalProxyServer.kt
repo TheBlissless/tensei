@@ -1,23 +1,22 @@
 package com.blissless.tensei.player.proxy
 
 import android.util.Log
+import com.blissless.tensei.util.ErrorHandler
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import okhttp3.OkHttpClient
-import okhttp3.Request as OkRequest
-import okhttp3.Response as OkResponse
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
-import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import com.blissless.tensei.util.ErrorHandler
+import okhttp3.Request as OkRequest
+import okhttp3.Response as OkResponse
 
 /**
  * Local HTTP proxy server that rewrites m3u8 playlists and forwards

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -47,18 +45,17 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.blissless.tensei.R
-import com.blissless.tensei.util.formatPlaybackTime
 import com.blissless.tensei.data.models.EpisodeStreams
 import com.blissless.tensei.data.models.EpisodeTimestamps
 import com.blissless.tensei.data.models.ServerInfo
 import com.blissless.tensei.data.models.SubtitleProfileData
 import com.blissless.tensei.data.models.SubtitleSettings
 import com.blissless.tensei.data.models.Timestamp
+import com.blissless.tensei.player.engine.ExoPlayerEngine
+import com.blissless.tensei.util.formatPlaybackTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
-import com.blissless.tensei.player.engine.ExoPlayerEngine
 
 @RequiresApi(Build.VERSION_CODES.R)
 @OptIn(UnstableApi::class)

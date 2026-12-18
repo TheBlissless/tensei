@@ -5,7 +5,6 @@ package com.blissless.tensei.extensions.manga
 import android.content.Context
 import android.util.Log
 import com.blissless.tensei.R
-import com.blissless.tensei.extensions.manga.index.NetworkExtensionStore
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CoroutineScope

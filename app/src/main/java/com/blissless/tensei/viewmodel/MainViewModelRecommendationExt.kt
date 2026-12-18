@@ -4,7 +4,6 @@ import androidx.lifecycle.viewModelScope
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.mal.MalMangaListEntry
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

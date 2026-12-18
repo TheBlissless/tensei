@@ -1,5 +1,6 @@
 package com.blissless.tensei.ui.screens.details
 
+// Extension functions on MainViewModel (defined in com.blissless.tensei.viewmodel)
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -58,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -75,35 +75,34 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.viewmodel.fetchKitsuRating
-import com.blissless.tensei.viewmodel.kitsuRatings
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.data.models.LocalAnimeEntry
 import com.blissless.tensei.data.models.TagData
-import com.blissless.tensei.ui.dialogs.AnimeRatingSheet
-import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
 import com.blissless.tensei.ui.components.DetailRailSkeleton
 import com.blissless.tensei.ui.components.DetailTextCardSkeleton
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
-import com.blissless.tensei.ui.theme.StatusLabels
+import com.blissless.tensei.ui.dialogs.AnimeRatingSheet
+import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
 import com.blissless.tensei.ui.screens.episode.RichEpisodeScreen
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.StatusLabels
+import com.blissless.tensei.viewmodel.MainViewModel
+import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
+import com.blissless.tensei.viewmodel.fetchKitsuRating
+import com.blissless.tensei.viewmodel.kitsuRatings
+import com.blissless.tensei.viewmodel.loadAvailableMagnetExtensions
+import com.blissless.tensei.viewmodel.setLocalAnimeStatus
+import com.blissless.tensei.viewmodel.toggleAniListFavorite
+import com.blissless.tensei.viewmodel.toggleOfflineFavorite
+import com.blissless.tensei.viewmodel.updateAnimeScore
+import com.blissless.tensei.viewmodel.updateAnimeStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
-// Extension functions on MainViewModel (defined in com.blissless.tensei.viewmodel)
-import com.blissless.tensei.viewmodel.loadAvailableMagnetExtensions
-import com.blissless.tensei.viewmodel.toggleAniListFavorite
-import com.blissless.tensei.viewmodel.toggleOfflineFavorite
-import com.blissless.tensei.viewmodel.setLocalAnimeStatus
-import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
-import com.blissless.tensei.viewmodel.updateAnimeStatus
-import com.blissless.tensei.viewmodel.updateAnimeScore
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable

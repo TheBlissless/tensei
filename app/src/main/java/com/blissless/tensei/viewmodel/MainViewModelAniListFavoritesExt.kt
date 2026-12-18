@@ -1,20 +1,19 @@
 package com.blissless.tensei.viewmodel
 
 import androidx.lifecycle.viewModelScope
-import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.mal.LoginProvider
+import com.blissless.tensei.data.anime.fetchUserActivity
+import com.blissless.tensei.data.anime.fetchUserFavorites
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MediaCoverImage
 import com.blissless.tensei.data.models.MediaTitle
 import com.blissless.tensei.data.models.UserFavoriteAnime
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import com.blissless.tensei.data.prefs.getLocalAnimeStatus
-import com.blissless.tensei.data.anime.fetchUserFavorites
 import com.blissless.tensei.data.prefs.isAniListFavorite
-import com.blissless.tensei.data.anime.fetchUserActivity
 import com.blissless.tensei.data.prefs.saveAniListFavorites
 import com.blissless.tensei.data.prefs.toggleAniListFavorite
+import com.blissless.tensei.mal.LoginProvider
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * AniList favorites and user-activity logic for [MainViewModel].

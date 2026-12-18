@@ -3,6 +3,7 @@ package com.blissless.tensei.mal
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import androidx.core.net.toUri
 import com.blissless.tensei.BuildConfig
 import com.blissless.tensei.network.Endpoints
 import kotlinx.coroutines.Dispatchers
@@ -10,14 +11,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import androidx.core.net.toUri
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.time.Duration.Companion.milliseconds
 
 class MalApiService(context: Context) {

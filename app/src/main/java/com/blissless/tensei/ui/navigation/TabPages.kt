@@ -2,16 +2,15 @@ package com.blissless.tensei.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.mal.LoginProvider
+import com.blissless.tensei.ui.screens.airing.ScheduleScreen
 import com.blissless.tensei.ui.screens.explore.AnimeScreen
 import com.blissless.tensei.ui.screens.explore.MangaScreen
 import com.blissless.tensei.ui.screens.home.HomeScreen
-import com.blissless.tensei.ui.screens.airing.ScheduleScreen
 import com.blissless.tensei.viewmodel.MainViewModel
 
 /**

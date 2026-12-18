@@ -1,6 +1,9 @@
 package com.blissless.tensei.player.skip
 
 import android.content.Context
+import com.blissless.tensei.data.models.EpisodeTimestamps
+import com.blissless.tensei.data.models.Timestamp
+import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -9,9 +12,6 @@ import kotlinx.serialization.json.Json
 import java.net.URL
 import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
-import com.blissless.tensei.data.models.EpisodeTimestamps
-import com.blissless.tensei.data.models.Timestamp
-import com.blissless.tensei.util.ErrorHandler
 
 /**
  * Service for fetching skip timestamps from multiple sources.

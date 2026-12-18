@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -51,6 +54,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.blissless.tensei.MainActivity
 import com.blissless.tensei.R
+import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -62,10 +66,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
-import androidx.core.content.edit
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.scale
-import com.blissless.tensei.util.ErrorHandler
 
 private const val PREFS_NAME = "airing_schedule_widget"
 private const val ANILIST_PREFS = "anilist_prefs"

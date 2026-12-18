@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.blissless.tensei.data.models.MangaChapter
 import com.blissless.tensei.data.models.MangaTrack
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 class MangaTrackManager(context: Context) {
 

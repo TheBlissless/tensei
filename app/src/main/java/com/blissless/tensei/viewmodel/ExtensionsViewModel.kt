@@ -7,14 +7,27 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.blissless.tensei.R
+import com.blissless.tensei.extensions.Extension
+import com.blissless.tensei.extensions.ExtensionDetector
+import com.blissless.tensei.extensions.repo.Repo
+import com.blissless.tensei.extensions.repo.RepoExtension
+import com.blissless.tensei.extensions.repo.RepoKind
+import com.blissless.tensei.extensions.repo.RepoKindDetector
+import com.blissless.tensei.extensions.repo.parseRepoJson
+import com.blissless.tensei.extensions.repo.resolveApkUrl
+import com.blissless.tensei.extensions.repo.resolveIconUrl
+import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,19 +44,6 @@ import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
-import androidx.core.content.edit
-import android.graphics.BitmapFactory
-import com.blissless.tensei.R
-import com.blissless.tensei.util.ErrorHandler
-import com.blissless.tensei.extensions.Extension
-import com.blissless.tensei.extensions.ExtensionDetector
-import com.blissless.tensei.extensions.repo.Repo
-import com.blissless.tensei.extensions.repo.RepoExtension
-import com.blissless.tensei.extensions.repo.RepoKind
-import com.blissless.tensei.extensions.repo.RepoKindDetector
-import com.blissless.tensei.extensions.repo.parseRepoJson
-import com.blissless.tensei.extensions.repo.resolveApkUrl
-import com.blissless.tensei.extensions.repo.resolveIconUrl
 
 data class ExtensionsUiState(
     val isLoading: Boolean = true,

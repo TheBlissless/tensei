@@ -7,8 +7,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.blissless.tensei.data.models.SubtitleProfileData
 import com.blissless.tensei.data.models.EpisodeTimestamps
+import com.blissless.tensei.data.models.SubtitleProfileData
 import com.blissless.tensei.player.engine.EmbeddedSubtitleTrack
 import kotlinx.coroutines.Job
 

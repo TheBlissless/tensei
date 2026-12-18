@@ -1,7 +1,5 @@
 package com.blissless.tensei.ui.screens.player
 
-import com.blissless.tensei.R
-import com.blissless.tensei.ui.theme.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blissless.tensei.R
+import com.blissless.tensei.ui.theme.Spacing
 
 /**
  * Reusable UI components for the Subtitle Settings dialog.

@@ -23,14 +23,14 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.cacheTmdbEpisodes
 import com.blissless.tensei.viewmodel.clearPlaybackPosition
 import com.blissless.tensei.viewmodel.fetchTmdbEpisodes
-import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
 import com.blissless.tensei.viewmodel.getCacheDataSourceFactory
+import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
 import com.blissless.tensei.viewmodel.savePlaybackPosition
 import com.blissless.tensei.viewmodel.setAutoPlayNextEpisode
+import com.blissless.tensei.viewmodel.setSupportsPiP
 import com.blissless.tensei.viewmodel.setSwipeBrightness
 import com.blissless.tensei.viewmodel.setSwipeSwap
 import com.blissless.tensei.viewmodel.setSwipeVolume
-import com.blissless.tensei.viewmodel.setSupportsPiP
 import com.blissless.tensei.viewmodel.updateAnimeProgress
 
 /**

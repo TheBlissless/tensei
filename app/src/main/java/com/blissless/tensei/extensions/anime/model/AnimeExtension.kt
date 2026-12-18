@@ -2,7 +2,6 @@ package com.blissless.tensei.extensions.anime.model
 
 import android.graphics.drawable.Drawable
 import eu.kanade.tachiyomi.animesource.AnimeSource
-import eu.kanade.tachiyomi.animesource.AnimeSourceFactory
 
 /**
  * Sealed-class model for an Aniyomi-style anime extension.

@@ -6,7 +6,6 @@ import com.blissless.tensei.data.models.MangaDexAtHome
 import com.blissless.tensei.data.models.MangaDexMangaResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder

@@ -1,7 +1,5 @@
 package com.blissless.tensei.extensions.anime.model
 
-import com.blissless.tensei.extensions.anime.model.AnimeExtension
-
 /**
  * Result of attempting to load a single extension APK.
  *

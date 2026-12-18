@@ -1,7 +1,5 @@
 package com.blissless.tensei.data.models
 
-import kotlinx.serialization.Serializable
-
 // Stream-selection models: available servers, qualities and resolved episode
 // streams shown in the player UI.
 

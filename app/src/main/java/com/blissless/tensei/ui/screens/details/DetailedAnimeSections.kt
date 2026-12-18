@@ -30,8 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeRelation
-import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.data.models.DetailedAnimeCharacterNode
+import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.data.models.DetailedAnimeStaffEdge
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.ui.components.RelatedMediaCard

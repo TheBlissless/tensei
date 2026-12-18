@@ -4,14 +4,11 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.util.Log
 import android.view.WindowManager
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -19,20 +16,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.blissless.tensei.R
+import com.blissless.tensei.player.engine.EmbeddedSubtitleTrack
+import com.blissless.tensei.player.engine.ExoPlayerEngine
+import com.blissless.tensei.player.engine.PlayerEngine
+import com.blissless.tensei.player.engine.SubtitleConfig
 import com.blissless.tensei.player.skip.AnimeSkipService
-import com.blissless.tensei.data.models.EpisodeStreams
-import com.blissless.tensei.data.models.EpisodeTimestamps
-import com.blissless.tensei.data.models.ServerInfo
 import com.blissless.tensei.util.longToast
 import com.blissless.tensei.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
-import com.blissless.tensei.player.engine.EmbeddedSubtitleTrack
-import com.blissless.tensei.player.engine.ExoPlayerEngine
-import com.blissless.tensei.player.engine.PlayerEngine
-import com.blissless.tensei.player.engine.SubtitleConfig
 
 /**
  * Side-effect host for the player engine: the engine lifecycle listener,

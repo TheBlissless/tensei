@@ -7,16 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import com.blissless.tensei.ui.theme.Radius
-import com.blissless.tensei.ui.theme.Spacing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
@@ -47,11 +45,13 @@ import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.ui.components.AnimeCardBounds
 import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.TenseiScrimChip
-import com.blissless.tensei.ui.theme.statusColor
+import com.blissless.tensei.ui.components.easeOutCubic
+import com.blissless.tensei.ui.theme.Radius
+import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.ratingColorOnArtwork
+import com.blissless.tensei.ui.theme.statusColor
 import java.util.Locale
 import kotlin.math.absoluteValue
-import com.blissless.tensei.ui.components.easeOutCubic
 
 // Poster cards (with shared-element transform) for the explore category
 // lists.

@@ -1,113 +1,81 @@
 package com.blissless.tensei.ui.screens.manga
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
-import android.view.Surface
-import android.view.View
-import android.view.Window
-import androidx.activity.ComponentDialog
-import androidx.activity.OnBackPressedCallback
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.toSize
-import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaChapter
-import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.countDistinctChapters
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.highlightAccentColor
-import com.blissless.tensei.viewmodel.clearMangaChapterImagesCache
-import com.blissless.tensei.viewmodel.cancelChapterImageLoad
-import com.blissless.tensei.viewmodel.cancelMangaChapterLoad
-import com.blissless.tensei.viewmodel.fetchMangaDetail
-import com.blissless.tensei.viewmodel.flushMangaSync
-import com.blissless.tensei.viewmodel.hasLoadedMangaChapters
-import com.blissless.tensei.viewmodel.isLoadingMangaChapters
-import com.blissless.tensei.viewmodel.loadChapterImages
-import com.blissless.tensei.viewmodel.loadMangaChapters
-import com.blissless.tensei.viewmodel.mangaChapterImages
-import com.blissless.tensei.viewmodel.mangaChapterImagesError
-import com.blissless.tensei.viewmodel.mangaImageHeaders
-import com.blissless.tensei.viewmodel.mangaChapters
-import com.blissless.tensei.viewmodel.mangaTrackManager
-import com.blissless.tensei.viewmodel.onMangaScrollProgress
-import com.blissless.tensei.viewmodel.prefetchMangaChapterImages
-import com.blissless.tensei.viewmodel.refreshMangaTracking
-import com.blissless.tensei.viewmodel.selectedExtensionAuthority
-import com.blissless.tensei.viewmodel.mangaSourceMethod
-import com.blissless.tensei.viewmodel.defaultExternalMangaExtension
-import com.blissless.tensei.viewmodel.setMangaAutoAdvance
-import com.blissless.tensei.viewmodel.setMangaFullscreen
-import com.blissless.tensei.viewmodel.setMangaPageIndicator
-import com.blissless.tensei.viewmodel.setMangaReaderMode
-import com.blissless.tensei.viewmodel.setMangaLockRotation
-import com.blissless.tensei.viewmodel.updateMangaChapterPages
-import com.blissless.tensei.viewmodel.updateMangaScrollProgress
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
-import okhttp3.Headers
 
 // The chapter list sheet: grouped chapters with header, search bar and rows.
 
@@ -264,93 +232,109 @@ fun MangaChapterListWithGroups(
             }
             val groupKey = filteredGroups[targetGroupIndex].first
             val groupList = filteredGroups[targetGroupIndex].second
-            val targetChapterTitle = chapters.getOrNull(nextChapterToRead)?.title ?: "?"
             // Let the list finish its first layout before jumping.
             delay(100)
-            // LazyColumn item index: 0=header, 1=search, then one item per group.
-            val targetItem = targetGroupIndex + 2
             val rowInGroup = groupList.indexOfFirst { it.first == nextChapterToRead }
             if (rowInGroup < 0) {
                 android.util.Log.w("MangaChapterList", "AUTOSCROLL row not found in group $groupKey for index $nextChapterToRead")
                 return@LaunchedEffect
             }
-            // If the target group is already on screen (the user is already near it,
-            // e.g. in the early chapters), don't jump at all — just mark it settled.
-            val alreadyVisible = listState.layoutInfo.visibleItemsInfo.any { info ->
-                info.index == targetItem &&
-                    info.offset >= listState.layoutInfo.viewportStartOffset &&
-                    info.offset + info.size <= listState.layoutInfo.viewportEndOffset
+
+            fun groupItem() = listState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                info.key == "chapter_group_$groupKey"
             }
+
+            val layoutInfo = listState.layoutInfo
+            val visibleGroup = groupItem()
+            // If the target group is already comfortably on screen, don't jump at all.
+            val alreadyVisible = visibleGroup != null &&
+                visibleGroup.offset >= layoutInfo.viewportStartOffset &&
+                visibleGroup.offset + visibleGroup.size <= layoutInfo.viewportEndOffset
             if (alreadyVisible) {
                 autoScrollSettled = true
                 return@LaunchedEffect
             }
-            // Jump straight to the target chapter's group (instant, single frame — no
-            // scroll-down-then-scroll-back-up dance), then glide it to roughly the
-            // vertical center. The target row sits inside the auto-expanded group, so
-            // measure the group's REAL viewport offset and size, then derive the row's
-            // offset from the measured group height (header + N rows). contentPadding is
-            // already included in the measured offset, so the centering is accurate.
+
+            // Jump straight to the target chapter's group, then glide it to roughly the
+            // vertical center. Measure the real group offset/size and derive the row
+            // position from the measured group height.
             autoScrollSettled = true
-            listState.scrollToItem(targetItem)
+            val approxIndex = filteredGroups.indexOfFirst { it.first == groupKey } + 1 // +1 for progress item
+            listState.scrollToItem(approxIndex.coerceAtLeast(0))
+
             // Wait until the jump is reflected in the layout before measuring.
             var attempts = 0
-            while (attempts < 10 && listState.layoutInfo.visibleItemsInfo.none { it.index == targetItem }) {
+            while (attempts < 10 && groupItem() == null) {
                 attempts++
                 delay(16)
             }
-            val layoutInfo = listState.layoutInfo
-            val viewportHeight = layoutInfo.viewportSize.height
-            val groupItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetItem }
-            if (viewportHeight <= 0 || groupItem == null) {
-                android.util.Log.w("MangaChapterList", "AUTOSCROLL measure failed viewport=$viewportHeight item=${groupItem?.index}")
+            val settledLayout = listState.layoutInfo
+            val targetItem = groupItem() ?: run {
+                android.util.Log.w("MangaChapterList", "AUTOSCROLL measure failed: group $groupKey not visible after jump")
                 return@LaunchedEffect
             }
+            val settledViewportHeight = settledLayout.viewportSize.height
+            if (settledViewportHeight <= 0) return@LaunchedEffect
             val rowHeightPx = with(listDensity) { MangaChapterRowHeightDp.toPx() }
             // Non-row portion of the group (header + padding) comes straight from the
             // MEASURED group height, so a wrong header constant can't throw it off.
-            val nonRowHeightPx = (groupItem.size - groupList.size * rowHeightPx).coerceAtLeast(0f)
+            val nonRowHeightPx = (targetItem.size - groupList.size * rowHeightPx).coerceAtLeast(0f)
             val rowCenterInGroup = nonRowHeightPx + rowInGroup * rowHeightPx + rowHeightPx / 2f
-            // scrollBy() is forward-positive: content moves UP the screen as delta grows, so
-            // to bring the row center UP to the viewport center we scroll forward by the
-            // row's current distance below center. Clamp to >= 0: a target that is already
-            // above center (early chapters, right after the jump) is fine where it is, and
-            // scrolling backward to "center" it made the list lurch up over the header.
-            val delta = ((groupItem.offset + rowCenterInGroup) - viewportHeight / 2f).coerceAtLeast(0f)
+            // Center within the visible list area (below the fixed top bar + search).
+            val visibleCenter = settledViewportHeight / 2f
+            val delta = ((targetItem.offset + rowCenterInGroup) - visibleCenter).coerceAtLeast(0f)
             if (delta > 0f) listState.animateScrollBy(delta)
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = statusBarPadding.calculateTopPadding() + 12.dp,
-                bottom = statusBarPadding.calculateBottomPadding() + 12.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
         ) {
-            item(key = "header") {
-                MangaChapterListHeader(
-                    mangaTitle = mangaTitle,
-                    readCount = readCount,
-                    totalCount = totalCount,
-                    progress = progress,
-                    nextChapterToRead = nextChapterToRead,
-                    chapters = chapters,
-                    onContinueReading = onContinueReading ?: {
-                        if (nextChapterToRead in chapters.indices) onChapterClick(nextChapterToRead)
-                    },
-                    onBack = onBack
+            // Fixed top: back + title + read progress (stays visible while scrolling).
+            MangaChapterTopBar(
+                mangaTitle = mangaTitle,
+                readCount = readCount,
+                totalCount = totalCount,
+                progress = progress,
+                onBack = onBack,
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = statusBarPadding.calculateTopPadding() + 12.dp,
+                    bottom = 8.dp
                 )
-            }
+            )
 
-            item(key = "search") {
-                MangaChapterSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it }
-                )
-            }
+            // Fixed search: always reachable in long chapter lists.
+            MangaChapterSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+            )
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp,
+                    bottom = statusBarPadding.calculateBottomPadding() + 12.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Scrolls with content (useful on entry, but shouldn't eat space permanently).
+                item(key = "progress") {
+                    MangaChapterProgressCard(
+                        progress = progress,
+                        nextChapterToRead = nextChapterToRead,
+                        chapters = chapters,
+                        onContinueReading = onContinueReading ?: {
+                            if (nextChapterToRead in chapters.indices) onChapterClick(nextChapterToRead)
+                        }
+                    )
+                }
 
             if (filteredGroups.isEmpty() && searchQuery.isNotBlank()) {
                 item(key = "no_results") {
@@ -368,9 +352,9 @@ fun MangaChapterListWithGroups(
                     }
                 }
             } else {
-                filteredGroups.forEachIndexed { index, (groupKey, groupList) ->
+                filteredGroups.forEachIndexed { _, (groupKey, groupList) ->
                     val containsTarget = groupList.any { it.first == nextChapterToRead }
-                    item(key = "chapter_group_$index") {
+                    item(key = "chapter_group_$groupKey") {
                         MangaChapterGroup(
                             groupKey = groupKey,
                             groupChapters = groupList,
@@ -385,139 +369,159 @@ fun MangaChapterListWithGroups(
         }
     }
 }
+}
 
 
 @Composable
-private fun MangaChapterListHeader(
+private fun MangaChapterTopBar(
     mangaTitle: String?,
     readCount: Int,
     totalCount: Int,
     progress: Float,
-    nextChapterToRead: Int,
-    chapters: List<MangaChapter>,
-    onContinueReading: () -> Unit,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // Title row — manga name on the left, progress ring docked top right.
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
-            ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
-                Column {
-                    Text(
-                        text = mangaTitle?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.reader_chapters),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.reader_read_count, readCount, totalCount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
             }
-
-            // Circular progress ring, top right
-            Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.size(44.dp),
-                    strokeWidth = 3.dp,
-                    color = highlightAccentColor(),
-                    trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+            Column {
+                Text(
+                    text = mangaTitle?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.reader_chapters),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${(progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = highlightAccentColor(),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    text = stringResource(R.string.reader_read_count, readCount, totalCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Progress section — linear bar + continue button on the shared glass
-        // card recipe (translucent surface + hairline rim), like the schedule
-        // timeline cards.
-        Surface(
-            shape = Radius.cardShape,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Linear progress bar
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(
-                                Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
-                                RoundedCornerShape(2.dp)
-                            )
-                    )
-                }
-
-                // nextChapterToRead is an index into `chapters` (which may include
-                // non-positive extras that totalCount ignores), so gate on the index
-                // range rather than comparing it against the distinct chapter count.
-                if (nextChapterToRead in chapters.indices) {
-                    Spacer(Modifier.width(14.dp))
-                    val continueAccent = highlightAccentColor()
-                    FilledTonalButton(
-                        onClick = onContinueReading,
-                        shape = Radius.controlShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = continueAccent.copy(alpha = 0.14f),
-                            contentColor = continueAccent
-                        )
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        val nextChapterDisplay = chapters.getOrNull(nextChapterToRead)?.let { extractChapterNum(it.title) }
-                            ?: "${nextChapterToRead + 1}"
-                        Text(stringResource(R.string.reader_chapter_short, nextChapterDisplay), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+        Box(contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.size(44.dp),
+                strokeWidth = 3.dp,
+                color = highlightAccentColor(),
+                trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+            )
+            Text(
+                text = "${(progress * 100).toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = highlightAccentColor(),
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
         }
     }
 }
 
 
 @Composable
+private fun MangaChapterProgressCard(
+    progress: Float,
+    nextChapterToRead: Int,
+    chapters: List<MangaChapter>,
+    onContinueReading: () -> Unit
+) {
+    val accent = highlightAccentColor()
+    Surface(
+        shape = Radius.cardShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.tertiary
+                                )
+                            ),
+                            RoundedCornerShape(2.dp)
+                        )
+                )
+            }
+
+            // nextChapterToRead is an index into `chapters` (which may include
+            // non-positive extras that totalCount ignores), so gate on the index
+            // range rather than comparing it against the distinct chapter count.
+            if (nextChapterToRead in chapters.indices) {
+                Spacer(Modifier.width(14.dp))
+                FilledTonalButton(
+                    onClick = onContinueReading,
+                    shape = Radius.controlShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = accent.copy(alpha = 0.14f),
+                        contentColor = accent
+                    )
+                ) {
+                    Icon(
+                        Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    val nextChapterDisplay = chapters.getOrNull(nextChapterToRead)
+                        ?.let { extractChapterNum(it.title) }
+                        ?: "${nextChapterToRead + 1}"
+                    Text(
+                        stringResource(R.string.reader_chapter_short, nextChapterDisplay),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MangaChapterSearchBar(
     query: String,
-    onQueryChange: (String) -> Unit
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val accent = highlightAccentColor()
     val isTyping = query.isNotEmpty()
@@ -531,7 +535,7 @@ private fun MangaChapterSearchBar(
     )
 
     Surface(
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = modifier.fillMaxWidth().height(44.dp),
         shape = Radius.controlShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
         border = BorderStroke(1.dp, borderColor)

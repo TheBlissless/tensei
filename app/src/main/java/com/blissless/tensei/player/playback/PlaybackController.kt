@@ -16,8 +16,8 @@ import com.blissless.tensei.viewmodel.clearAnimeExtensionStreamCaches
 import com.blissless.tensei.viewmodel.fetchExtensionHosterVideos
 import com.blissless.tensei.viewmodel.fetchMagnetForEpisode
 import com.blissless.tensei.viewmodel.fetchStreamUrlForEpisode
-import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
 import com.blissless.tensei.viewmodel.fetchTmdbEpisodes
+import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
 import com.blissless.tensei.viewmodel.getMagnetForEpisode
 import com.blissless.tensei.viewmodel.getPlaybackPosition
 import com.blissless.tensei.viewmodel.invalidateStreamCache

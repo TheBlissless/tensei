@@ -1,9 +1,7 @@
 package com.blissless.tensei.player.playback
 
-import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.QualityOption
 import com.blissless.tensei.data.models.ServerInfo
-import com.blissless.tensei.viewmodel.MainViewModel
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 

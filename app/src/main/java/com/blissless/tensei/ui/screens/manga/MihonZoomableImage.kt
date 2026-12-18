@@ -33,9 +33,9 @@ import androidx.compose.ui.unit.toSize
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
-import okhttp3.Headers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import okhttp3.Headers
 
 /**
  * Tachiyomi/Mihon-inspired zoomable image wrapper (ported 1:1 from oni).

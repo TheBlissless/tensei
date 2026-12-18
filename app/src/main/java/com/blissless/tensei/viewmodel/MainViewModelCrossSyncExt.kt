@@ -1,17 +1,19 @@
 package com.blissless.tensei.viewmodel
 
-import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.data.models.MangaMedia
-import com.blissless.tensei.data.prefs.UserPreferences
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.viewModelScope
+import com.blissless.tensei.R
+import com.blissless.tensei.data.anime.deleteListEntry
+import com.blissless.tensei.data.models.MangaMedia
+import com.blissless.tensei.data.prefs.UserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,9 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.graphics.BitmapFactory
-import com.blissless.tensei.R
-import com.blissless.tensei.data.anime.deleteListEntry
 
 /** State of the cross-provider copy prompt. When [visible] is true, the UI shows an overlay
  * dialog asking the user to pick a copy direction. [markDoneOnDismiss] says whether dismissing

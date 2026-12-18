@@ -1,45 +1,12 @@
 package com.blissless.tensei.viewmodel
 
 import android.content.Intent
-import android.net.Uri
-import android.os.SystemClock
-import androidx.lifecycle.viewModelScope
-import com.blissless.tensei.mal.MalMangaListEntry
-import com.blissless.tensei.mal.LoginProvider
-import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.R
 import com.blissless.tensei.data.manga.MangaDexManager
 import com.blissless.tensei.data.manga.MangaRepository
 import com.blissless.tensei.data.manga.MangaTrackManager
-import com.blissless.tensei.extensions.manga.MangaExtensionManager
-import com.blissless.tensei.extensions.manga.MangaSourceApi
-import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import com.blissless.tensei.data.models.MangaActivityNode
-import com.blissless.tensei.data.models.MangaChapter
-import com.blissless.tensei.data.models.MangaDetail
-import com.blissless.tensei.data.models.MangaExploreMedia
-import com.blissless.tensei.data.models.MangaFavorite
-import com.blissless.tensei.data.models.MangaMedia
-import com.blissless.tensei.data.models.MangaTrack
-import com.blissless.tensei.data.models.chapterBaseNumber
-import com.blissless.tensei.data.models.countDistinctChapters
-import com.blissless.tensei.data.models.MangaCharacterNode
-import com.blissless.tensei.data.models.MangaStaffEdge
-import com.blissless.tensei.data.models.MangaRelation
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
-import org.json.JSONObject
 
 // Manga extension state: installed-extension models, repository/manager
 // accessors, discovery, selection and selection restore.

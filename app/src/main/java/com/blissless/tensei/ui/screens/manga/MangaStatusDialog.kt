@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import com.blissless.tensei.ui.theme.Spacing
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -52,9 +51,10 @@ import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.StatusButton
-import com.blissless.tensei.ui.theme.MangaStatusLabels
-import com.blissless.tensei.ui.theme.tenseiColors
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
+import com.blissless.tensei.ui.theme.MangaStatusLabels
+import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.tenseiColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

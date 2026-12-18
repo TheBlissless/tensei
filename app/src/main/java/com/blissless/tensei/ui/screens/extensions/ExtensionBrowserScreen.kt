@@ -44,13 +44,13 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
+import com.blissless.tensei.extensions.repo.ExtensionType
+import com.blissless.tensei.extensions.repo.RepoExtension
+import com.blissless.tensei.extensions.repo.resolveIconUrl
 import com.blissless.tensei.ui.components.TenseiSearchField
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.highlightAccentColor
-import com.blissless.tensei.extensions.repo.ExtensionType
-import com.blissless.tensei.extensions.repo.RepoExtension
-import com.blissless.tensei.extensions.repo.resolveIconUrl
 import com.blissless.tensei.viewmodel.RepoState
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.IBinder
 import android.util.Log
-import com.blissless.tensei.extensions.Extension
 
 /**
  * Foreground service that receives the result callback for

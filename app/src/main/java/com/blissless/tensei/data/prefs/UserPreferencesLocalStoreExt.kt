@@ -1,19 +1,8 @@
 package com.blissless.tensei.data.prefs
 
-import android.content.Context
-import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.blissless.tensei.data.models.LocalAnimeEntry
 import com.blissless.tensei.data.models.StoredFavorite
-import com.blissless.tensei.data.models.SubtitleProfileData
-import com.blissless.tensei.data.models.SubtitleSettings
-import com.blissless.tensei.ui.theme.ColorMode
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
-import androidx.core.content.edit
-import com.blissless.tensei.data.anime.json
 
 // Local (offline) stores inside UserPreferences: offline favorites (with
 // AniList favorites mirror), local anime status/progress, and full user-data

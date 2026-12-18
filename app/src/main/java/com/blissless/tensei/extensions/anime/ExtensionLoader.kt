@@ -8,13 +8,13 @@ import android.content.pm.Signature
 import android.os.Build
 import android.util.Log
 import com.blissless.tensei.extensions.ANIME_EXTENSION_FEATURE
+import com.blissless.tensei.extensions.ChildFirstPathClassLoader
 import com.blissless.tensei.extensions.EXTENSION_FEATURE
 import com.blissless.tensei.extensions.METADATA_ANIME_NSFW
 import com.blissless.tensei.extensions.METADATA_ANIME_SOURCE_CLASS
 import com.blissless.tensei.extensions.METADATA_NSFW
 import com.blissless.tensei.extensions.METADATA_SOURCE_CLASS
 import com.blissless.tensei.extensions.METADATA_SOURCE_FACTORY
-import com.blissless.tensei.extensions.anime.TrustAnimeExtension
 import com.blissless.tensei.extensions.anime.model.AnimeExtension
 import com.blissless.tensei.extensions.anime.model.AnimeLoadResult
 import eu.kanade.tachiyomi.animesource.AnimeSource
@@ -28,7 +28,6 @@ import uy.kohesive.injekt.api.fullType
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import com.blissless.tensei.extensions.ChildFirstPathClassLoader
 
 /**
  * Aniyomi-style extension loader.

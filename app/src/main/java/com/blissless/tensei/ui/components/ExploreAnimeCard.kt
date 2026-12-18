@@ -42,7 +42,6 @@ import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
-import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.artworkGradient
 import com.blissless.tensei.ui.theme.statusColor
 import com.blissless.tensei.ui.theme.tenseiColors

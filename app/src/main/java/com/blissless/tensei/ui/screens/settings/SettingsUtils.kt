@@ -1,9 +1,5 @@
 package com.blissless.tensei.ui.screens.settings
 
-import com.blissless.tensei.util.compareVersions
-
-import android.content.Context
-
 /**
  * Utility functions for the Settings screen.
  *

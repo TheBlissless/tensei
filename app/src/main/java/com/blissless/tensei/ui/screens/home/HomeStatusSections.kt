@@ -30,14 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,17 +43,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
-import com.blissless.tensei.data.models.ContinueWatchingEntry
 import com.blissless.tensei.data.models.MangaMedia
-import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeAnimeHorizontalList
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.SectionHeader
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.screens.status.StatusListScreen
+import com.blissless.tensei.viewmodel.MainViewModel
 
 /**
  * The five anime and five manga status-list sections of the home screen —

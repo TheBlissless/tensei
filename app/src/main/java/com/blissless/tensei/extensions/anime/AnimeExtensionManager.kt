@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.blissless.tensei.extensions.anime.model.AnimeExtension
 import com.blissless.tensei.extensions.anime.model.AnimeLoadResult
-import com.blissless.tensei.extensions.anime.AnimeExtensionLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import com.blissless.tensei.viewmodel.ExtensionsViewModel
 
 /**
  * Singleton manager for Aniyomi-style extensions.

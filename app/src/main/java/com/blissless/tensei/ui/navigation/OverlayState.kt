@@ -1,6 +1,5 @@
 package com.blissless.tensei.ui.navigation
 
-import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaMedia
 

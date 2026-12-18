@@ -7,9 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
-import com.blissless.tensei.extensions.anime.AnimeExtensionInstallService
 import java.io.File
-import com.blissless.tensei.extensions.Extension
 
 /**
  * Extension APK installer with multiple installer backends.

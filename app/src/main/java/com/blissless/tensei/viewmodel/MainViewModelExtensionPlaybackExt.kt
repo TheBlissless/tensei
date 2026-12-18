@@ -1,32 +1,21 @@
 package com.blissless.tensei.viewmodel
 
 import android.util.Log
-import androidx.lifecycle.viewModelScope
-import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
-import com.blissless.tensei.data.models.CachedExtensionStream
-import com.blissless.tensei.data.models.CachedHoster
-import com.blissless.tensei.data.models.CachedTrack
-import com.blissless.tensei.data.models.CachedVideo
 import com.blissless.tensei.player.proxy.LocalProxyServer
+import com.blissless.tensei.util.ErrorHandler
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
-import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.Headers
-import okhttp3.OkHttpClient
-import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.flow.MutableStateFlow
-import com.blissless.tensei.viewmodel.ExtensionStreamResult
+import kotlinx.coroutines.withContext
 
 /**
  * Extension playback logic for [MainViewModel].

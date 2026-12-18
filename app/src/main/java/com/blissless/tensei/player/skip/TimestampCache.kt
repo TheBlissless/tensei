@@ -2,11 +2,11 @@ package com.blissless.tensei.player.skip
 
 import android.content.Context
 import android.content.SharedPreferences
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import androidx.core.content.edit
 import com.blissless.tensei.data.models.EpisodeTimestamps
 import com.blissless.tensei.data.models.Timestamp
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Local cache for storing computed OP/ED timestamps.

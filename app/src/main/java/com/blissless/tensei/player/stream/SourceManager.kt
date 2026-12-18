@@ -2,8 +2,8 @@ package com.blissless.tensei.player.stream
 
 import android.content.Context
 import android.util.Log
-import com.blissless.tensei.extensions.anime.AnimeExtensionManager
 import com.blissless.tensei.extensions.ExtensionDetector
+import com.blissless.tensei.extensions.anime.AnimeExtensionManager
 import com.blissless.tensei.extensions.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.Hoster

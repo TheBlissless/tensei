@@ -1,9 +1,6 @@
 package com.blissless.tensei.viewmodel
 
 import android.content.Context
-import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.data.models.CachedExtensionStream
-import okhttp3.OkHttpClient
 import com.blissless.tensei.data.cache.cacheExtensionStream
 import com.blissless.tensei.data.cache.clearAllExtensionStreamCaches
 import com.blissless.tensei.data.cache.clearAnimeExtensionStreamCaches
@@ -15,6 +12,8 @@ import com.blissless.tensei.data.cache.invalidateExtensionStreamCache
 import com.blissless.tensei.data.cache.invalidateStreamCache
 import com.blissless.tensei.data.cache.removeContinueWatchingEntry
 import com.blissless.tensei.data.cache.savePlaybackPosition
+import com.blissless.tensei.data.models.CachedExtensionStream
+import okhttp3.OkHttpClient
 
 /**
  * Cache and playback-position passthroughs for [MainViewModel].

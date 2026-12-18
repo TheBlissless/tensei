@@ -1,19 +1,15 @@
 package com.blissless.tensei.viewmodel
 
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.viewModelScope
 import com.blissless.tensei.MainActivity
-import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.widget.AiringScheduleWidget
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import com.blissless.tensei.data.cache.initializeVideoCache
+import com.blissless.tensei.widget.AiringScheduleWidget
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Settings-related passthroughs for [MainViewModel].

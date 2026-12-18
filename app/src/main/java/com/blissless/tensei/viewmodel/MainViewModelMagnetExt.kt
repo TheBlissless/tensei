@@ -2,7 +2,6 @@ package com.blissless.tensei.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope
-import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.torrent.MagnetData
 import com.blissless.tensei.torrent.MagnetExtensionClient

@@ -7,8 +7,6 @@ import com.blissless.tensei.extensions.manga.index.NetworkLegacyExtension
 import com.blissless.tensei.extensions.manga.index.NetworkLegacyExtensionRepo
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
-import java.io.ByteArrayInputStream
-import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromByteArray
@@ -16,6 +14,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import java.io.ByteArrayInputStream
+import java.util.zip.GZIPInputStream
 
 /**
  * Fetches and decodes a single Mihon-compatible extension index. Accepts any repo URL such as

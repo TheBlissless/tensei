@@ -44,10 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import com.blissless.tensei.ui.components.StaffEdgeJobText
-import com.blissless.tensei.ui.components.StaffJobLinesUnlimited
-import com.blissless.tensei.ui.components.RelatedMediaCard
-import com.blissless.tensei.ui.components.asRelatedMedia
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,18 +51,22 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaCharacterNode
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.MangaRelation
 import com.blissless.tensei.data.models.MangaStaffEdge
-import com.blissless.tensei.viewmodel.fetchMangaAllCharacters
+import com.blissless.tensei.ui.components.RelatedMediaCard
+import com.blissless.tensei.ui.components.StaffEdgeJobText
+import com.blissless.tensei.ui.components.StaffJobLinesUnlimited
+import com.blissless.tensei.ui.components.asRelatedMedia
+import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.cachedMangaRecommendations
 import com.blissless.tensei.viewmodel.cachedMangaRelations
+import com.blissless.tensei.viewmodel.fetchMangaAllCharacters
 import com.blissless.tensei.viewmodel.fetchMangaAllRecommendations
-import com.blissless.tensei.viewmodel.fetchMangaAllStaff
 import com.blissless.tensei.viewmodel.fetchMangaAllRelations
+import com.blissless.tensei.viewmodel.fetchMangaAllStaff
 import com.blissless.tensei.viewmodel.mangaDetailSource
 import kotlinx.coroutines.delay
 

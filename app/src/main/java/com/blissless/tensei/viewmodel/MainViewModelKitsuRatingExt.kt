@@ -1,7 +1,6 @@
 package com.blissless.tensei.viewmodel
 
 import androidx.lifecycle.viewModelScope
-import com.blissless.tensei.viewmodel.MainViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
