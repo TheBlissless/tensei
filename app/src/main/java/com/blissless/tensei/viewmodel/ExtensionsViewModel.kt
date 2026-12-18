@@ -106,6 +106,12 @@ class ExtensionsViewModel(application: Application) : AndroidViewModel(applicati
         createExtensionUpdateChannel()
         loadExtensions()
         loadSavedRepos()
+        // Match the Extensions screen startup behavior so manga repos are checked on app start too.
+        val mangaManager = com.blissless.tensei.extensions.manga.MangaExtensionManager.get(application)
+        viewModelScope.launch {
+            mangaManager.reload()
+            mangaManager.fetchAvailable()
+        }
     }
 
     private fun createExtensionUpdateChannel() {
