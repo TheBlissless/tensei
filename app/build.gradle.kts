@@ -4,7 +4,7 @@ import java.io.FileInputStream
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
 }
 
 // 1. Load the local.properties file
@@ -63,8 +63,8 @@ android {
             // R8 removes unused code and resources and the log calls listed in
             // proguard-rules.pro. Class names are kept there, so extensions,
             // JNI and crash reports are not affected by the renaming.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -185,7 +185,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.brotli)
     implementation(libs.okhttp.zstd)
-    implementation(libs.json)
     implementation(libs.injekt.core)
     implementation(libs.injekt.api)
     implementation(libs.kotlinx.serialization.json)

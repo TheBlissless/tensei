@@ -190,109 +190,108 @@ class MagnetExtensionClient(private val context: Context) {
     }
 
     private fun parseMagnets(jsonData: String, anilistId: Int): MagnetData {
-        return try {
-            val jsonObject = JSONObject(jsonData)
-            if (jsonObject.has("error")) {
-                Log.w(TAG, "parseMagnets: extension error: ${jsonObject.getString("error")}")
-                return MagnetData(emptyList(), false)
-            }
+        val obj = runCatching { JSONObject(jsonData) }.getOrNull()
+        if (obj != null) return parseMagnetsObject(obj)
 
-            if (jsonObject.has("episodes")) {
-                val episodesArray = jsonObject.optJSONArray("episodes")
-                if (episodesArray != null && episodesArray.length() > 0) {
-                    val episodes = mutableListOf<MagnetEpisode>()
-                    for (i in 0 until episodesArray.length()) {
-                        val epObj = episodesArray.optJSONObject(i)
-                        if (epObj != null) {
-                            val number = parseEpisodeNumber(epObj.optString("number", ""))
-                            if (number > 0) {
-                                episodes.add(MagnetEpisode(number, "", ""))
-                            }
-                        }
-                    }
-                    if (episodes.isNotEmpty()) {
-                        return MagnetData(episodes.sortedBy { it.episode }, false)
+        val arr = runCatching { JSONArray(jsonData) }.getOrNull()
+        if (arr != null) return parseMagnetsArray(arr)
+
+        Log.e(TAG, "parseMagnets: both object and array parse failed")
+        return MagnetData(emptyList(), false)
+    }
+
+    private fun parseMagnetsObject(jsonObject: JSONObject): MagnetData {
+        if (jsonObject.has("error")) {
+            Log.w(TAG, "parseMagnets: extension error: ${jsonObject.optString("error")}")
+            return MagnetData(emptyList(), false)
+        }
+
+        if (jsonObject.has("episodes")) {
+            val episodesArray = jsonObject.optJSONArray("episodes")
+            if (episodesArray != null && episodesArray.length() > 0) {
+                val episodes = mutableListOf<MagnetEpisode>()
+                for (i in 0 until episodesArray.length()) {
+                    val epObj = episodesArray.optJSONObject(i) ?: continue
+                    val number = parseEpisodeNumber(epObj.optString("number", ""))
+                    if (number > 0) {
+                        episodes.add(MagnetEpisode(number, "", ""))
                     }
                 }
-                Log.w(TAG, "parseMagnets: 'episodes' key present but no valid entries")
-                return MagnetData(emptyList(), false)
+                if (episodes.isNotEmpty()) {
+                    return MagnetData(episodes.sortedBy { it.episode }, false)
+                }
             }
+            Log.w(TAG, "parseMagnets: 'episodes' key present but no valid entries")
+            return MagnetData(emptyList(), false)
+        }
 
-            val episodes = mutableListOf<MagnetEpisode>()
-            val keys = jsonObject.keys()
-            var hasMultipleQualities = false
-            var keyCount = 0
+        val episodes = mutableListOf<MagnetEpisode>()
+        val keys = jsonObject.keys()
+        var hasMultipleQualities = false
 
-            while (keys.hasNext()) {
-                val epNum = keys.next()
-                val value = jsonObject.get(epNum)
-                keyCount++
+        while (keys.hasNext()) {
+            val epNum = keys.next()
+            val value = jsonObject.opt(epNum) ?: continue
+            val epNumber = parseEpisodeNumber(epNum)
 
-                val epNumber = parseEpisodeNumber(epNum)
-
-                if (value is JSONObject) {
+            when (value) {
+                is JSONObject -> {
                     hasMultipleQualities = true
-                    val qualityMap = value
-                    val qKeys = qualityMap.keys()
                     var bestQuality = ""
                     var bestMagnet = ""
-                    var qCount = 0
+                    val qKeys = value.keys()
                     while (qKeys.hasNext()) {
                         val q = qKeys.next()
-                        val magnet = qualityMap.getString(q)
-                        qCount++
+                        val magnet = if (value.opt(q) is String) value.optString(q, "") else ""
+                        if (magnet.isEmpty()) continue
                         val qNum = q.filter { it.isDigit() }.toIntOrNull() ?: 0
                         val bestNum = bestQuality.filter { it.isDigit() }.toIntOrNull() ?: 0
-                        if (qNum > bestNum) {
-                            bestQuality = q
-                            bestMagnet = magnet
-                        }
-                        if (bestQuality.isEmpty()) {
+                        if (bestQuality.isEmpty() || qNum > bestNum) {
                             bestQuality = q
                             bestMagnet = magnet
                         }
                     }
-                    episodes.add(MagnetEpisode(epNumber, bestMagnet, bestQuality))
-                } else if (value is String) {
+                    if (bestMagnet.isNotEmpty()) {
+                        episodes.add(MagnetEpisode(epNumber, bestMagnet, bestQuality))
+                    }
+                }
+                is String -> {
                     episodes.add(MagnetEpisode(epNumber, value, ""))
-                } else {
+                }
+                else -> {
                     Log.w(TAG, "parseMagnets: unexpected value type for key='$epNum': ${value.javaClass.name}")
                 }
             }
+        }
 
-            if (episodes.isEmpty()) {
-                Log.w(TAG, "parseMagnets: no valid episodes parsed, returning empty")
-                return MagnetData(emptyList(), false)
-            }
-            val isSingleTorrent = !hasMultipleQualities && episodes.size == 1
-            MagnetData(episodes.sortedBy { it.episode }, isSingleTorrent)
-        } catch (_: JSONException) {
-            try {
-                val jsonArray = JSONArray(jsonData)
-                if (jsonArray.length() == 0) {
-                    Log.w(TAG, "parseMagnets: empty JSON array")
-                    return MagnetData(emptyList(), false)
-                }
+        if (episodes.isEmpty()) {
+            Log.w(TAG, "parseMagnets: no valid episodes parsed, returning empty")
+            return MagnetData(emptyList(), false)
+        }
+        val isSingleTorrent = !hasMultipleQualities && episodes.size == 1
+        return MagnetData(episodes.sortedBy { it.episode }, isSingleTorrent)
+    }
 
-                val magnets = (0 until jsonArray.length()).mapNotNull { idx ->
-                    try {
-                        val m = jsonArray.getString(idx)
-                        m
-                    } catch (_: Exception) {
-                        Log.w(TAG, "parseMagnets: array[$idx] is not a string, skipping")
-                        null
-                    }
-                }
-                if (magnets.isEmpty()) {
-                    Log.w(TAG, "parseMagnets: no valid magnets in array")
-                    return MagnetData(emptyList(), false)
-                }
-                MagnetData(listOf(MagnetEpisode(0, magnets.first(), "")), true)
-            } catch (e2: Exception) {
-                Log.e(TAG, "parseMagnets: both object and array parse failed", e2)
-                MagnetData(emptyList(), false)
+    private fun parseMagnetsArray(jsonArray: JSONArray): MagnetData {
+        if (jsonArray.length() == 0) {
+            Log.w(TAG, "parseMagnets: empty JSON array")
+            return MagnetData(emptyList(), false)
+        }
+
+        val magnets = (0 until jsonArray.length()).mapNotNull { idx ->
+            val value = jsonArray.opt(idx)
+            if (value is String) {
+                value
+            } else {
+                Log.w(TAG, "parseMagnets: array[$idx] is not a string, skipping")
+                null
             }
         }
+        if (magnets.isEmpty()) {
+            Log.w(TAG, "parseMagnets: no valid magnets in array")
+            return MagnetData(emptyList(), false)
+        }
+        return MagnetData(listOf(MagnetEpisode(0, magnets.first(), "")), true)
     }
 
     /**

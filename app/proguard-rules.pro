@@ -50,7 +50,15 @@
 -dontwarn org.jsoup.**
 -dontwarn javax.annotation.**
 
-# ── 3. Code that the app reaches through reflection or JNI ──────────────────
+# ── 3. Code that the app reaches through reflection ──────────────────────────
+
+# Injekt (dependency injection): every call such as Injekt.get<Context>() or
+# Injekt.addSingleton(fullType<Json>(), ...) makes the compiler create a small
+# class whose generic signature ("extends FullTypeReference<Context>") is read
+# at run time. R8 must keep these classes apart. When it merges two of them
+# into one, the signature is lost and Injekt stops at start-up with
+# "TypeReference constructed without actual type information".
+-keep class * extends uy.kohesive.injekt.api.FullTypeReference { *; }
 
 # libtorrent4J: the native library calls the classes of org.libtorrent4j.swig
 # and reports its callbacks through classes it looks up by name.

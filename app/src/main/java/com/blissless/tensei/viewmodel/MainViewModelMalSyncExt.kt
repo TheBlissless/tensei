@@ -370,28 +370,38 @@ private fun encodePendingSyncs(syncs: Collection<MainViewModel.PendingSync>): St
     return array.toString()
 }
 
-private fun decodePendingSyncs(text: String): List<MainViewModel.PendingSync> {
+private fun decodePendingSyncs(text: String): List<MainViewModel.PendingSync> = try {
     val result = mutableListOf<MainViewModel.PendingSync>()
     val array = JSONArray(text)
     for (i in 0 until array.length()) {
-        val entry = array.getJSONObject(i)
+        val entry = array.optJSONObject(i) ?: continue
         val type = entry.optString("type")
-        val changes = entry.optJSONArray("changes")
-            ?.let { kinds -> (0 until kinds.length()).map { kinds.getString(it) }.toSet() }
-            ?: emptySet()
+        val changesArray = entry.optJSONArray("changes")
+        val changes = if (changesArray != null) {
+            buildSet {
+                for (j in 0 until changesArray.length()) {
+                    val value = changesArray.optString(j)
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+        } else {
+            emptySet()
+        }
         result += MainViewModel.PendingSync(
             type = type,
-            mediaId = entry.getInt("mediaId"),
-            malId = if (entry.isNull("malId")) null else entry.getInt("malId"),
-            status = if (entry.isNull("status")) null else entry.getString("status"),
-            progress = if (entry.isNull("progress")) null else entry.getInt("progress"),
-            score = if (entry.isNull("score")) null else entry.getInt("score"),
-            entryId = if (entry.isNull("entryId")) null else entry.getInt("entryId"),
-            favoriteAdded = if (entry.isNull("favoriteAdded")) null else entry.getBoolean("favoriteAdded"),
+            mediaId = entry.optInt("mediaId"),
+            malId = if (entry.isNull("malId")) null else entry.optInt("malId"),
+            status = if (entry.isNull("status")) null else entry.optString("status"),
+            progress = if (entry.isNull("progress")) null else entry.optInt("progress"),
+            score = if (entry.isNull("score")) null else entry.optInt("score"),
+            entryId = if (entry.isNull("entryId")) null else entry.optInt("entryId"),
+            favoriteAdded = if (entry.isNull("favoriteAdded")) null else entry.optBoolean("favoriteAdded"),
             changes = if (changes.isEmpty()) setOf(type) else changes,
         )
     }
-    return result
+    result
+} catch (_: Throwable) {
+    emptyList()
 }
 
 
