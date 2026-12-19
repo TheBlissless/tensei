@@ -1,10 +1,15 @@
 package com.blissless.tensei.ui.screens.manga
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,9 +22,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -133,22 +142,32 @@ internal fun ReaderChrome(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        onClick = onClose,
+                    Surface(
                         modifier = Modifier
-                            .size(52.dp)
-                            .background(ReaderChromeScrimStrong, CircleShape)
-                            .border(1.dp, GlassRim, CircleShape),
+                            .fillMaxHeight()
+                            .aspectRatio(1f),
+                        shape = CircleShape,
+                        color = ReaderChromeScrimStrong,
+                        border = BorderStroke(1.dp, GlassRim),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(onClick = onClose),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.common_back),
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
                     }
                     // Frosted-glass pill behind the titles so the manga name
                     // stays legible in vertical mode (and everywhere else)
@@ -156,6 +175,7 @@ internal fun ReaderChrome(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .padding(horizontal = 8.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = ReaderChromeScrimStrong,
@@ -163,9 +183,10 @@ internal fun ReaderChrome(
                     ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
                                 text = mangaTitle,
@@ -187,7 +208,11 @@ internal fun ReaderChrome(
                         }
                     }
                     // Symmetric spacer keeps the title centered.
-                    Spacer(modifier = Modifier.size(52.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(1f)
+                    )
                 }
             }
         }
@@ -200,8 +225,13 @@ internal fun ReaderChrome(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val badgeGap by animateDpAsState(
+                targetValue = if (visible) 8.dp else 0.dp,
+                animationSpec = tween(durationMillis = 220),
+                label = "readerBadgeGap",
+            )
+
             // Floating page badge (independent of chrome visibility).
             AnimatedVisibility(
                 visible = pageIndicatorEnabled && totalPages > 0,
@@ -212,6 +242,7 @@ internal fun ReaderChrome(
                     shape = RoundedCornerShape(12.dp),
                     color = ReaderChromeScrimStrong,
                     border = GlassBorder,
+                    modifier = Modifier.padding(bottom = badgeGap),
                 ) {
                     Text(
                         text = "$currentPage / $totalPages",
@@ -223,11 +254,18 @@ internal fun ReaderChrome(
                 }
             }
 
-            // Pill (visible with chrome).
+            // Pill (visible with chrome). Use expand/shrink (no vertical slide) so the
+            // page badge above doesn't get a final positional jump when the pill collapses.
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
+                enter = fadeIn(animationSpec = tween(180)) + expandVertically(
+                    animationSpec = tween(220),
+                    expandFrom = Alignment.Top,
+                ),
+                exit = fadeOut(animationSpec = tween(150)) + shrinkVertically(
+                    animationSpec = tween(220),
+                    shrinkTowards = Alignment.Top,
+                ),
             ) {
                 // Frosted-glass panel, same chrome as the player's floating
                 // controls: translucent scrim plus light rim over the page.
@@ -245,10 +283,15 @@ internal fun ReaderChrome(
                     ) {
                         // Row 1 — prev / slider / next
                         val maxPage = totalPages.coerceAtLeast(1)
-                        var sliderValue by remember(currentPage, maxPage, visible) {
+                        var sliderValue by remember(maxPage) {
                             mutableFloatStateOf(currentPage.coerceIn(1, maxPage).toFloat())
                         }
                         var isScrubbing by remember { mutableStateOf(false) }
+                        androidx.compose.runtime.LaunchedEffect(currentPage, isScrubbing, maxPage) {
+                            if (!isScrubbing) {
+                                sliderValue = currentPage.coerceIn(1, maxPage).toFloat()
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -267,11 +310,13 @@ internal fun ReaderChrome(
                                     onValueChange = {
                                         isScrubbing = true
                                         sliderValue = it
-                                        onPageChange(it.toInt())
+                                        val targetPage = it.toInt().coerceIn(1, maxPage)
+                                        if (targetPage != currentPage) onPageChange(targetPage)
                                     },
                                     onValueChangeFinished = {
                                         isScrubbing = false
-                                        onPageChange(sliderValue.toInt())
+                                        val targetPage = sliderValue.toInt().coerceIn(1, maxPage)
+                                        onPageChange(targetPage)
                                     },
                                     valueRange = 1f..maxPage.toFloat(),
                                     modifier = Modifier

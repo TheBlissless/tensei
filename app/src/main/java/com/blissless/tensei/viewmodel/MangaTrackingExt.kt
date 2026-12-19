@@ -373,7 +373,12 @@ fun MainViewModel.onMangaScrollProgress(
             val chapterNum = chapter.chapterNumber
             val isIntegerChapter = chapterNum > 0f && chapterNum == chapterNum.toInt().toFloat()
             if (isIntegerChapter) {
-                queueMangaSync(mangaId, "progress", progress = chapterNum.toInt())
+                val chapterProgress = chapterNum.toInt()
+                val currentProgress = mangaTrackManager?.getTrack(mangaId)?.progress?.toInt() ?: 0
+                // Never regress progress when re-reading an earlier chapter.
+                if (chapterProgress > currentProgress) {
+                    queueMangaSync(mangaId, "progress", progress = chapterProgress)
+                }
             }
             return true
         }

@@ -20,6 +20,17 @@ import kotlinx.coroutines.launch
 
 fun MainViewModel.updateAnimeProgress(mediaId: Int, progress: Int) {
     val currentEntry = userPreferences.getLocalAnimeStatus(mediaId)
+    val currentListProgress = listOf(
+        _currentlyWatching.value,
+        _planningToWatch.value,
+        _completed.value,
+        _onHold.value,
+        _dropped.value
+    ).flatten().firstOrNull { it.id == mediaId }?.progress ?: 0
+    val knownProgress = maxOf(currentEntry?.progress ?: 0, currentListProgress)
+    // Never regress progress when rewatching an older episode/chapter-equivalent.
+    if (progress <= knownProgress) return
+
     if (currentEntry != null) {
         val cachedAnime = cacheManager.detailedAnimeCache.value[mediaId]
         userPreferences.updateLocalAnimeProgress(mediaId, progress, cachedAnime?.episodes ?: currentEntry.totalEpisodes)

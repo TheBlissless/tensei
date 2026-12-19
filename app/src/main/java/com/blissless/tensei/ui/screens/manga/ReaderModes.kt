@@ -191,7 +191,7 @@ internal fun VerticalScrollReader(
 
     LaunchedEffect(jumpRequestId) {
         if (jumpRequestId > 0 && jumpPageIndex in chapterImages.indices) {
-            listState.animateScrollToItem(jumpPageIndex)
+            listState.scrollToItem(jumpPageIndex)
         }
     }
 
@@ -323,19 +323,14 @@ internal fun PagedMangaReader(
             .collect { page -> onTargetPage(page) }
     }
 
-    // Page-slider jump from ReaderChrome: every bump of jumpRequestId scrubs
-    // the pager to jumpPageIndex with a 250 ms tween, so dragging the slider
-    // glides through pages instead of snapping.
+    // Page-slider jump from ReaderChrome: scrub instantly so the slider feels direct.
     LaunchedEffect(jumpRequestId) {
         if (jumpRequestId > 0 &&
             jumpPageIndex in 0 until chapterImages.size &&
             jumpPageIndex != pagerState.currentPage
         ) {
-            onTargetPage(jumpPageIndex)   // ← ADD this line
-            pagerState.animateScrollToPage(
-                page = jumpPageIndex,
-                animationSpec = tween(durationMillis = 250),
-            )
+            onTargetPage(jumpPageIndex)
+            pagerState.scrollToPage(jumpPageIndex)
         }
     }
 
