@@ -49,29 +49,14 @@ internal fun smallAniListCover(cover: String, place: IntSize): String? {
     return cover.replace("/cover/large/", "/cover/medium/")
 }
 
-/** The smaller copies of an anime poster of Kitsu, smallest first, with their size in pixels. */
-private val KitsuPosterCopies = listOf(
-    Triple(110, 156, "tiny"),
-    Triple(284, 402, "small"),
-    Triple(390, 554, "medium"),
-    Triple(550, 780, "large")
-)
-
-private val KitsuOriginalPoster = Regex("""^(https?://[^/]*kitsu\.app/anime/poster_images/\d+/)original(\.[a-z]+)$""")
-
 /**
- * Kitsu keeps the copies of an anime poster in one folder and names the size in the address
- * of each. Returns the address of the smallest copy that fills [place], and null when the
- * address is not the original of such a poster or the place needs the original.
+ * Kitsu anime posters used to have predictable /anime/poster_images/{id}/{size}.{ext} URLs,
+ * but the file extension of size variants is not consistent with the original (e.g. original.png
+ * may have small.jpg, original.jpg may have small.jpeg). Guessing the extension produces 404s,
+ * which breaks images for affected titles. Until we carry the full posterImage object/URLs,
+ * don't rewrite Kitsu poster URLs.
  */
-internal fun smallKitsuPoster(poster: String, place: IntSize): String? {
-    if (place.width <= 0 || place.height <= 0) return null
-    val match = KitsuOriginalPoster.matchEntire(poster) ?: return null
-    val copy = KitsuPosterCopies.firstOrNull { (width, height, _) ->
-        place.width <= width && place.height <= height
-    } ?: return null
-    return match.groupValues[1] + copy.third + match.groupValues[2]
-}
+internal fun smallKitsuPoster(poster: String, place: IntSize): String? = null
 
 /**
  * The request for the current state. [place] is null until the image has been laid out, and
