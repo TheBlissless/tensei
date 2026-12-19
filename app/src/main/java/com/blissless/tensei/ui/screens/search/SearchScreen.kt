@@ -1,10 +1,17 @@
 package com.blissless.tensei.ui.screens.search
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -210,7 +217,7 @@ fun SearchScreen(
 
     // MAL-fallback results (AniList search/detail down) carry the MAL id as their own id, so the
     // id-keyed maps above miss. Build malId-keyed mirrors of the AniList-sourced lists so those
-    // cards still resolve their status badge.
+    // cards still resolve their status colour stripe.
     val savedAnimeByMalMap = remember(currentlyWatching, planningToWatch, completed, onHold, dropped) {
         val map = mutableMapOf<Int, String>()
         currentlyWatching.forEach { it.malId?.let { m -> map[m] = "CURRENT" } }
@@ -227,9 +234,9 @@ fun SearchScreen(
     val mangaCompletedList by viewModel.mangaCompleted.collectAsState()
     // PAUSED and DROPPED manga were previously missing from the manga track maps, so a
     // manga the user had put On Hold or Dropped would render in search results without a
-    // status badge (while anime with the same status DID get a badge — anime's savedAnimeMap
-    // at line 289 already includes all 5 statuses). Including them here makes the search
-    // result badges symmetric between anime and manga.
+    // status stripe (while anime with the same status DID get one — anime's savedAnimeMap
+    // already includes all 5 statuses). Including them here makes the status indicators
+    // symmetric between anime and manga.
     val mangaPausedList by viewModel.mangaPaused.collectAsState()
     val mangaDroppedList by viewModel.mangaDropped.collectAsState()
 
@@ -249,7 +256,7 @@ fun SearchScreen(
         mangaPlanningToReadList.forEach { it.malId?.let { m -> map[m] = "PLANNING" } }
         mangaCompletedList.forEach { it.malId?.let { m -> map[m] = "COMPLETED" } }
         // Match the mangaTrackMap fix above: include PAUSED and DROPPED so MAL-fallback
-        // cards (used when AniList search/detail is down) also resolve their status badge.
+        // cards (used when AniList search/detail is down) also resolve their status stripe.
         mangaPausedList.forEach { it.malId?.let { m -> map[m] = "PAUSED" } }
         mangaDroppedList.forEach { it.malId?.let { m -> map[m] = "DROPPED" } }
         map
@@ -303,39 +310,147 @@ fun SearchScreen(
         recentSearches = recentStore.add(query)
     }
 
-    // Voice input uses Android/Google speech recognition (speech-to-text), which
-    // fills the search field with whatever was spoken. No RECORD_AUDIO permission
-    // is needed because the system/Google recognizer owns the microphone UI.
-    val voiceSearchLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val spokenQuery = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-        if (spokenQuery != null) {
-            filters = filters.copy(query = spokenQuery)
-            commitRecent(spokenQuery)
-            keyboardController?.hide()
-        }
+    // Inline speech-to-text (YouTube Music-style): tap mic to listen inside the bar,
+    // show live partial text, tap again to stop. No external voice prompt overlay.
+    val speechRecognizerState = remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var isListening by remember { mutableStateOf(false) }
+    var voiceBaseQuery by remember { mutableStateOf("") }
+
+    fun releaseSpeechRecognizer() {
+        val recognizer = speechRecognizerState.value ?: return
+        speechRecognizerState.value = null
+        runCatching { recognizer.setRecognitionListener(null) }
+        runCatching { recognizer.cancel() }
+        runCatching { recognizer.destroy() }
     }
 
-    fun startVoiceSearch() {
+    fun stopListening(cancelRecognizer: Boolean = true) {
+        val recognizer = speechRecognizerState.value
+        if (cancelRecognizer) {
+            runCatching { recognizer?.stopListening() }
+            runCatching { recognizer?.cancel() }
+        }
+        isListening = false
+    }
+
+    fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-            putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.search_voice_prompt))
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
-        if (intent.resolveActivity(context.packageManager) == null) {
+
+        fun createRecognizer(): SpeechRecognizer? {
+            // Default system recognizer first for maximum compatibility.
+            val system = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+            if (system != null) return system
+            return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            ) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
+            } else null
+        }
+
+        releaseSpeechRecognizer()
+        val recognizer = createRecognizer()
+        if (recognizer == null) {
             context.longToast(context.getString(R.string.search_voice_unavailable))
             return
         }
-        runCatching { voiceSearchLauncher.launch(intent) }
-            .onFailure { context.longToast(context.getString(R.string.search_voice_unavailable)) }
+        speechRecognizerState.value = recognizer
+        voiceBaseQuery = filters.query.trim()
+        keyboardController?.hide()
+
+        val started = runCatching {
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { isListening = true }
+                override fun onBeginningOfSpeech() { isListening = true }
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() { /* keep listening indicator until result/error */ }
+                override fun onError(error: Int) {
+                    isListening = false
+                    val shouldToast = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                        SpeechRecognizer.ERROR_CLIENT -> false
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> true
+                        else -> false
+                    }
+                    if (shouldToast) {
+                        context.longToast(context.getString(R.string.search_voice_permission_needed))
+                    }
+                    releaseSpeechRecognizer()
+                }
+                override fun onResults(results: Bundle?) {
+                    isListening = false
+                    val spokenQuery = results
+                        ?.getStringArrayList(RecognizerIntent.EXTRA_RESULTS)
+                        ?.firstOrNull()
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                    if (spokenQuery != null) {
+                        val merged = if (voiceBaseQuery.isBlank()) spokenQuery else " "
+                        filters = filters.copy(query = merged)
+                        commitRecent(merged)
+                        keyboardController?.hide()
+                    }
+                    releaseSpeechRecognizer()
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults
+                        ?.getStringArrayList(RecognizerIntent.EXTRA_RESULTS)
+                        ?.firstOrNull()
+                        ?.trim()
+                    if (!partial.isNullOrEmpty()) {
+                        val merged = if (voiceBaseQuery.isBlank()) partial else " "
+                        filters = filters.copy(query = merged)
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            recognizer.startListening(intent)
+            isListening = true
+            true
+        }.getOrDefault(false)
+
+        if (!started) {
+            isListening = false
+            releaseSpeechRecognizer()
+            context.longToast(context.getString(R.string.search_voice_unavailable))
+        }
     }
 
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startListening() else context.longToast(context.getString(R.string.search_voice_permission_needed))
+    }
+
+    fun startVoiceSearch() {
+        if (isListening) {
+            stopListening(cancelRecognizer = true)
+            releaseSpeechRecognizer()
+            return
+        }
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) startListening() else recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { speechRecognizerState.value?.setRecognitionListener(null) }
+            runCatching { speechRecognizerState.value?.cancel() }
+            runCatching { speechRecognizerState.value?.destroy() }
+            speechRecognizerState.value = null
+        }
+    }
     fun closeAndCommit() {
         if (filters.query.isNotBlank()) commitRecent(filters.query)
         keyboardController?.hide()
@@ -599,10 +714,33 @@ fun SearchScreen(
             SearchHeader(
                 query = filters.query,
                 isOled = isOled,
+                isListening = isListening,
                 onQueryChange = { filters = filters.copy(query = it) },
                 onClear = { filters = filters.copy(query = "") },
                 onCancel = { closeAndCommit() },
                 onVoiceSearch = { startVoiceSearch() },
+                onRandomize = {
+                    val pool = when (searchType) {
+                        "anime" -> (trendingAnime.ifEmpty { results }).map { animeTitle(it, preferEnglishTitles) }
+                        "manga" -> (trendingManga.ifEmpty { mangaResults }).map {
+                            if (preferEnglishTitles && !it.title.english.isNullOrBlank()) it.title.english
+                            else it.title.romaji ?: ""
+                        }
+                        else -> (trendingAnime.ifEmpty { results }).map { animeTitle(it, preferEnglishTitles) } +
+                            (trendingManga.ifEmpty { mangaResults }).map {
+                                if (preferEnglishTitles && !it.title.english.isNullOrBlank()) it.title.english
+                                else it.title.romaji ?: ""
+                            }
+                    }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    val pick = pool.randomOrNull()
+                    if (pick != null) {
+                        filters = filters.copy(query = pick)
+                        commitRecent(pick)
+                        keyboardController?.hide()
+                    } else {
+                        context.toast(context.getString(R.string.search_random_unavailable))
+                    }
+                },
                 onSearchAction = {
                     if (filters.query.isNotBlank()) commitRecent(filters.query)
                     keyboardController?.hide()
@@ -681,10 +819,9 @@ fun SearchScreen(
                                 title = title,
                                 cover = cover,
                                 score = manga.averageScore?.let { it / 10.0 },
-                                meta = mangaMeta(manga),
-                                statusLabel = resolvedStatusLabel(trackStatus, isManga = true, show = showMangaStatusColors),
+                                year = mangaYear(manga),
+                                coverMeta = mangaCoverMeta(manga),
                                 statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
-                                statusKey = trackStatus,
                                 onClick = { commitRecent(filters.query); onMangaClick(manga) },
                                 intro = resultsIntro.value,
                                 introIndex = index,
@@ -709,10 +846,9 @@ fun SearchScreen(
                                         title = animeTitle(a, preferEnglishTitles),
                                         cover = a.cover,
                                         score = a.averageScore?.let { it / 10.0 },
-                                        meta = animeMeta(a),
-                                        statusLabel = resolvedStatusLabel(trackStatus, isManga = false, show = showAnimeStatusColors),
+                                        year = animeYear(a),
+                                        coverMeta = animeCoverMeta(a),
                                         statusTint = resolvedStatusTint(trackStatus, showAnimeStatusColors),
-                                        statusKey = trackStatus,
                                         typeMarker = true,
                                         onClick = {
                                             commitRecent(filters.query)
@@ -734,10 +870,9 @@ fun SearchScreen(
                                         title = title,
                                         cover = m.coverImage?.large ?: m.coverImage?.medium ?: "",
                                         score = m.averageScore?.let { it / 10.0 },
-                                        meta = mangaMeta(m),
-                                        statusLabel = resolvedStatusLabel(trackStatus, isManga = true, show = showMangaStatusColors),
+                                        year = mangaYear(m),
+                                        coverMeta = mangaCoverMeta(m),
                                         statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
-                                        statusKey = trackStatus,
                                         typeMarker = false,
                                         onClick = { commitRecent(filters.query); onMangaClick(m) },
                                         intro = resultsIntro.value,
@@ -762,10 +897,9 @@ fun SearchScreen(
                                 title = animeTitle(anime, preferEnglishTitles),
                                 cover = anime.cover,
                                 score = anime.averageScore?.let { it / 10.0 },
-                                meta = animeMeta(anime),
-                                statusLabel = resolvedStatusLabel(trackStatus, isManga = false, show = showAnimeStatusColors),
+                                year = animeYear(anime),
+                                coverMeta = animeCoverMeta(anime),
                                 statusTint = resolvedStatusTint(trackStatus, showAnimeStatusColors),
-                                statusKey = trackStatus,
                                 onClick = {
                                     commitRecent(filters.query)
                                     keyboardController?.hide()

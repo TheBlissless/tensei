@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -61,7 +62,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,7 +83,6 @@ import com.blissless.tensei.ui.theme.artworkGradient
 import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.theme.onArtworkColor
 import com.blissless.tensei.ui.theme.ratingColorOnArtwork
-import com.blissless.tensei.ui.theme.statusColorOnArtwork
 import com.blissless.tensei.ui.theme.tenseiColors
 import java.util.Locale
 
@@ -100,10 +99,12 @@ import java.util.Locale
 internal fun SearchHeader(
     query: String,
     isOled: Boolean,
+    isListening: Boolean = false,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
     onCancel: () -> Unit,
     onVoiceSearch: () -> Unit,
+    onRandomize: () -> Unit,
     onSearchAction: () -> Unit,
     focusRequester: FocusRequester,
     // searchType-aware placeholder — switches between "Search anime..." / "Search manga..."
@@ -126,13 +127,14 @@ internal fun SearchHeader(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = Spacing.gutter, vertical = Spacing.sm),
+            .padding(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        // YouTube Music-style header: the back arrow, query and voice button all
-        // live inside a single search bar instead of sitting beside it.
+        // Search field keeps navigation, text, clear and speech-to-text inside it.
+        // The randomizer lives as a separate button to the right of the bar.
         Surface(
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.weight(1f).height(52.dp),
             // YouTube Music uses a fully rounded search field, not the app's
             // standard 12dp control radius.
             shape = RoundedCornerShape(percent = 50),
@@ -168,8 +170,10 @@ internal fun SearchHeader(
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {
                                 Text(
-                                    text = placeholder.ifEmpty { stringResource(R.string.search_query_hint) },
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    text = if (isListening) stringResource(R.string.search_voice_prompt)
+                                    else placeholder.ifEmpty { stringResource(R.string.search_query_hint) },
+                                    color = if (isListening) accent.copy(alpha = 0.85f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                             }
@@ -177,24 +181,50 @@ internal fun SearchHeader(
                         }
                     },
                 )
-                AnimatedVisibility(visible = query.isNotEmpty()) {
-                    IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = stringResource(R.string.search_clear),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                // YouTube Music-style trailing action: mic when empty, clear when text exists.
                 IconButton(
-                    onClick = onVoiceSearch,
+                    onClick = {
+                        if (query.isNotEmpty()) {
+                            if (isListening) onVoiceSearch()
+                            onClear()
+                        } else {
+                            onVoiceSearch()
+                        }
+                    },
                     modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = stringResource(R.string.search_voice_search),
-                        // Google-style coloured mic, using the app's current accent.
+                        imageVector = if (query.isNotEmpty()) Icons.Default.Clear else Icons.Default.Mic,
+                        contentDescription = stringResource(
+                            if (query.isNotEmpty()) R.string.search_clear else R.string.search_voice_search
+                        ),
+                        tint = when {
+                            query.isNotEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
+                            isListening -> MaterialTheme.colorScheme.error
+                            else -> accent
+                        },
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        // Separate randomizer action to the right of the search bar.
+        // Same 52dp height as the search bar so the two controls align as a pair.
+        Surface(
+            modifier = Modifier.size(52.dp),
+            shape = CircleShape,
+            color = searchContainerColor(isOled),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                IconButton(
+                    onClick = onRandomize,
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = stringResource(R.string.search_random),
                         tint = accent,
                         modifier = Modifier.size(22.dp),
                     )
@@ -490,8 +520,10 @@ internal fun ResultsGrid(
 
 /**
  * One search result: a translucent rimmed glass card (the schedule card
- * recipe) whose artwork runs full-bleed under the card's top corners with
- * the title / meta block in the glass body below.
+ * recipe) whose artwork runs full-bleed to the card edges. Year/score badges
+ * sit at the top; the title and a muted format + episode/chapter line are
+ * stacked over the bottom scrim, and a tracked title's status is shown as an
+ * explore-style colour stripe instead of a text badge.
  *
  * [intro] / [introIndex] drive the staggered entrance (0 → 1): each card
  * fades in, rises a few dp and settles, staggered 40ms per index — the same
@@ -504,32 +536,20 @@ internal fun SearchPosterCard(
     title: String,
     cover: String,
     score: Double?,
-    meta: String,
-    statusLabel: String?,
+    // Year rendered as a badge in the top-left corner of the artwork.
+    year: String?,
+    // Format + ep/chapter count overlaid at the bottom of the artwork.
+    coverMeta: String,
+    // Status is shown as the explore-style 3dp colour stripe, never as a text
+    // badge. Transparent when the show-status-colours setting is off.
     statusTint: Color,
-    // The raw status key ("CURRENT" / "PLANNING" / "COMPLETED" / "PAUSED" / "DROPPED").
-    // Used to compute the chip's text color theme-awarely: full monochrome collapses to
-    // white (onArtworkColor), semi-monochrome and material keep the proper status hue.
-    // This is decoupled from `statusTint` (which is Color.Transparent when the show-status-
-    // colors SETTING is OFF) so the chip keeps its color even when the setting is off —
-    // the setting only gates the 3dp line at the top of the card, not the chip.
-    statusKey: String? = null,
     onClick: () -> Unit,
     typeMarker: Boolean? = null,
     intro: Float = 1f,
     introIndex: Int = 0,
-    // Trending rails reserve title space so a 1-line name and a 2-line name
-    // produce the same card height and the row doesn't jump while swiping.
     titleLines: Int = 2,
-    reserveTitleLines: Boolean = false,
 ) {
     val context = LocalContext.current
-    val titleModifier = if (reserveTitleLines) {
-        Modifier.height(with(LocalDensity.current) { (TenseiType.cardTitle.lineHeight * titleLines).toDp() })
-    } else Modifier
-    val metaModifier = if (reserveTitleLines) {
-        Modifier.height(with(LocalDensity.current) { TenseiType.cardMeta.lineHeight.toDp() })
-    } else Modifier
     // The stagger is capped so even deep-grid cards still get animation time
     // within the ~550ms intro window (an uncapped index could exceed it and
     // pop in instead of settling).
@@ -579,32 +599,17 @@ internal fun SearchPosterCard(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(64.dp)
-                        .background(artworkGradient(0f, 0.72f)),
+                        // Tall enough to seat the title above the format/episode
+                        // chip with a readable scrim behind both.
+                        .height(112.dp)
+                        .background(artworkGradient(0f, 0.82f)),
                 )
 
-                // The status chip in the top-left corner is ALWAYS rendered when the card's media
-                // is in the user's list (statusText != null), independent of the show-status-colors
-                // setting. When the setting is OFF, statusTint arrives as Color.Transparent from
-                // resolvedStatusTint, so we fall back to onArtworkColor() (white) so the chip text
-                // is still readable against the cover art.
-                //
-                // The 3dp status stripe at TopCenter, on the other hand, only renders when the
-                // show-status-colors setting is ON (statusTint != Color.Transparent) — that gate
-                // is kept because the stripe is purely a color indication and a transparent stripe
-                // would be a no-op anyway.
-                val statusText = statusLabel
-                val hasStatusText = statusText != null
-                val hasStatusColor = hasStatusText && statusTint != Color.Transparent
-                // Chip color is computed theme-awarely from the raw statusKey, NOT from statusTint.
-                // statusColorOnArtwork already handles the monochrome theme internally:
-                //   - full MONOCHROME → onArtworkColor() (white)
-                //   - SEMI_MONOCHROME / MATERIAL → the proper status hue (green for Completed etc.)
-                // This means the chip always shows the correct color regardless of the show-status-
-                // colors SETTING (which only gates the 3dp line at TopCenter via hasStatusColor).
-                val statusChipColor = if (statusKey != null) statusColorOnArtwork(statusKey) else onArtworkColor()
-
-                if (hasStatusColor) {
+                // Status is now expressed with the same 3dp colour stripe the
+                // explore rails use instead of a text badge. resolvedStatusTint
+                // returns Color.Transparent when show-status-colours is OFF, so
+                // the setting gates this indicator on results and trending cards.
+                if (statusTint != Color.Transparent) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -613,13 +618,13 @@ internal fun SearchPosterCard(
                             .background(statusTint),
                     )
                 }
-                if (hasStatusText) {
-                    // Status badge in the LEFT corner (TopStart) with the same Spacing.sm padding
-                    // as the rating badge uses at TopEnd — symmetric corners, the status chip on
-                    // the left and the rating chip on the right.
+
+                // Year badge in the top-left corner, mirrored by the score badge
+                // in the top-right corner.
+                year?.let {
                     TenseiScrimChip(
-                        text = statusText,
-                        color = statusChipColor,
+                        text = it,
+                        color = onArtworkColor(),
                         modifier = Modifier.align(Alignment.TopStart).padding(Spacing.sm),
                     )
                 }
@@ -632,38 +637,42 @@ internal fun SearchPosterCard(
                     )
                 }
 
-                typeMarker?.let { isAnime ->
-                    TenseiScrimChip(
-                        text = stringResource(if (isAnime) R.string.search_tab_anime else R.string.search_tab_manga),
-                        color = Color.White,
-                        leadingIcon = if (isAnime) Icons.Rounded.Movie else Icons.AutoMirrored.Rounded.MenuBook,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.sm),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = 10.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = TenseiType.cardTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = titleLines,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = titleModifier,
-                )
-                if (reserveTitleLines || meta.isNotBlank()) {
-                    Spacer(Modifier.height(Spacing.xxs))
+                // Title with muted metadata beneath it, both on the artwork.
+                // The title is NOT given a fixed height: a one-line name sits
+                // directly on top of its metadata with no blank line below it.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(Spacing.sm),
+                ) {
                     Text(
-                        text = meta,
-                        style = TenseiType.cardMeta,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        text = title,
+                        style = TenseiType.cardTitle,
+                        color = onArtworkColor(),
+                        maxLines = titleLines,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = metaModifier,
                     )
+                    if (coverMeta.isNotBlank() || typeMarker != null) {
+                        Spacer(Modifier.height(Spacing.xxs))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        ) {
+                            if (coverMeta.isNotBlank()) {
+                                Text(
+                                    text = coverMeta,
+                                    style = TenseiType.cardMeta,
+                                    // Translucent white reads as grey over the dark scrim.
+                                    color = onArtworkColor().copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -672,11 +681,10 @@ internal fun SearchPosterCard(
 
 
 // SearchArtworkChip has been removed — it was a private duplicate of TenseiScrimChip
-// (in ui/components/TenseiTopBar.kt). The three call sites in SearchPosterCard above now
-// call TenseiScrimChip directly, which was extended with an optional leadingIcon parameter
-// to support the type-marker chip (Anime/Manga icon next to the label). All other existing
-// TenseiScrimChip callers (HomeComponents, CharacterStaffScreen, RelatedMediaCard) are
-// unaffected — the leadingIcon parameter defaults to null.
+// (in ui/components/TenseiTopBar.kt). SearchPosterCard calls TenseiScrimChip directly for
+// the year, score and Anime/Manga type-marker chips; the latter uses the optional
+// leadingIcon parameter. All other existing TenseiScrimChip callers (HomeComponents,
+// CharacterStaffScreen, RelatedMediaCard) are unaffected — leadingIcon defaults to null.
 
 @Composable
 internal fun SearchResultsSkeleton() {
@@ -694,36 +702,47 @@ internal fun SearchResultsSkeleton() {
         userScrollEnabled = false,
     ) {
         items(8) {
-            // Mirrors the glass result card — rimmed translucent surface,
-            // full-bleed poster block, then the title/meta lines — so nothing
-            // reflows when the real cards land.
+            // Mirrors the new result card: a full-bleed poster with two top badge
+            // placeholders, and the title + muted metadata line over the bottom
+            // scrim (no glass body below the artwork).
             Surface(
                 shape = Radius.cardShape,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
             ) {
-                Column {
-                    Box(
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(Radius.cardShape)
+                ) {
+                    SkeletonBlock(
+                        modifier = Modifier.fillMaxSize(),
+                        cornerRadius = 0.dp,
+                    )
+                    SkeletonBlock(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(topStart = Radius.card, topEnd = Radius.card))
-                    ) {
-                        SkeletonBlock(
-                            modifier = Modifier.fillMaxSize(),
-                            cornerRadius = 0.dp,
-                        )
-                    }
+                            .align(Alignment.TopStart)
+                            .padding(Spacing.sm)
+                            .width(30.dp)
+                            .height(14.dp),
+                    )
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(Spacing.sm)
+                            .width(34.dp)
+                            .height(14.dp),
+                    )
                     Column(
                         modifier = Modifier
+                            .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .padding(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = 10.dp)
+                            .padding(Spacing.sm),
                     ) {
-                        SkeletonBlock(
-                            modifier = Modifier.fillMaxWidth(0.85f).height(12.dp)
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                        SkeletonBlock(modifier = Modifier.width(52.dp).height(9.dp))
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.85f).height(12.dp))
+                        Spacer(Modifier.height(Spacing.xxs))
+                        SkeletonBlock(modifier = Modifier.width(64.dp).height(9.dp))
                     }
                 }
             }

@@ -90,9 +90,9 @@ internal fun SearchDiscovery(
     trendingManga: List<MangaExploreMedia>,
     preferEnglishTitles: Boolean,
     // Status tracking state — passed through from the parent so the trending cards on the
-    // discovery view can render the same status badges as the actual search-result cards.
-    // Without these, the discovery view's cards always showed statusLabel = null (no badge)
-    // even when the user had the media in their lists.
+    // discovery view show the same status colour stripe as the actual search-result cards.
+    // Without these, the discovery view's cards had no status indicator even when the user
+    // had the media in their lists.
     savedAnimeMap: Map<Int, String>,
     savedAnimeByMalMap: Map<Int, String>,
     mangaTrackMap: Map<Int, String>,
@@ -175,7 +175,7 @@ internal fun SearchDiscovery(
                         // Look up the user's list status for this anime (by AniList id, with
                         // MAL-id fallback for MAL-source results). Mirrors the actual search
                         // result grid path so the discovery trending cards render the same
-                        // status badges.
+                        // status colour stripe.
                         val trackStatus = savedAnimeMap[anime.id] ?: savedAnimeByMalMap[anime.malId ?: anime.id]
                         SearchTrendingCardFrame(
                             listState = animeTrendingListState,
@@ -188,15 +188,13 @@ internal fun SearchDiscovery(
                                 title = animeTitle(anime, preferEnglishTitles),
                                 cover = anime.cover,
                                 score = anime.averageScore?.let { it / 10.0 },
-                                meta = animeMeta(anime),
-                                statusLabel = resolvedStatusLabel(trackStatus, isManga = false, show = showAnimeStatusColors),
+                                year = animeYear(anime),
+                                coverMeta = animeCoverMeta(anime),
                                 statusTint = resolvedStatusTint(trackStatus, showAnimeStatusColors),
-                                statusKey = trackStatus,
                                 onClick = { onAnimeClick(anime) },
                                 intro = intro,
                                 introIndex = index,
                                 titleLines = 2,
-                                reserveTitleLines = true,
                             )
                         }
                     }
@@ -224,7 +222,7 @@ internal fun SearchDiscovery(
                         else manga.title.romaji ?: stringResource(R.string.explore_unknown)
                         // Look up the user's list status for this manga (by AniList id, with
                         // MAL-id fallback). Mirrors the actual search result grid path so the
-                        // discovery trending cards render the same status badges.
+                        // discovery trending cards render the same status colour stripe.
                         val trackStatus = mangaTrackMap[manga.id] ?: mangaTrackByMalMap[manga.idMal]
                         SearchTrendingCardFrame(
                             listState = mangaTrendingListState,
@@ -237,15 +235,13 @@ internal fun SearchDiscovery(
                                 title = title,
                                 cover = manga.coverImage?.large ?: manga.coverImage?.medium ?: "",
                                 score = manga.averageScore?.let { it / 10.0 },
-                                meta = mangaMeta(manga),
-                                statusLabel = resolvedStatusLabel(trackStatus, isManga = true, show = showMangaStatusColors),
+                                year = mangaYear(manga),
+                                coverMeta = mangaCoverMeta(manga),
                                 statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
-                                statusKey = trackStatus,
                                 onClick = { onMangaClick(manga) },
                                 intro = intro,
                                 introIndex = index,
                                 titleLines = 2,
-                                reserveTitleLines = true,
                             )
                         }
                     }
