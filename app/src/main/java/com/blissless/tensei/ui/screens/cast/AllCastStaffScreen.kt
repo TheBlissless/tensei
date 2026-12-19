@@ -43,12 +43,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.CharacterData
 import com.blissless.tensei.data.models.DetailedAnimeStaffEdge
 import com.blissless.tensei.ui.components.StaffEdgeJobText
 import com.blissless.tensei.ui.components.StaffJobLinesUnlimited
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiTopBar
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
@@ -159,7 +159,7 @@ fun AllCastScreen(
                                     modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ) {
-                                    AsyncImage(
+                                    TenseiImage(
                                         model = character.image?.large,
                                         contentDescription = character.name?.full,
                                         contentScale = ContentScale.Crop,
@@ -285,7 +285,7 @@ var staff by remember { mutableStateOf<List<DetailedAnimeStaffEdge>>(emptyList()
                                     modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ) {
-                                    AsyncImage(
+                                    TenseiImage(
                                         model = member.image?.large,
                                         contentDescription = member.name?.full,
                                         contentScale = ContentScale.Crop,

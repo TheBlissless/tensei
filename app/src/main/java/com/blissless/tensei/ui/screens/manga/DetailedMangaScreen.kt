@@ -77,7 +77,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaDetail
 import com.blissless.tensei.data.models.MangaMedia
@@ -86,6 +85,7 @@ import com.blissless.tensei.ui.components.DetailRailSkeleton
 import com.blissless.tensei.ui.components.DetailSpecGridSkeleton
 import com.blissless.tensei.ui.components.DetailStatStripSkeleton
 import com.blissless.tensei.ui.components.DetailTextCardSkeleton
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiSectionHeader
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.screens.details.DetailBackdropHeight
@@ -108,6 +108,7 @@ import com.blissless.tensei.util.LocaleDate
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.favoritedMangaIds
 import com.blissless.tensei.viewmodel.fetchKitsuRating
+import com.blissless.tensei.viewmodel.kitsuRatingKey
 import com.blissless.tensei.viewmodel.fetchMangaDetail
 import com.blissless.tensei.viewmodel.isLoadingManga
 import com.blissless.tensei.viewmodel.kitsuRatings
@@ -313,7 +314,7 @@ fun DetailedMangaScreen(
     // (AniList id -> Kitsu averageRating via the mappings endpoint). Missing entries stay null.
     viewModel.fetchKitsuRating(manga.id, mediaType = "manga")
     val kitsuRatings by viewModel.kitsuRatings.collectAsState()
-    val kitsuScore = kitsuRatings[manga.id]
+    val kitsuScore = kitsuRatings[kitsuRatingKey(manga.id, "manga")]
 
     val statusDisplay = when (displayData.status) {
         "RELEASING" -> stringResource(R.string.manga_detail_status_publishing)
@@ -421,7 +422,7 @@ fun DetailedMangaScreen(
                         .height(DetailBackdropHeight)
                         .clickable { fullscreenImageUrl = bannerImage }
                 ) {
-                    AsyncImage(
+                    TenseiImage(
                         model = bannerImage,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -707,7 +708,7 @@ item {
         Dialog(onDismissRequest = { fullscreenImageUrl = null }) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { fullscreenImageUrl = null } })
-                AsyncImage(model = fullscreenImageUrl, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(16.dp))
+                TenseiImage(model = fullscreenImageUrl, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(16.dp))
             }
         }
     }

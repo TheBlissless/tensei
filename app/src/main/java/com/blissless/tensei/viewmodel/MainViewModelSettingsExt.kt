@@ -6,8 +6,9 @@ import android.content.pm.PackageManager
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.viewModelScope
 import com.blissless.tensei.MainActivity
-import com.blissless.tensei.data.cache.initializeVideoCache
+import com.blissless.tensei.data.cache.setVideoCacheLimit
 import com.blissless.tensei.widget.AiringScheduleWidget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -120,8 +121,11 @@ fun MainViewModel.setAppLanguage(language: String) =
 fun MainViewModel.setBufferAheadSeconds(seconds: Int) =
     userPreferences.setBufferAheadSeconds(seconds)
 
-fun MainViewModel.setBufferSizeMb(sizeMb: Int) =
+fun MainViewModel.setBufferSizeMb(sizeMb: Int) {
     userPreferences.setBufferSizeMb(sizeMb)
+    // The video cache takes the new limit when the next playback starts.
+    cacheManager.setVideoCacheLimit(sizeMb * 1024L * 1024L)
+}
 
 fun MainViewModel.setShowBufferIndicator(show: Boolean) =
     userPreferences.setShowBufferIndicator(show)
@@ -215,9 +219,10 @@ fun MainViewModel.setAppIcon(key: String) {
 fun MainViewModel.setDefaultExtensionPackage(packageName: String) {
     clearAllExtensionStreamCaches()
     invalidateAllStreamCaches()
-    cacheManager.clearVideoCache(context)
+    // Deleting the cached videos walks the cache folder; the cache is opened again
+    // when playback next needs it.
+    viewModelScope.launch(Dispatchers.IO) { cacheManager.clearVideoCache(context) }
     userPreferences.setDefaultExtensionPackage(packageName)
-    cacheManager.initializeVideoCache(context)
 }
 
 fun MainViewModel.invalidateAllStreamCaches() {

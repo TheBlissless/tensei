@@ -78,10 +78,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.TmdbEpisode
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
@@ -541,7 +541,7 @@ fun RichEpisodeScreen(
                             )
                         }
                 ) {
-                    AsyncImage(
+                    TenseiImage(
                         model = anime.banner.takeIf { !it.isNullOrEmpty() } ?: anime.cover,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -555,7 +555,7 @@ fun RichEpisodeScreen(
                         modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        AsyncImage(
+                        TenseiImage(
                             model = anime.cover,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,

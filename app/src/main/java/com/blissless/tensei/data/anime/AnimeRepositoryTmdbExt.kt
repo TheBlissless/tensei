@@ -78,10 +78,18 @@ suspend fun AnimeRepository.fetchTmdbEpisodes(
 
             var matchedTitle = animeTitle
             var searchResults = emptyList<TmdbSearchResult>()
-            for (candidate in candidates) {
-                searchResults = searchTmdb(candidate, detectedFormat)
-                if (searchResults.isNotEmpty()) {
-                    matchedTitle = candidate
+            // Three candidates are searched at a time. The first one in the order above that
+            // has results is used, as when they were searched one after the other; a title
+            // that TMDB does not know in its first forms no longer pays for every attempt.
+            for (wave in candidates.chunked(SEARCH_CANDIDATES_AT_ONCE)) {
+                val found = coroutineScope {
+                    wave.map { candidate ->
+                        async { candidate to searchTmdb(candidate, detectedFormat) }
+                    }.awaitAll()
+                }.firstOrNull { it.second.isNotEmpty() }
+                if (found != null) {
+                    matchedTitle = found.first
+                    searchResults = found.second
                     break
                 }
             }
@@ -322,15 +330,8 @@ internal fun AnimeRepository.searchTmdb(title: String, format: String? = null): 
     }
 
 internal fun AnimeRepository.fetchTvDetails(tmdbId: Int): TmdbTvDetails? {
-        return try {
-            val url = URL(Endpoints.Tmdb.tvDetails(tmdbId))
-            val connection = (url.openConnection() as HttpsURLConnection).apply {
-                readTimeout = 15000
-                connectTimeout = 15000
-                requestMethod = "GET"
-                setRequestProperty("Authorization", "Bearer $tmdbBearerToken")
-            }
-
+    return try {
+        openTmdbConnection(URL(Endpoints.Tmdb.tvDetails(tmdbId))) { connection ->
             if (connection.responseCode == 200) {
                 val response = connection.inputStream.bufferedReader().readText()
                 json.decodeFromString<TmdbTvDetails>(response)
@@ -338,31 +339,25 @@ internal fun AnimeRepository.fetchTvDetails(tmdbId: Int): TmdbTvDetails? {
                 Log.w("TmdbDebug", "fetchTvDetails HTTP ${connection.responseCode} for tmdbId=$tmdbId")
                 null
             }
-        } catch (e: Exception) {
-            Log.e("TmdbDebug", "fetchTvDetails failed for tmdbId=$tmdbId", e)
-            null
         }
+    } catch (e: Exception) {
+        Log.e("TmdbDebug", "fetchTvDetails failed for tmdbId=$tmdbId", e)
+        null
     }
+}
 
 internal suspend fun AnimeRepository.fetchSeason(tvId: Int, seasonNumber: Int): TmdbSeasonDetails? = withContext(Dispatchers.IO) {
     try {
         val urlStr = Endpoints.Tmdb.season(tvId, seasonNumber)
-        val url = URL(urlStr)
-        val connection = (url.openConnection() as HttpsURLConnection).apply {
-            readTimeout = 15000
-            connectTimeout = 15000
-            requestMethod = "GET"
-            setRequestProperty("Authorization", "Bearer $tmdbBearerToken")
-        }
-
-        val responseCode = connection.responseCode
-        if (responseCode == 200) {
-            val response = connection.inputStream.bufferedReader().readText()
-            val details = json.decodeFromString<TmdbSeasonDetails>(response)
-            details
-        } else {
-            Log.w("TmdbDebug", "Season $seasonNumber: HTTP $responseCode for $urlStr")
-            null
+        openTmdbConnection(URL(urlStr)) { connection ->
+            val responseCode = connection.responseCode
+            if (responseCode == 200) {
+                val response = connection.inputStream.bufferedReader().readText()
+                json.decodeFromString<TmdbSeasonDetails>(response)
+            } else {
+                Log.w("TmdbDebug", "Season $seasonNumber: HTTP $responseCode for $urlStr")
+                null
+            }
         }
     } catch (e: Exception) {
         Log.e("TmdbDebug", "Season $seasonNumber error: ${e.message}")
@@ -669,29 +664,21 @@ internal suspend fun AnimeRepository.fetchEpisodeOffsetFromAniwatch(
         return withContext(Dispatchers.IO) {
             try {
                 val encodedTitle = URLEncoder.encode(animeTitle, "UTF-8")
-                val url = URL(Endpoints.Aniwatch.search(encodedTitle, 1))
-                val connection = (url.openConnection() as HttpsURLConnection).apply {
-                    readTimeout = 15000
-                    connectTimeout = 15000
-                }
-                if (connection.responseCode != 200) return@withContext Pair(-1, 0)
+                val searchResponse = openConnection(URL(Endpoints.Aniwatch.search(encodedTitle, 1))) { connection ->
+                    if (connection.responseCode != 200) null else connection.inputStream.bufferedReader().readText()
+                } ?: return@withContext Pair(-1, 0)
 
-                val response = connection.inputStream.bufferedReader().readText()
-                val searchJson = json.parseToJsonElement(response)
+                val searchJson = json.parseToJsonElement(searchResponse)
                 val animes = searchJson.jsonObject["data"]?.jsonObject?.get("animes")?.jsonArray ?: return@withContext Pair(-1, 0)
 
                 val bestMatch = animes.firstOrNull()?.jsonObject ?: return@withContext Pair(-1, 0)
                 val aniwatchId = bestMatch["id"]?.jsonPrimitive?.content ?: return@withContext Pair(-1, 0)
 
-                val episodesUrl = URL(Endpoints.Aniwatch.episodes(aniwatchId))
-                val epConnection = (episodesUrl.openConnection() as HttpsURLConnection).apply {
-                    readTimeout = 15000
-                    connectTimeout = 15000
-                }
-                if (epConnection.responseCode != 200) return@withContext Pair(-1, 0)
+                val episodeResponse = openConnection(URL(Endpoints.Aniwatch.episodes(aniwatchId))) { connection ->
+                    if (connection.responseCode != 200) null else connection.inputStream.bufferedReader().readText()
+                } ?: return@withContext Pair(-1, 0)
 
-                val epResponse = epConnection.inputStream.bufferedReader().readText()
-                val epJson = json.parseToJsonElement(epResponse).jsonObject["data"]?.jsonObject
+                val epJson = json.parseToJsonElement(episodeResponse).jsonObject["data"]?.jsonObject
                 val totalEps = epJson?.get("totalEpisodes")?.jsonPrimitive?.int ?: 0
                 val firstEpTitle = epJson?.get("episodes")?.jsonArray?.firstOrNull()?.jsonObject?.get("title")?.jsonPrimitive?.content ?: return@withContext Pair(-1, 0)
 
@@ -916,34 +903,69 @@ internal fun AnimeRepository.findBestMatch(results: List<TmdbSearchResult>, orig
         return quickMatch
     }
 
-internal fun AnimeRepository.normalizeTitle(title: String): String = title.lowercase().replace(Regex("[^a-z0-9\\s]"), "").replace(Regex("\\s+"), " ").trim()
+internal fun AnimeRepository.normalizeTitle(title: String): String =
+    title.lowercase().replace(titleNoise, "").replace(repeatedSpace, " ").trim()
 
 /** Remove punctuation such as `!?` from a search query while preserving letters from any script. */
-internal fun strippedTitle(title: String): String =
-    title.replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+internal fun AnimeRepository.strippedTitle(title: String): String =
+    title.replace(punctuation, " ").replace(repeatedSpace, " ").trim()
 
 internal fun AnimeRepository.detectFormatFromTitle(title: String): String? {
-        val lowerTitle = title.lowercase()
-        return when {
-            lowerTitle.contains("movie") || lowerTitle.contains("film") -> "MOVIE"
-            lowerTitle.contains("ova") -> "OVA"
-            lowerTitle.contains("ona") -> "ONA"
-            lowerTitle.contains("special") -> "SPECIAL"
-            lowerTitle.contains("season") -> "TV"
-            else -> null
-        }
+    val lowerTitle = title.lowercase()
+    return when {
+        lowerTitle.contains("movie") || lowerTitle.contains("film") -> "MOVIE"
+        lowerTitle.contains("ova") -> "OVA"
+        lowerTitle.contains("ona") -> "ONA"
+        lowerTitle.contains("special") -> "SPECIAL"
+        lowerTitle.contains("season") -> "TV"
+        else -> null
     }
+}
 
 internal fun AnimeRepository.extractBaseTitle(title: String): String {
-        var baseTitle = title
-        val suffixesToRemove = listOf(
-            Regex("""\s+\d+(?:st|nd|rd|th)\s*[Ss]eason.*$"""),
-            Regex("""\s+[Ss]eason\s*\d+.*$"""),
-            Regex("""\s+[Pp]art\s*\d+.*$"""),
-            Regex("""\s+II+$"""),
-            Regex("""\s+\d+$""")
-        )
-        for (pattern in suffixesToRemove) baseTitle = baseTitle.replace(pattern, "")
-        return baseTitle.replace(Regex("""[\s:－-]+$"""), "").trim()
+    var baseTitle = title
+    for (pattern in seasonSuffixes) baseTitle = baseTitle.replace(pattern, "")
+    return baseTitle.replace(trailingSeparators, "").trim()
+}
+
+/** Candidate titles searched at the same time; see [AnimeRepository.fetchTmdbEpisodes]. */
+private const val SEARCH_CANDIDATES_AT_ONCE = 3
+
+// The expressions of the title helpers, compiled once.
+private val titleNoise = Regex("[^a-z0-9\\s]")
+private val repeatedSpace = Regex("\\s+")
+private val punctuation = Regex("[^\\p{L}\\p{N}\\s]")
+private val seasonSuffixes = listOf(
+    Regex("""\s+\d+(?:st|nd|rd|th)\s*[Ss]eason.*$"""),
+    Regex("""\s+[Ss]eason\s*\d+.*$"""),
+    Regex("""\s+[Pp]art\s*\d+.*$"""),
+    Regex("""\s+II+$"""),
+    Regex("""\s+\d+$""")
+)
+private val trailingSeparators = Regex("""[\s:－-]+$""")
+
+/**
+ * Opens [url] with the timeouts of the TMDB requests, calls [read] with the answer and
+ * closes the connection afterwards. The connections of these requests used to stay open
+ * until the garbage collector found them.
+ */
+private inline fun <T> openConnection(url: URL, read: (HttpsURLConnection) -> T): T? {
+    val connection = (url.openConnection() as HttpsURLConnection).apply {
+        readTimeout = 15000
+        connectTimeout = 15000
+        requestMethod = "GET"
+    }
+    try {
+        return read(connection)
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/** [openConnection] with the header that authorises a request to TMDB. */
+private inline fun <T> openTmdbConnection(url: URL, read: (HttpsURLConnection) -> T): T? =
+    openConnection(url) { connection ->
+        connection.setRequestProperty("Authorization", "Bearer $tmdbBearerToken")
+        read(connection)
     }
 

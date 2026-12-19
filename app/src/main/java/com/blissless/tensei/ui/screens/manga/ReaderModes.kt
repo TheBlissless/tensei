@@ -125,6 +125,8 @@ internal fun VerticalScrollReader(
     currentIndex: Int,
     scrollProgress: Float,
     restoreProgress: Float = -1f,
+    jumpRequestId: Int = 0,
+    jumpPageIndex: Int = -1,
     showControls: Boolean,
     onScrollProgress: (Float) -> Unit,
     onCurrentPage: (Int) -> Unit = {},
@@ -184,6 +186,12 @@ internal fun VerticalScrollReader(
             if (maxScroll <= 0f) 0f else (currentScroll / maxScroll).coerceIn(0f, 1f)
         }.collect { progress: Float ->
             onScrollProgress(progress)
+        }
+    }
+
+    LaunchedEffect(jumpRequestId) {
+        if (jumpRequestId > 0 && jumpPageIndex in chapterImages.indices) {
+            listState.animateScrollToItem(jumpPageIndex)
         }
     }
 

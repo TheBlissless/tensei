@@ -4,12 +4,14 @@ import android.util.Log
 import com.blissless.tensei.BuildConfig
 import com.blissless.tensei.data.models.AiringScheduleAnime
 import com.blissless.tensei.data.models.AiringScheduleEntry
+import com.blissless.tensei.data.models.AiringSchedulePage
 import com.blissless.tensei.data.models.AiringScheduleResponse
 import com.blissless.tensei.data.models.AnimeScheduleTimetableEntry
 import com.blissless.tensei.network.Endpoints
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -37,6 +39,7 @@ suspend fun AnimeRepository.fetchAiringSchedule(): List<AiringScheduleEntry> = w
     val query = $$"""
         query ($page: Int, $startTime: Int, $endTime: Int) {
             Page(page: $page, perPage: 50) {
+                pageInfo { hasNextPage }
                 airingSchedules(airingAt_greater: $startTime, airingAt_lesser: $endTime, sort: TIME) {
                     id
                     airingAt
@@ -54,49 +57,60 @@ suspend fun AnimeRepository.fetchAiringSchedule(): List<AiringScheduleEntry> = w
                         genres
                         seasonYear
                         isAdult
-                        mediaListEntry { status }
                     }
                 }
             }
         }
     """.trimIndent()
-    // Fetch all pages concurrently instead of sequentially. The shared GraphQL client
-    // queue already enforces concurrency + rate limits, so parallelizing here only
-    // reduces wall-clock time (3-5 round trips → ~1). Parsing also moves off the main thread.
-    val pages = coroutineScope {
-        (1..MAX_AIRING_PAGES).map { page ->
-            async {
-                try {
-                    val result = publicGraphqlRequestWithError(
-                        query,
-                        mapOf("page" to page, "startTime" to startTime, "endTime" to endTime)
-                    )
-                    if (result.data == null) {
-                        null
-                    } else {
-                        json.decodeFromString<AiringScheduleResponse>(result.data).data.Page.airingSchedules
-                    }
-                } catch (_: Exception) {
-                    null
-                }
+    // The request is sent without a login, so the user's list entry was always empty
+    // and is no longer asked for. Pages are fetched two at a time: the first two go
+    // out together and page k + 2 is requested only when page k says another page
+    // follows. A page that fails is requested once more before it is skipped.
+    val pages = ArrayList<AiringSchedulePage>()
+    coroutineScope {
+        var nextPage = 1
+        val inFlight = ArrayDeque<Pair<Int, Deferred<AiringSchedulePage?>>>()
+        fun queuePage() {
+            val number = nextPage++
+            inFlight.addLast(number to async { fetchAiringSchedulePage(query, startTime, endTime, number) })
+        }
+        queuePage()
+        queuePage()
+        try {
+            while (inFlight.isNotEmpty()) {
+                val (number, request) = inFlight.removeFirst()
+                var page = request.await()
+                if (page == null) page = fetchAiringSchedulePage(query, startTime, endTime, number)
+                if (page == null) continue
+                pages += page
+                val hasMore = page.pageInfo?.hasNextPage ?: (page.airingSchedules.size >= AIRING_SCHEDULE_PAGE_SIZE)
+                if (hasMore && nextPage <= MAX_AIRING_PAGES) queuePage()
             }
-        }.awaitAll()
+        } finally {
+            inFlight.forEach { it.second.cancel() }
+        }
     }
     // Every page failed to reach the AniList API (not just an empty window) — signal
     // the caller so it can fall back to the AnimeSchedule weekly timetable.
-    if (pages.all { it == null }) {
+    if (pages.isEmpty()) {
         Log.e("AiringDebug", "fetchAiringSchedule: ALL pages failed — throwing AiringScheduleApiDownException")
         throw AiringScheduleApiDownException()
     }
-    // Merge pages in order, stopping at the first page that returned < 50 entries
-    // (empty out-of-range pages are simply not consumed; failed pages are skipped).
-    buildList {
-        for (pageSchedules in pages) {
-            if (pageSchedules != null) {
-                addAll(pageSchedules)
-                if (pageSchedules.size < 50) break
-            }
-        }
+    pages.flatMap { it.airingSchedules }
+}
+
+/** One schedule page, or null when the request or the decoding failed. */
+private suspend fun AnimeRepository.fetchAiringSchedulePage(query: String, startTime: Long, endTime: Long, page: Int): AiringSchedulePage? {
+    return try {
+        val result = publicGraphqlRequestWithError(
+            query,
+            mapOf("page" to page, "startTime" to startTime, "endTime" to endTime)
+        )
+        result.data?.let { json.decodeFromString<AiringScheduleResponse>(it).data.Page }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 }
 /**

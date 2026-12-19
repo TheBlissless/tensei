@@ -47,10 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.StatusButton
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.Spacing
@@ -98,7 +98,7 @@ fun MangaStatusDialog(
                 .padding(bottom = Spacing.xxxl)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
+                TenseiImage(
                     model = coverUrl,
                     contentDescription = displayTitle,
                     contentScale = ContentScale.Crop,
@@ -304,7 +304,7 @@ fun MangaRatingSheet(
                 .padding(bottom = Spacing.xxxl)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
+                TenseiImage(
                     model = coverUrl,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,

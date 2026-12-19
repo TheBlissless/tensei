@@ -50,6 +50,16 @@ fun MainViewModel.handleMalAuthAuthCode(uriString: String) {
         viewModelScope.launch { _toastMessage.emit(context.getString(R.string.runtime_mal_login_no_auth_code)) }
         return
     }
+    // The answer has to carry back the random value of this login request. One that carries
+    // another value was not an answer to this app and is dropped.
+    val returnedState = runCatching {
+        android.net.Uri.parse(uriString).getQueryParameter("state")
+    }.getOrNull()
+    if (returnedState == null || returnedState != malApiService.getAuthManager().getOAuthState()) {
+        android.util.Log.w("MalAuth", "handleMalAuthAuthCode: answer with an unknown state")
+        viewModelScope.launch { _toastMessage.emit(context.getString(R.string.runtime_mal_login_token_error)) }
+        return
+    }
     viewModelScope.launch {
         _toastMessage.emit(context.getString(R.string.runtime_mal_login_in_progress))
         val success = malApiService.exchangeCodeForToken(code, BuildConfig.MAL_CLIENT_ID, null)
@@ -142,6 +152,7 @@ fun MainViewModel.logout() {
         _malUsername.value = null
         _malAvatar.value = null
     }
+    clearPendingSyncs()
     cacheManager.clearAllCaches()
     clearPersonalization()
     _loginProvider.value = LoginProvider.NONE
@@ -160,6 +171,8 @@ fun MainViewModel.logout() {
  */
 
 fun MainViewModel.logoutProvider(target: LoginProvider) {
+    // Unsent changes belong to the account that is left.
+    clearPendingSyncs()
     when (target) {
         LoginProvider.ANILIST -> {
             userPreferences.clearAllUserData()

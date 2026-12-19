@@ -11,94 +11,108 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import okhttp3.OkHttpClient
 import java.io.File
 
-// Media3 video byte cache: initialization, cache data sources and progress
-// queries.
+// Media3 video cache: the bytes of played videos, kept so that seeking back and watching
+// again does not download them twice. The cache is opened when playback first needs it,
+// with the limit of the "Max Buffer Size" setting.
 
-fun CacheManager.initializeVideoCache(context: Context) {
-    if (CacheManager.isCacheInitialized) return
-    try {
-        val cacheDir = File(context.cacheDir, "video_cache")
-        if (!cacheDir.exists()) {
+private const val VIDEO_CACHE_FOLDER = "video_cache"
+private const val MIN_VIDEO_CACHE_BYTES = 50L * 1024 * 1024
+private const val MAX_VIDEO_CACHE_BYTES = 2L * 1024 * 1024 * 1024
+private const val DEFAULT_VIDEO_CACHE_BYTES = 200L * 1024 * 1024
+
+private val videoCacheLock = Any()
+
+// The limit chosen in the settings (see setVideoCacheLimit) and the limit the open cache
+// was created with. Read and written while holding videoCacheLock.
+private var requestedVideoCacheLimitBytes = DEFAULT_VIDEO_CACHE_BYTES
+private var appliedVideoCacheLimitBytes = 0L
+
+// Whether a player is playing through the cache. Its limit cannot change meanwhile.
+@Volatile
+private var videoCacheInUse = false
+
+/**
+ * Sets the largest amount of video the cache may hold. An open cache keeps its limit while
+ * a player uses it and is reopened with the new limit when the next playback starts.
+ */
+fun CacheManager.setVideoCacheLimit(limitBytes: Long) {
+    requestedVideoCacheLimitBytes = limitBytes.coerceIn(MIN_VIDEO_CACHE_BYTES, MAX_VIDEO_CACHE_BYTES)
+}
+
+/** Tells the cache that no player is using it any more, so that a new limit can be applied. */
+fun CacheManager.onPlaybackEnded() {
+    videoCacheInUse = false
+}
+
+/**
+ * Opens the cache if it is not open, with the requested limit. Returns null when the cache
+ * could not be created; playback then works without caching.
+ */
+@OptIn(UnstableApi::class)
+private fun openVideoCache(context: Context): SimpleCache? {
+    synchronized(videoCacheLock) {
+        if (CacheManager.isCacheInitialized) {
+            if (videoCacheInUse || appliedVideoCacheLimitBytes == requestedVideoCacheLimitBytes) {
+                return CacheManager.videoCache
+            }
+            closeVideoCache()
+        }
+        try {
+            val cacheDir = File(context.cacheDir, VIDEO_CACHE_FOLDER)
             cacheDir.mkdirs()
+            val limit = requestedVideoCacheLimitBytes
+            val dbProvider = StandaloneDatabaseProvider(context)
+            CacheManager.videoDbProvider = dbProvider
+            CacheManager.videoCache = SimpleCache(cacheDir, LeastRecentlyUsedCacheEvictor(limit), dbProvider)
+            CacheManager.isCacheInitialized = true
+            appliedVideoCacheLimitBytes = limit
+        } catch (_: Exception) {
+            // Cache creation failed, continue without caching
         }
-        val evictor = LeastRecentlyUsedCacheEvictor(CacheManager.VIDEO_CACHE_SIZE_BYTES)
-        val dbProvider = StandaloneDatabaseProvider(context)
-        CacheManager.videoDbProvider = dbProvider
-        CacheManager.videoCache = SimpleCache(cacheDir, evictor, dbProvider)
-        CacheManager.isCacheInitialized = true
-    } catch (_: Exception) {
-        // Cache initialization failed, continue without caching
+        return CacheManager.videoCache
     }
 }
-// Get a CacheDataSource.Factory that uses the video cache
-@OptIn(UnstableApi::class)
 
+/** Releases the open cache; it is opened again when playback next needs it. */
+internal fun closeVideoCache() {
+    synchronized(videoCacheLock) {
+        try {
+            CacheManager.videoCache?.release()
+        } catch (_: Exception) {
+            // Cache release failed
+        }
+        CacheManager.videoCache = null
+        CacheManager.videoDbProvider = null
+        CacheManager.isCacheInitialized = false
+    }
+}
+
+/**
+ * A data source factory that reads video through the video cache, or null when caching is
+ * not available. Streams are loaded with the extension's own client when it provides one,
+ * otherwise with the app's media client, which checks server certificates.
+ */
+@OptIn(UnstableApi::class)
 fun CacheManager.getCacheDataSourceFactory(referer: String, extensionClient: OkHttpClient? = null, extensionHeaders: Map<String, String> = emptyMap()): CacheDataSource.Factory? {
-    val cache = CacheManager.videoCache ?: return null
-    val trustClient = try {
-        eu.kanade.tachiyomi.network.NetworkHelper.getInstance().trustAllClient
-    } catch (_: Exception) { null }
-    val httpDataSourceFactory = if (extensionClient != null && extensionHeaders.isNotEmpty()) {
-        OkHttpDataSource.Factory(extensionClient)
-            .setDefaultRequestProperties(extensionHeaders)
-    } else if (extensionClient != null) {
-        OkHttpDataSource.Factory(extensionClient)
-            .setDefaultRequestProperties(mapOf("Referer" to referer))
-    } else if (extensionHeaders.isNotEmpty()) {
-        OkHttpDataSource.Factory(trustClient!!)
-            .setDefaultRequestProperties(extensionHeaders)
-    } else {
-        OkHttpDataSource.Factory(trustClient!!)
-            .setDefaultRequestProperties(mapOf("Referer" to referer))
-    }
-    return CacheDataSource.Factory()
-        .setCache(cache)
-        .setUpstreamDataSourceFactory(httpDataSourceFactory)
-}
-
-fun CacheManager.getContentLength(videoUrl: String, referer: String): Long {
-    return try {
-        val connection = java.net.URL(videoUrl).openConnection() as java.net.HttpURLConnection
-        connection.requestMethod = "HEAD"
-        connection.setRequestProperty("Referer", referer)
-        connection.connectTimeout = 10000
-        connection.readTimeout = 10000
-        val length = connection.contentLengthLong
-        connection.disconnect()
-        length
-    } catch (_: Exception) {
-        -1
-    }
-}
-// Check if a video is fully cached
-@OptIn(UnstableApi::class)
-
-fun CacheManager.isVideoFullyCached(videoUrl: String): Boolean {
-    val cache = CacheManager.videoCache ?: return false
-    return try {
-        val cachedSpans = cache.getCachedSpans(videoUrl)
-        val cachedBytes = cachedSpans.sumOf { it.length }
-        val contentLength = getContentLength(videoUrl, "")
-        contentLength in 1..cachedBytes
-    } catch (_: Exception) {
-        false
-    }
-}
-// Get cache progress for a video
-@OptIn(UnstableApi::class)
-
-fun CacheManager.getCacheProgress(videoUrl: String): Pair<Long, Long>? {
-    val cache = CacheManager.videoCache ?: return null
-    return try {
-        val cachedSpans = cache.getCachedSpans(videoUrl)
-        val cachedBytes = cachedSpans.sumOf { it.length }
-        val contentLength = getContentLength(videoUrl, "")
-        if (contentLength > 0) {
-            Pair(cachedBytes, contentLength)
-        } else {
-            null
-        }
+    val cache = openVideoCache(appContext) ?: return null
+    videoCacheInUse = true
+    val appClient = try {
+        eu.kanade.tachiyomi.network.NetworkHelper.getInstance().mediaClient
     } catch (_: Exception) {
         null
     }
+    val upstreamFactory = when {
+        extensionClient != null && extensionHeaders.isNotEmpty() ->
+            OkHttpDataSource.Factory(extensionClient).setDefaultRequestProperties(extensionHeaders)
+        extensionClient != null ->
+            OkHttpDataSource.Factory(extensionClient).setDefaultRequestProperties(mapOf("Referer" to referer))
+        appClient != null && extensionHeaders.isNotEmpty() ->
+            OkHttpDataSource.Factory(appClient).setDefaultRequestProperties(extensionHeaders)
+        appClient != null ->
+            OkHttpDataSource.Factory(appClient).setDefaultRequestProperties(mapOf("Referer" to referer))
+        else -> return null
+    }
+    return CacheDataSource.Factory()
+        .setCache(cache)
+        .setUpstreamDataSourceFactory(upstreamFactory)
 }

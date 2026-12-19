@@ -54,18 +54,30 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.blissless.tensei.MainActivity
 import com.blissless.tensei.R
+import com.blissless.tensei.data.anime.CLIENT_IDS
+import com.blissless.tensei.data.anime.PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS
+import com.blissless.tensei.data.anime.graphQLClient
 import com.blissless.tensei.util.ErrorHandler
+import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.FileFilter
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import com.blissless.tensei.security.getSecret
 
 private const val PREFS_NAME = "airing_schedule_widget"
 private const val ANILIST_PREFS = "anilist_prefs"
@@ -120,7 +132,7 @@ object AiringScheduleWidget : GlanceAppWidget() {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         var data = loadData(prefs)
         val token = context.getSharedPreferences(ANILIST_PREFS, Context.MODE_PRIVATE)
-            .getString("auth_token", null)
+            .let { it.getSecret("auth_token") }
         val wasAuthed = prefs.getBoolean(KEY_WAS_AUTH, false)
         val isAuthed = token != null
 
@@ -503,31 +515,65 @@ private suspend fun updateWidget(context: Context) {
     }
 }
 
-private fun cacheCovers(context: Context, entries: List<WidgetAiringEntry>) {
-    entries.forEach { entry ->
-        if (entry.cover.isEmpty()) return@forEach
-        val file = File(context.cacheDir, "widget_cover_${entry.id}.jpg")
-        if (file.exists() && file.length() > 500) return@forEach
-        try {
-            val conn = URL(entry.cover).openConnection() as HttpURLConnection
-            conn.connectTimeout = 5000
-            conn.readTimeout = 5000
-            val bitmap = BitmapFactory.decodeStream(conn.inputStream)
-            conn.disconnect()
-            if (bitmap != null) {
-                val w = bitmap.width
-                val h = bitmap.height
-                val scale = minOf(168f / w, 240f / h)
-                val sw = (w * scale).toInt()
-                val sh = (h * scale).toInt()
-                val scaled = bitmap.scale(sw, sh)
-                if (scaled != bitmap) bitmap.recycle()
-                val rounded = roundCorners(scaled)
-                FileOutputStream(file).use { rounded.compress(Bitmap.CompressFormat.JPEG, 80, it) }
-                rounded.recycle()
+// The widget shows a cover at most 168 x 240 pixels. AniList keeps a medium copy of every
+// cover that is 230 pixels wide, which fills that; the large copy named in an address is
+// only downloaded when the medium one cannot be loaded.
+private fun mediumCoverUrl(cover: String): String? =
+    cover.replace("/cover/large/", "/cover/medium/").takeIf { it != cover }
+
+// Shares connections and threads with the app's image loading.
+private val coverClient: OkHttpClient by lazy {
+    NetworkHelper.getInstance().imageClient.newBuilder()
+        .callTimeout(10, TimeUnit.SECONDS)
+        .build()
+}
+
+private fun downloadCover(url: String): Bitmap? = try {
+    coverClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        if (response.isSuccessful) response.body.byteStream().use { BitmapFactory.decodeStream(it) } else null
+    }
+} catch (_: Exception) {
+    null
+}
+
+private fun saveCover(file: File, bitmap: Bitmap) {
+    val scale = minOf(168f / bitmap.width, 240f / bitmap.height)
+    val scaled = bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt())
+    if (scaled != bitmap) bitmap.recycle()
+    val rounded = roundCorners(scaled)
+    try {
+        FileOutputStream(file).use { rounded.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+    } finally {
+        rounded.recycle()
+    }
+}
+
+/**
+ * Downloads the covers of [entries] that are not saved yet and deletes the saved covers
+ * of entries that are no longer in the list.
+ */
+private suspend fun cacheCovers(context: Context, entries: List<WidgetAiringEntry>) = coroutineScope {
+    // A few downloads at a time, so that a long list does not open every connection at once.
+    val downloads = Semaphore(4)
+    entries.map { entry ->
+        async {
+            try {
+                val file = File(context.cacheDir, "widget_cover_${entry.id}.jpg")
+                if (entry.cover.isNotEmpty() && !(file.exists() && file.length() > 500)) {
+                    downloads.withPermit {
+                        val bitmap = mediumCoverUrl(entry.cover)?.let { downloadCover(it) } ?: downloadCover(entry.cover)
+                        if (bitmap != null) saveCover(file, bitmap)
+                    }
+                }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
+    }.awaitAll()
+    val prefix = "widget_cover_"
+    val shown = entries.map { it.id }.toSet()
+    context.cacheDir.listFiles(FileFilter { file -> file.name.startsWith(prefix) })?.forEach { file ->
+        val id = file.name.removePrefix(prefix).removeSuffix(".jpg").toIntOrNull()
+        if (id == null || id !in shown) file.delete()
     }
 }
 
@@ -536,9 +582,9 @@ class AiringScheduleWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         return try {
             val token = applicationContext.getSharedPreferences(ANILIST_PREFS, Context.MODE_PRIVATE)
-                .getString("auth_token", null)
+                .let { it.getSecret("auth_token") }
             val data = WidgetScheduleFetcher.fetch(applicationContext, token)
-            cacheCovers(applicationContext, data.entries)
+            withContext(Dispatchers.IO) { cacheCovers(applicationContext, data.entries) }
             saveWidgetData(applicationContext, data, token != null)
             updateWidget(applicationContext)
             Result.success()
@@ -552,20 +598,26 @@ object WidgetScheduleFetcher {
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
-    fun quickFetch(authToken: String? = null): WidgetScheduleData {
+    /** Entries per page of the schedule query below. */
+    private const val PAGE_SIZE = 50
+
+    /** The whole time allowed for a fetch that keeps the widget from being drawn. */
+    private const val QUICK_FETCH_TIMEOUT_MS = 8_000L
+
+    // One query for both fetch paths.
+    private val query =
+        $$"query($p:Int,$s:Int,$e:Int){Page(page:$p,perPage:50){airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){id airingAt episode timeUntilAiring mediaId media{id idMal title{romaji english}coverImage{extraLarge medium}episodes status averageScore genres seasonYear isAdult mediaListEntry{id status}}}}}"
+
+    /** One page with the last and the next 24 hours, for a direct update of the widget. */
+    suspend fun quickFetch(authToken: String? = null): WidgetScheduleData {
         val ct = System.currentTimeMillis() / 1000
-        val body = JSONObject().apply {
-            put("query",
-                $$"query($p:Int,$s:Int,$e:Int){Page(page:$p,perPage:50){airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){id airingAt episode timeUntilAiring mediaId media{id idMal title{romaji english}coverImage{extraLarge}episodes status averageScore genres seasonYear isAdult mediaListEntry{id status}}}}}"
-            )
-            put("variables", JSONObject(mapOf("p" to 1, "s" to (ct - 86400).toInt(), "e" to (ct + 86400).toInt())))
+        val parsed = withTimeoutOrNull(QUICK_FETCH_TIMEOUT_MS) {
+            requestPage(query, authToken, 1, (ct - 86400).toInt(), (ct + 86400).toInt())?.let { parse(it) }
         }
-        val resp = executeGraphQL(body.toString(), authToken, shortTimeout = true)
-        val parsed = parse(resp)
-        return WidgetScheduleData(parsed, System.currentTimeMillis())
+        return WidgetScheduleData(parsed.orEmpty(), System.currentTimeMillis())
     }
 
-    fun fetch(context: Context, authToken: String? = null): WidgetScheduleData {
+    suspend fun fetch(context: Context, authToken: String? = null): WidgetScheduleData {
         // Prefer the app's own schedule cache when fresh. The widget and the schedule
         // screen consume the SAME AniList airing data; when the app is (or was recently)
         // in use, reusing its cache removes the widget's entire AniList round-trip —
@@ -580,25 +632,14 @@ object WidgetScheduleFetcher {
         val ct = System.currentTimeMillis() / 1000
         val windowStart = ct - 86400
         val windowEnd = ct + 86400
-        val query =
-            $$"query($p:Int,$s:Int,$e:Int){Page(page:$p,perPage:50){airingSchedules(airingAt_greater:$s,airingAt_lesser:$e,sort:TIME){id airingAt episode timeUntilAiring mediaId media{id idMal title{romaji english}coverImage{extraLarge}episodes status averageScore genres seasonYear isAdult mediaListEntry{id status}}}}}"
         val entries = mutableListOf<WidgetAiringEntry>()
         var page = 1
         while (page <= 2) {
-            try {
-                val body = JSONObject().apply {
-                    put("query", query)
-                    put("variables", JSONObject(mapOf("p" to page, "s" to windowStart.toInt(), "e" to windowEnd.toInt())))
-                }
-                val resp = executeGraphQL(body.toString(), authToken)
-                val parsed = parse(resp)
-                if (parsed.isEmpty()) { break }
-                entries.addAll(parsed)
-                if (parsed.size < 50) break
-                page++
-            } catch (_: Exception) {
-                break
-            }
+            val parsed = requestPage(query, authToken, page, windowStart.toInt(), windowEnd.toInt())?.let { parse(it) } ?: break
+            if (parsed.isEmpty()) break
+            entries.addAll(parsed)
+            if (parsed.size < PAGE_SIZE) break
+            page++
         }
 
         val cached = loadCached(context)
@@ -623,19 +664,16 @@ object WidgetScheduleFetcher {
     }
 
     /**
-     * Read the app's persisted airing-schedule cache (same "anilist_prefs" file, written by
-     * the schedule screen's refresh) when it is at most 30 minutes old, and map it to the
+     * Read the app's saved airing-schedule cache (written by the schedule screen's refresh
+     * into the app's data cache) when it is at most 30 minutes old, and map it to the
      * widget's entry model. Returns null when the cache is missing, stale or unreadable —
      * the caller then falls back to its own AniList fetch.
      */
     internal fun readAppScheduleCache(context: Context, authToken: String? = null): WidgetScheduleData? {
         return try {
-            val prefs = context.getSharedPreferences(ANILIST_PREFS, Context.MODE_PRIVATE)
-            val savedAt = prefs.getLong(com.blissless.tensei.data.cache.CacheManager.CACHE_AIRING_TIME, 0L)
-            if (savedAt <= 0L || System.currentTimeMillis() - savedAt > 30 * 60_000L) return null
-            val raw = prefs.getString(com.blissless.tensei.data.cache.CacheManager.CACHE_AIRING_DATA, null)
-                ?: return null
-            val cache = json.decodeFromString<com.blissless.tensei.data.models.AiringCacheData>(raw)
+            val saved = com.blissless.tensei.data.cache.readSavedAiringSchedule(context) ?: return null
+            val (cache, savedAt) = saved
+            if (System.currentTimeMillis() - savedAt > 30 * 60_000L) return null
             val entries = cache.airingAnimeList.map { a ->
                 val cal = Calendar.getInstance().apply { timeInMillis = a.airingAt * 1000L }
                 WidgetAiringEntry(
@@ -667,25 +705,25 @@ object WidgetScheduleFetcher {
         catch (e: Exception) { ErrorHandler.report("AiringScheduleWidget", "operation failed, returning null", e); null }
     }
 
-    private fun executeGraphQL(body: String, authToken: String?, shortTimeout: Boolean = false): String {
-        val conn = URL(com.blissless.tensei.network.Endpoints.AniList.GRAPHQL).openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Accept", "application/json")
-        if (authToken != null) {
-            conn.setRequestProperty("Authorization", "Bearer $authToken")
-        }
-        conn.doOutput = true
-        if (shortTimeout) {
-            conn.connectTimeout = 3000
-            conn.readTimeout = 3000
-        } else {
-            conn.connectTimeout = 15000
-            conn.readTimeout = 15000
-        }
-        conn.outputStream.use { it.write(body.toByteArray()) }
-        if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
-        return conn.inputStream.bufferedReader().readText()
+    /**
+     * Sends one schedule page through the app's shared GraphQL client, so the widget's
+     * requests wait in the same queue and rate limiter as the app's own and are retried
+     * the same way. Returns null when the request failed.
+     */
+    private suspend fun requestPage(query: String, authToken: String?, page: Int, windowStart: Int, windowEnd: Int): String? {
+        val result = graphQLClient.execute(
+            query = query,
+            variables = mapOf("p" to page, "s" to windowStart, "e" to windowEnd),
+            requiresAuth = authToken != null,
+            authToken = authToken,
+            clientIds = CLIENT_IDS,
+            // The app's own saved schedule was checked first. The client's hour-long
+            // response cache would make the widget older than its refresh interval.
+            useCache = false,
+            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
+            parser = { it }
+        )
+        return result.data
     }
 
     private fun parse(json: String): List<WidgetAiringEntry> {
@@ -700,7 +738,9 @@ object WidgetScheduleFetcher {
                 val titleEn = t.optString("english", "").takeIf { it.isNotBlank() && it != "null" }
                 val titleRo = t.optString("romaji", "").takeIf { it.isNotBlank() && it != "null" }
                 val title = titleEn ?: titleRo ?: "Unknown"
-                val cover = m.optJSONObject("coverImage")?.optString("extraLarge", "") ?: ""
+                val coverObject = m.optJSONObject("coverImage")
+                // The medium cover is large enough for the widget's pictures.
+                val cover = coverObject?.let { c -> c.optString("medium", "").ifBlank { c.optString("extraLarge", "") } } ?: ""
                 val score = if (m.has("averageScore") && !m.isNull("averageScore")) m.getInt("averageScore") else null
                 val ta = if (s.has("timeUntilAiring") && !s.isNull("timeUntilAiring")) s.getLong("timeUntilAiring") else null
                 val status = m.optJSONObject("mediaListEntry")?.optString("status")?.takeIf { it.isNotEmpty() }

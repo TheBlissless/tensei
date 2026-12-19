@@ -13,11 +13,10 @@ import androidx.media3.common.util.UnstableApi
 import com.blissless.tensei.BuildConfig
 import com.blissless.tensei.data.anime.AnimeRepository
 import com.blissless.tensei.data.cache.CacheManager
-import com.blissless.tensei.data.cache.initializeVideoCache
-import com.blissless.tensei.data.cache.loadExtensionStreamCache
+import com.blissless.tensei.data.cache.deleteExpiredExtensionStreams
 import com.blissless.tensei.data.cache.loadPlaybackPositions
-import com.blissless.tensei.data.cache.loadStreamCache
 import com.blissless.tensei.data.cache.loadTmdbEpisodeCache
+import com.blissless.tensei.data.cache.setVideoCacheLimit
 import com.blissless.tensei.data.models.AiringScheduleAnime
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.ExploreAnime
@@ -66,11 +65,17 @@ class MainViewModel : ViewModel() {
         internal const val MIN_REFRESH_INTERVAL_MS = 5 * 60 * 1000L // 5 minutes
         internal const val SCHEDULE_REFRESH_INTERVAL_MS = 30 * 60 * 1000L // 30 minutes (airing schedule is stable)
         internal const val SCHEDULE_REOPEN_INTERVAL_MS = 5 * 60 * 1000L // 5 minute cooldown when reopening a screen backed by AniList
-        internal const val ANILIST_RECOVERY_INTERVAL_MS = 30_000L // 30s — probe AniList while any source is on fallback
+        internal const val ANILIST_RECOVERY_INTERVAL_MS = 30_000L // 30s — first wait before probing AniList while any source is on fallback
+        internal const val ANILIST_RECOVERY_MAX_INTERVAL_MS = 15 * 60_000L // 15 min — the wait doubles after each failed probe up to this
         internal const val MANUAL_REFRESH_COOLDOWN_MS = 30_000L // 30 seconds between manual refreshes
         internal const val SYNC_DEBOUNCE_MS = 2000L // 2 seconds debounce for API sync
         internal const val FAVORITE_DEBOUNCE_MS = 1000L // 1 second debounce for favorite toggles
         internal const val FAVORITE_STALE_WINDOW_MS = 60_000L // ignore stale API echoes right after a toggle
+        private const val UPDATE_CHECK_PREFERENCES = "update_check"
+        private const val UPDATE_CHECK_TAG = "etag"
+        private const val UPDATE_CHECK_BODY = "release"
+        private const val UPDATE_CHECK_TIME = "checked_at"
+        private const val UPDATE_CHECK_INTERVAL_MS = 30 * 60_000L // 30 minutes: a shorter wait reuses the kept answer
     }
 
     internal lateinit var userPreferences: UserPreferences
@@ -274,7 +279,8 @@ class MainViewModel : ViewModel() {
     internal var apiRetryJob: Job? = null
 
     // Sync queue for debounced AniList API calls
-    internal data class PendingSync(val type: String, val mediaId: Int, val malId: Int? = null, val status: String? = null, val progress: Int? = null, val score: Int? = null, val entryId: Int? = null, val favoriteAdded: Boolean? = null)
+    /** One entry per anime. [changes] lists every kind of change made to it ("status", "progress", "score", "delete", "favorite"). */
+    internal data class PendingSync(val type: String, val mediaId: Int, val malId: Int? = null, val status: String? = null, val progress: Int? = null, val score: Int? = null, val entryId: Int? = null, val favoriteAdded: Boolean? = null, val changes: Set<String> = emptySet())
     internal val pendingSyncs = mutableMapOf<Int, PendingSync>() // mediaId -> pending sync
 
     /** Last local favorite toggle, used to keep a fresh fetch from undoing it. */
@@ -283,11 +289,14 @@ class MainViewModel : ViewModel() {
 
     internal var syncJob: Job? = null
     internal var favoriteSyncJob: Job? = null
+    /** Waits before unsent changes are tried again, and how many waits have passed. */
+    internal var syncRetryJob: Job? = null
+    internal var syncRetryAttempt = 0
     /** Debounces Explore refetches after a list refresh changes the user's top genres. */
     internal var personalizationRefreshJob: Job? = null
 
     // MAL sync methods — implementations live in viewmodel/MainViewModelMalSyncExt.kt
-    // (fun startApiRetryLoop, queueSync, executeFavoriteSyncs, executePendingSyncs,
+    // (fun startApiRetryLoop, queueSync, executeFavoriteSyncs, executePendingSyncs, restorePendingSyncs,
     //  mapToMalStatus, mapFromMalStatus, fetchMalList, toggleMalFavoriteById,
     //  loadMalFavoritesFromCache)
 
@@ -618,28 +627,34 @@ class MainViewModel : ViewModel() {
     fun init(context: Context, hasToken: Boolean) {
         this.context = context.applicationContext
         userPreferences = UserPreferences(context)
-        cacheManager = CacheManager(userPreferences.getSharedPreferences())
+        cacheManager = CacheManager(userPreferences.getSharedPreferences(), context)
         repository = AnimeRepository(userPreferences, cacheManager)
         malApiService = MalApiService(context)
-        kitsuExploreRepository = com.blissless.tensei.data.kitsu.KitsuExploreRepository(context, okhttp3.OkHttpClient())
+        kitsuExploreRepository = com.blissless.tensei.data.kitsu.KitsuExploreRepository(
+            context,
+            eu.kanade.tachiyomi.network.NetworkHelper.getInstance().client
+        )
         sourceManager = com.blissless.tensei.player.stream.SourceManager(context)
 
         // Initialize manga managers
         initManga()
 
-        // Initialize video cache for offline playback
-        cacheManager.initializeVideoCache(context)
-
         // Check connectivity and register callback for auto-detection
         refreshConnectivity()
         registerConnectivityCallback()
         startApiRetryLoop()
+        // Changes that could not be sent before the app was stopped are tried again.
+        restorePendingSyncs()
 
         userPreferences.loadPreferences(hasToken)
-        cacheManager.loadStreamCache()
-        cacheManager.loadExtensionStreamCache()
-        cacheManager.loadPlaybackPositions()
-        cacheManager.loadTmdbEpisodeCache()
+        // The video cache is opened when playback first needs it, with this limit.
+        cacheManager.setVideoCacheLimit(userPreferences.bufferSizeMb.value * 1024L * 1024L)
+        // Restoring the saved data reads several files; keep that off the main thread.
+        viewModelScope.launch(Dispatchers.Default) {
+            cacheManager.loadPlaybackPositions()
+            cacheManager.loadTmdbEpisodeCache()
+            cacheManager.deleteExpiredExtensionStreams()
+        }
         loadAiringScheduleCache()
         updateOfflineLists()
 
@@ -695,18 +710,53 @@ class MainViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Asks GitHub for the latest release and shows the update notice when it is newer.
+     *
+     * The answer is kept with its ETag. The next request sends the tag, and GitHub answers
+     * an unchanged release with a short 304 without a body (measured: 0 bytes instead of the
+     * whole release JSON). A start within [UPDATE_CHECK_INTERVAL_MS] of the last one reuses
+     * the kept answer and sends no request.
+     */
     fun checkForUpdatesSilently() {
         viewModelScope.launch {
             try {
-                val url = com.blissless.tensei.network.Endpoints.GitHub.TENSEI_LATEST_RELEASE
-                val request = okhttp3.Request.Builder().url(url)
-                    .header("Accept", "application/vnd.github.v3+json")
-                    .build()
-                val response = withContext(Dispatchers.IO) {
-                    OkHttpClient().newCall(request).execute()
+                val store = context.getSharedPreferences(UPDATE_CHECK_PREFERENCES, Context.MODE_PRIVATE)
+                val knownBody = store.getString(UPDATE_CHECK_BODY, null)
+                val knownTag = store.getString(UPDATE_CHECK_TAG, null)
+                val body = if (knownBody != null &&
+                    System.currentTimeMillis() - store.getLong(UPDATE_CHECK_TIME, 0L) < UPDATE_CHECK_INTERVAL_MS
+                ) {
+                    knownBody
+                } else {
+                    val request = okhttp3.Request.Builder()
+                        .url(com.blissless.tensei.network.Endpoints.GitHub.TENSEI_LATEST_RELEASE)
+                        .header("Accept", "application/vnd.github.v3+json")
+                        .apply {
+                            if (knownBody != null && knownTag != null) header("If-None-Match", knownTag)
+                        }
+                        .build()
+                    val (code, tag, text) = withContext(Dispatchers.IO) {
+                        eu.kanade.tachiyomi.network.NetworkHelper.getInstance().client
+                            .newCall(request).execute().use { response ->
+                                Triple(response.code, response.header("ETag"), response.body.string())
+                            }
+                    }
+                    when {
+                        // Not modified: the kept answer still describes the latest release.
+                        code == 304 && knownBody != null -> knownBody
+                        code == 200 && tag != null -> {
+                            store.edit()
+                                .putString(UPDATE_CHECK_TAG, tag)
+                                .putString(UPDATE_CHECK_BODY, text)
+                                .apply()
+                            text
+                        }
+                        else -> return@launch
+                    }
                 }
-                if (!response.isSuccessful) return@launch
-                val body = withContext(Dispatchers.IO) { response.body.string() }
+                store.edit().putLong(UPDATE_CHECK_TIME, System.currentTimeMillis()).apply()
+
                 val json = com.blissless.tensei.util.TenseiJson.default
                 val release = json.decodeFromString<GitHubRelease>(body)
                 val currentVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
@@ -942,7 +992,7 @@ class MainViewModel : ViewModel() {
     val startedAt: StateFlow<Map<String, Long>> get() = cacheManager.startedAt
     // Playback position & stream cache — implementations live in viewmodel/MainViewModelCacheExt.kt
     // (fun savePlaybackPosition, getPlaybackPosition, clearPlaybackPosition,
-    //  removeContinueWatchingEntry, invalidateStreamCache, getCachedExtensionStream,
+    //  removeContinueWatchingEntry, getCachedExtensionStream,
     //  cacheExtensionStream, invalidateExtensionStreamCache, clearAnimeExtensionStreamCaches,
     //  clearAllExtensionStreamCaches, removeFromVideoCache, getVideoCacheSize, clearNonEssentialCaches)
 

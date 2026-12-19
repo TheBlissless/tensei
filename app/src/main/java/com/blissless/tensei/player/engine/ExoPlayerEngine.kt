@@ -18,6 +18,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 
+/** Time that stays loaded behind the play position, so that a short rewind does not load again. */
+private const val BACK_BUFFER_MS = 30_000
+
 class ExoPlayerEngine(
     private val context: Context,
     private val bufferAheadSeconds: Int,
@@ -49,6 +52,20 @@ class ExoPlayerEngine(
         }
     }
 
+    /** The stream that is loaded now; kept to be able to load it again (see [retryWithoutCertificateCheck]). */
+    private var currentLoad: StreamLoad? = null
+    private var retriedWithoutCertificateCheck = false
+
+    private class StreamLoad(
+        val url: String,
+        val mimeType: String?,
+        val subtitleConfigs: List<SubtitleConfig>,
+        val headers: Map<String, String>,
+        val referer: String,
+        /** True when the app's own media client loads the stream (no extension client). */
+        val usesAppClient: Boolean,
+    )
+
     override val view: View get() = playerView
 
     override val isPlaying: Boolean get() = _isPlaying
@@ -61,6 +78,14 @@ class ExoPlayerEngine(
     override val isHls: Boolean get() = _isHls
     private var _isHls = false
 
+    /** True for a stream that this device serves itself, such as the file of a torrent; the local proxy is not one, because it loads from the network. */
+    internal fun isServedByDevice(url: String): Boolean {
+        val host = try { java.net.URI(url).host } catch (_: Exception) { null } ?: return false
+        val loopback = host == "127.0.0.1" || host.equals("localhost", ignoreCase = true) ||
+            host == "[::1]" || host == "::1"
+        return loopback && !url.contains(":${com.blissless.tensei.player.proxy.LocalProxyServer.PROXY_PORT}")
+    }
+
     fun getExoPlayer(): ExoPlayer? = exoPlayer
 
     override fun loadMedia(
@@ -72,43 +97,55 @@ class ExoPlayerEngine(
         referer: String,
         httpClient: Any?,
     ) {
+        load(url, mimeType, startPositionMs, subtitleConfigs, headers, referer, httpClient, insecureTls = false)
+    }
+
+    private fun load(
+        url: String,
+        mimeType: String?,
+        startPositionMs: Long,
+        subtitleConfigs: List<SubtitleConfig>,
+        headers: Map<String, String>,
+        referer: String,
+        httpClient: Any?,
+        insecureTls: Boolean,
+    ) {
         val bufferAheadMs = bufferAheadSeconds * 1000
         val maxBufferMs = maxOf(bufferAheadMs + 60000, 180000)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(bufferAheadMs, maxBufferMs, 1500, 3000)
+            // The last half minute stays loaded, so a short rewind does not load it again.
+            .setBackBuffer(BACK_BUFFER_MS, false)
             .build()
 
-        @Suppress("UNCHECKED_CAST")
-        val cacheFactory = onGetCacheDataSourceFactory?.invoke(referer) as? androidx.media3.datasource.DataSource.Factory
+        currentLoad = StreamLoad(url, mimeType, subtitleConfigs, headers, referer, httpClient !is okhttp3.OkHttpClient)
+        if (!insecureTls) retriedWithoutCertificateCheck = false
 
-        val upstreamFactory = if (httpClient is okhttp3.OkHttpClient && headers.isNotEmpty()) {
+        // The cache data source is bound to the certificate-checking client, so a stream
+        // loaded without certificate checks plays straight from the network instead.
+        // A stream that this device serves itself (the torrent stream server) is already
+        // on disk and is not written into the video cache a second time.
+        @Suppress("UNCHECKED_CAST")
+        val cacheFactory = if (insecureTls || isServedByDevice(url)) null
+            else onGetCacheDataSourceFactory?.invoke(referer) as? androidx.media3.datasource.DataSource.Factory
+
+        // A stream of an extension is loaded with the extension's own client. Everything
+        // else uses the app's media client, which checks the server's certificate the same
+        // way a browser does.
+        val networkHelper = try { eu.kanade.tachiyomi.network.NetworkHelper.getInstance() } catch (_: Exception) { null }
+        val appClient = if (insecureTls) networkHelper?.trustAllClient else networkHelper?.mediaClient
+        val requestHeaders = if (headers.isNotEmpty()) headers else mapOf("Referer" to referer)
+        val upstreamFactory = if (httpClient is okhttp3.OkHttpClient) {
             androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(httpClient)
-                .setDefaultRequestProperties(headers)
-        } else if (httpClient is okhttp3.OkHttpClient) {
-            androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(httpClient)
-                .setDefaultRequestProperties(mapOf("Referer" to referer))
-        } else if (headers.isNotEmpty()) {
-            val trustClient = try { eu.kanade.tachiyomi.network.NetworkHelper.getInstance().trustAllClient } catch (_: Exception) { null }
-            if (trustClient != null) {
-                androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(trustClient)
-                    .setDefaultRequestProperties(headers)
-            } else {
-                DefaultHttpDataSource.Factory()
-                    .setConnectTimeoutMs(20000)
-                    .setReadTimeoutMs(20000)
-                    .setDefaultRequestProperties(headers)
-            }
+                .setDefaultRequestProperties(requestHeaders)
+        } else if (appClient != null) {
+            androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(appClient)
+                .setDefaultRequestProperties(requestHeaders)
         } else {
-            val trustClient = try { eu.kanade.tachiyomi.network.NetworkHelper.getInstance().trustAllClient } catch (_: Exception) { null }
-            if (trustClient != null) {
-                androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(trustClient)
-                    .setDefaultRequestProperties(mapOf("Referer" to referer))
-            } else {
-                DefaultHttpDataSource.Factory()
-                    .setConnectTimeoutMs(20000)
-                    .setReadTimeoutMs(20000)
-                    .setDefaultRequestProperties(mapOf("Referer" to referer))
-            }
+            DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(20000)
+                .setDefaultRequestProperties(requestHeaders)
         }
 
         val dataSourceFactory = cacheFactory ?: upstreamFactory
@@ -355,6 +392,7 @@ class ExoPlayerEngine(
 
         override fun onPlayerError(error: PlaybackException) {
             Log.e("ExoPlayerEngine", "onPlayerError: code=${error.errorCode}")
+            if (retryWithoutCertificateCheck(error)) return
             listener?.onError(error.message ?: "Playback error")
         }
 
@@ -368,5 +406,52 @@ class ExoPlayerEngine(
             }
             listener?.onPlaybackStateChanged(_playbackState)
         }
+    }
+
+    /**
+     * When the device rejects the certificate of a stream that the app's own client
+     * loads, load the same stream once more without certificate checks. Some video hosts
+     * use expired or self-signed certificates; the alternative is an error the user can
+     * do nothing about. Streams of extensions keep the certificate handling of the
+     * extension and are not retried.
+     *
+     * @return true when the stream is being loaded again
+     */
+    private fun retryWithoutCertificateCheck(error: PlaybackException): Boolean {
+        val load = currentLoad ?: return false
+        if (retriedWithoutCertificateCheck || !load.usesAppClient || !isCertificateError(error)) return false
+        retriedWithoutCertificateCheck = true
+        Log.w("ExoPlayerEngine", "The server's certificate was rejected; loading this stream again without certificate checks")
+        val resumePlaying = playWhenReady
+        load(
+            url = load.url,
+            mimeType = load.mimeType,
+            startPositionMs = _currentPosition,
+            subtitleConfigs = load.subtitleConfigs,
+            headers = load.headers,
+            referer = load.referer,
+            httpClient = null,
+            insecureTls = true,
+        )
+        prepare()
+        playWhenReady = resumePlaying
+        return true
+    }
+
+    /** True when the error was caused by a rejected server certificate. */
+    private fun isCertificateError(error: Throwable): Boolean {
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth < 10) {
+            if (cause is java.security.cert.CertificateException ||
+                cause is java.security.cert.CertPathValidatorException ||
+                cause is javax.net.ssl.SSLPeerUnverifiedException
+            ) {
+                return true
+            }
+            cause = cause.cause
+            depth++
+        }
+        return false
     }
 }

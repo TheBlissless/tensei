@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.data.models.AnimeRelation
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaMedia
@@ -198,7 +197,7 @@ fun RelatedMediaCard(
                 modifier = Modifier.fillMaxSize(),
                 colors = CardDefaults.cardColors(containerColor = placeholderColor)
             ) {
-                AsyncImage(
+                TenseiImage(
                     model = media.cover,
                     contentDescription = displayTitle,
                     contentScale = ContentScale.Crop,

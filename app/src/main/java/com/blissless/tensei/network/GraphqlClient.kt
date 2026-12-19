@@ -16,7 +16,14 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
@@ -58,7 +65,12 @@ data class GraphQLConfig(
     val maxRetryDelayMs: Long = 30000L,
     val cacheDurationMs: Long = 5 * 60 * 1000L, // 5 minutes for public data
     val userDataCacheDurationMs: Long = 60 * 60 * 1000L, // 1 hour for user/authenticated data
-    val maxCacheSize: Int = 200
+    val maxCacheSize: Int = 200,
+    /**
+     * How long an expired response is kept in memory. Within this age it is returned when
+     * a refresh fails because AniList cannot be reached; older ones are dropped.
+     */
+    val maxStaleAgeMs: Long = 24 * 60 * 60 * 1000L
 )
 
 /**
@@ -70,8 +82,10 @@ data class GraphQLConfig(
  * - Fallback-token rotation: when the primary token gets rate limited (or dies),
  *   authenticated requests transparently switch to a secondary token
  * - Request deduplication
- * - In-memory caching with targeted user-data invalidation
+ * - In-memory caching with targeted user-data invalidation; an expired entry is returned
+ *   when a refresh fails because AniList cannot be reached
  * - Exponential backoff retries for transient failures
+ * - Cancelling the caller closes the connection and stops the retries
  *
  * AniList is currently degraded to 30 requests/minute (docs.anilist.co/guide/rate-limiting).
  * The limiter therefore paces outgoing requests to stay safely under that budget instead of
@@ -181,38 +195,62 @@ class GraphQLClient(
     }
 
     /**
-     * Process a single request from the queue under the concurrency semaphore, with a hard
-     * deadline so no request can spin a screen forever.
+     * Process a single request from the queue with a hard deadline, so that no request can
+     * spin a screen forever. The concurrency permit is held only while the HTTP request is
+     * open (see [executeHttpRequest]); waiting for a send slot and the retry pauses do not
+     * occupy a permit.
      */
     private suspend fun <T> processRequest(request: QueuedRequest<T>) {
-        concurrencySemaphore.withPermit {
-            var timedOut = false
-            val result: GraphQLResult<T> = try {
-                withTimeoutOrNull(config.requestDeadlineMs) {
-                    // The rate-limit wait and retry back-offs live INSIDE the deadline so the
-                    // total wait is bounded no matter what AniList does.
-                    executeRequestWithRetry(request)
-                } ?: run {
-                    timedOut = true
-                    GraphQLResult(
-                        data = null,
-                        error = GraphQLError("Request timed out after ${config.requestDeadlineMs / 1000}s"),
-                        fromCache = false,
-                        retryCount = config.maxRetries
-                    )
-                }
-            } catch (e: Exception) {
-                request.onRawResponse(null, false)
+        var timedOut = false
+        val result: GraphQLResult<T> = try {
+            withTimeoutOrNull(config.requestDeadlineMs) {
+                // The rate-limit wait and retry back-offs live INSIDE the deadline so the
+                // total wait is bounded no matter what AniList does.
+                executeRequestWithRetry(request)
+            } ?: run {
+                timedOut = true
                 GraphQLResult(
                     data = null,
-                    error = GraphQLError(e.message ?: "Unknown error"),
+                    error = GraphQLError("Request timed out after ${config.requestDeadlineMs / 1000}s"),
                     fromCache = false,
-                    retryCount = 0
+                    retryCount = config.maxRetries
                 )
             }
-            if (timedOut) request.onRawResponse(null, isCurrentlyLimited())
-            request.continuation.resumeSafe(result)
+        } catch (e: Exception) {
+            request.onRawResponse(null, false)
+            GraphQLResult(
+                data = null,
+                error = GraphQLError(e.message ?: "Unknown error"),
+                fromCache = false,
+                retryCount = 0
+            )
         }
+        if (timedOut) request.onRawResponse(null, isCurrentlyLimited())
+        request.continuation.resumeSafe(
+            withStaleFallback(request.cacheKey, request.allowStale, request.parse, result)
+        )
+    }
+
+    /**
+     * The expired cached response of a request, used when AniList could not be reached
+     * (network error, timeout, rate limit or server error). A client error such as 400 or
+     * 401 says something about the request itself, so the error is passed on unchanged.
+     */
+    private fun <T> withStaleFallback(
+        cacheKey: String,
+        allowStale: Boolean,
+        parser: (String) -> T?,
+        result: GraphQLResult<T>
+    ): GraphQLResult<T> {
+        if (!allowStale || result.data != null) return result
+        val code = result.error?.code
+        val networkFailure = code == null || code == 429 || code >= 500
+        if (!networkFailure) return result
+        val entry = responseCache[cacheKey] ?: return result
+        val parsed = parser(entry.response) ?: return result
+        Log.w(TAG, "Request failed (${result.error?.message}); returning the cached response from " +
+            "${(System.currentTimeMillis() - entry.timestamp) / 1000}s ago")
+        return GraphQLResult(data = parsed, error = null, fromCache = true, retryCount = result.retryCount)
     }
 
     /**
@@ -235,6 +273,16 @@ class GraphQLClient(
         var skipBackoff = false
 
         while (true) {
+            // The caller stopped waiting (screen closed): stop spending requests on it.
+            if (request.cancelled) {
+                request.onRawResponse(null, false)
+                return GraphQLResult(
+                    data = null,
+                    error = GraphQLError("Request cancelled"),
+                    fromCache = false,
+                    retryCount = attempt
+                )
+            }
             if (attempt > 0 && !skipBackoff) {
                 val backoff = calculateBackoffDelay(attempt - 1, lastError?.takeIf { !it.isRateLimit }?.retryAfter)
                 delay(backoff.milliseconds)
@@ -347,104 +395,117 @@ class GraphQLClient(
      */
     private suspend fun <T> executeHttpRequest(request: QueuedRequest<T>): HttpResponse {
         return withContext(Dispatchers.IO) {
-            val url = URL(endpoint)
-            val connection = url.openConnection() as HttpsURLConnection
-            val tokenUsed = if (request.requiresAuth) pickAuthToken(request.authTokens) else null
+            // The permit is held only while the connection is open. Waiting for a send
+            // slot, the 429 block and the retry pauses happen outside, so one blocked
+            // request cannot hold one of the few permits while doing nothing.
+            concurrencySemaphore.withPermit { openConnection(request) }
+        }
+    }
 
-            try {
-                connection.requestMethod = "POST"
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.setRequestProperty("Accept", "application/json")
-                // Explicit keep-alive lets the platform pool the socket for subsequent
-                // requests instead of tearing it down after each call.
-                connection.setRequestProperty("Connection", "keep-alive")
+    private fun <T> openConnection(request: QueuedRequest<T>): HttpResponse {
+        if (request.cancelled) {
+            return HttpResponse(error = GraphQLError("Request cancelled"))
+        }
+        val url = URL(endpoint)
+        val connection = url.openConnection() as HttpsURLConnection
+        // Published so that a cancelling caller can close it from its own thread.
+        request.connection = connection
+        val tokenUsed = if (request.requiresAuth) pickAuthToken(request.authTokens) else null
 
-                // Add auth if required. The token is picked per attempt so a 429/expiry on
-                // one token transparently rotates to the fallback token.
-                if (request.requiresAuth && tokenUsed != null) {
-                    connection.setRequestProperty("Authorization", "Bearer $tokenUsed")
+        return try {
+            connection.requestMethod = "POST"
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "application/json")
+            // Explicit keep-alive lets the platform pool the socket for subsequent
+            // requests instead of tearing it down after each call.
+            connection.setRequestProperty("Connection", "keep-alive")
+
+            // Add auth if required. The token is picked per attempt so a 429/expiry on
+            // one token transparently rotates to the fallback token.
+            if (request.requiresAuth && tokenUsed != null) {
+                connection.setRequestProperty("Authorization", "Bearer $tokenUsed")
+            }
+
+            // Rotate client ID
+            val clientIdIndex = request.clientIdIndex.getAndIncrement() % request.clientIds.size
+            connection.setRequestProperty("X-Client-Id", request.clientIds[clientIdIndex])
+
+            connection.connectTimeout = 10_000 // Fail fast on unreachable hosts; retries cover the rest.
+            connection.readTimeout = config.defaultTimeout
+            connection.doOutput = true
+
+            // Build request body (fixed-length streaming keeps the connection reusable
+            // — chunked mode would force connection close after the response)
+            val bodyBytes = buildRequestBody(request.query, request.variables).toByteArray(Charsets.UTF_8)
+            connection.setFixedLengthStreamingMode(bodyBytes.size)
+            connection.outputStream.use { it.write(bodyBytes) }
+
+            val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
+            val rateLimit = connection.getHeaderField("X-RateLimit-Limit")?.toIntOrNull()
+            val rateRemaining = connection.getHeaderField("X-RateLimit-Remaining")?.toIntOrNull()
+            val rateReset = connection.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
+
+            when (val responseCode = connection.responseCode) {
+                429 -> {
+                    // Drain the error body so the socket can be pooled for the retry.
+                    val errBody = connection.errorStream?.bufferedReader()?.readText()
+                    HttpResponse(
+                        isRateLimited = true,
+                        retryAfter = retryAfter,
+                        rateLimit = rateLimit,
+                        rateRemaining = rateRemaining,
+                        rateResetAtSec = rateReset,
+                        tokenUsed = tokenUsed,
+                        error = GraphQLError(
+                            message = "Rate limited${errBody?.take(120)?.let { ": $it" } ?: ""}",
+                            code = 429,
+                            isRateLimit = true,
+                            retryAfter = retryAfter
+                        )
+                    )
                 }
-
-                // Rotate client ID
-                val clientIdIndex = request.clientIdIndex.getAndIncrement() % request.clientIds.size
-                connection.setRequestProperty("X-Client-Id", request.clientIds[clientIdIndex])
-
-                connection.connectTimeout = 10_000 // Fail fast on unreachable hosts; retries cover the rest.
-                connection.readTimeout = config.defaultTimeout
-                connection.doOutput = true
-
-                // Build request body (fixed-length streaming keeps the connection reusable
-                // — chunked mode would force connection close after the response)
-                val bodyBytes = buildRequestBody(request.query, request.variables).toByteArray(Charsets.UTF_8)
-                connection.setFixedLengthStreamingMode(bodyBytes.size)
-                connection.outputStream.use { it.write(bodyBytes) }
-
-                val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()
-                val rateLimit = connection.getHeaderField("X-RateLimit-Limit")?.toIntOrNull()
-                val rateRemaining = connection.getHeaderField("X-RateLimit-Remaining")?.toIntOrNull()
-                val rateReset = connection.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
-
-                when (val responseCode = connection.responseCode) {
-                    429 -> {
-                        // Drain the error body so the socket can be pooled for the retry.
-                        val errBody = connection.errorStream?.bufferedReader()?.readText()
-                        HttpResponse(
-                            isRateLimited = true,
-                            retryAfter = retryAfter,
-                            rateLimit = rateLimit,
-                            rateRemaining = rateRemaining,
-                            rateResetAtSec = rateReset,
-                            tokenUsed = tokenUsed,
-                            error = GraphQLError(
-                                message = "Rate limited${errBody?.take(120)?.let { ": $it" } ?: ""}",
-                                code = 429,
-                                isRateLimit = true,
-                                retryAfter = retryAfter
-                            )
-                        )
-                    }
-                    200 -> {
-                        val responseBody = connection.inputStream.bufferedReader().readText()
-                        HttpResponse(
-                            isSuccess = true,
-                            body = responseBody,
-                            rateLimit = rateLimit,
-                            rateRemaining = rateRemaining,
-                            rateResetAtSec = rateReset,
-                            tokenUsed = tokenUsed
-                        )
-                    }
-                    else -> {
-                        val errorBody = connection.errorStream?.bufferedReader()?.readText()
-                        HttpResponse(
-                            rateLimit = rateLimit,
-                            rateRemaining = rateRemaining,
-                            rateResetAtSec = rateReset,
-                            tokenUsed = tokenUsed,
-                            error = GraphQLError(
-                                message = "HTTP $responseCode: ${errorBody?.take(200)}",
-                                code = responseCode
-                            )
-                        )
-                    }
+                200 -> {
+                    val responseBody = connection.inputStream.bufferedReader().readText()
+                    HttpResponse(
+                        isSuccess = true,
+                        body = responseBody,
+                        rateLimit = rateLimit,
+                        rateRemaining = rateRemaining,
+                        rateResetAtSec = rateReset,
+                        tokenUsed = tokenUsed
+                    )
                 }
-            } catch (e: Exception) {
-                HttpResponse(
-                    tokenUsed = tokenUsed,
-                    error = GraphQLError(message = e.message ?: "Network error")
-                )
-            } finally {
-                // Only disconnect when the connection is not reusable (an error code,
-                // or no code at all — e.g. an exception before connecting). On success
-                // the fully-drained connection returns to the JVM keep-alive pool for
-                // the next request, so the next GraphQL call skips the TCP+TLS
-                // handshake. Reading responseCode here is guarded so the finally
-                // block can never mask the original exception.
-                val code = runCatching { connection.responseCode }.getOrDefault(-1)
-                if (code == -1 || code >= 400) {
-                    runCatching { connection.disconnect() }
+                else -> {
+                    val errorBody = connection.errorStream?.bufferedReader()?.readText()
+                    HttpResponse(
+                        rateLimit = rateLimit,
+                        rateRemaining = rateRemaining,
+                        rateResetAtSec = rateReset,
+                        tokenUsed = tokenUsed,
+                        error = GraphQLError(
+                            message = "HTTP $responseCode: ${errorBody?.take(200)}",
+                            code = responseCode
+                        )
+                    )
                 }
             }
+        } catch (e: Exception) {
+            HttpResponse(
+                tokenUsed = tokenUsed,
+                error = GraphQLError(message = e.message ?: "Network error")
+            )
+        } finally {
+            // Only disconnect when the connection is not reusable (an error code,
+            // or no code at all — e.g. an exception before connecting). On success
+            // the fully-drained connection returns to the JVM keep-alive pool for
+            // the next request, so the next GraphQL call skips the TCP+TLS
+            // handshake. Reading responseCode here is guarded so the finally
+            // block can never mask the original exception.
+            val code = runCatching { connection.responseCode }.getOrDefault(-1)
+            if (code == -1 || code >= 400) {
+                runCatching { connection.disconnect() }
+            }
+            request.connection = null
         }
     }
 
@@ -655,47 +716,50 @@ class GraphQLClient(
     }
 
     /**
-     * Build JSON request body
+     * Build the JSON request body. The JSON library does the escaping; the previous
+     * hand-made version left control characters and special values in variable strings
+     * unescaped, which AniList rejects as malformed JSON.
      */
-    private fun buildRequestBody(query: String, variables: Map<String, Any?>): String {
-        val variablesJson = if (variables.isEmpty()) "{}" else {
-            variables.entries.joinToString(",", "{", "}") { (key, value) ->
-                "\"$key\":${serializeValue(value)}"
-            }
+    private fun buildRequestBody(query: String, variables: Map<String, Any?>): String =
+        buildJsonObject {
+            put("query", JsonPrimitive(query))
+            put("variables", variables.toJsonObject())
+        }.toString()
+
+    /** Variables as a JSON object. Keys are sorted so that two maps with the same entries
+     * produce the same text, whatever their order. */
+    private fun Map<*, *>.toJsonObject(): JsonObject = buildJsonObject {
+        entries.sortedBy { it.key.toString() }.forEach { (key, value) ->
+            put(key.toString(), value.toJsonElement())
         }
-
-        val escapedQuery = query
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
-
-        return "{\"query\":\"$escapedQuery\",\"variables\":$variablesJson}"
     }
 
-    private fun serializeValue(value: Any?): String = when (value) {
-        is String -> "\"$value\""
-        is Number -> value.toString()
-        is Boolean -> value.toString()
-        null -> "null"
-        is List<*> -> value.joinToString(",", "[", "]") { serializeValue(it) }
-        else -> "\"$value\""
+    private fun Any?.toJsonElement(): JsonElement = when (this) {
+        null -> JsonNull
+        is JsonElement -> this
+        is String -> JsonPrimitive(this)
+        is Boolean -> JsonPrimitive(this)
+        is Number -> JsonPrimitive(this)
+        is Array<*> -> JsonArray(map { it.toJsonElement() })
+        is Iterable<*> -> JsonArray(map { it.toJsonElement() })
+        is Map<*, *> -> toJsonObject()
+        else -> JsonPrimitive(toString())
     }
 
     /**
-     * Cache key for a request. Uses the FULL query text (not a 32-bit hashCode, which
-     * risks collisions between different queries) plus the sorted variables.
+     * Cache key for a request: the SHA-256 sum of the canonical JSON body. The full
+     * query text is part of it (a 32-bit hashCode risks collisions between queries), and
+     * the digest keeps the key short now that expired entries stay in the map.
      */
     private fun generateCacheKey(query: String, variables: Map<String, Any?>): String {
-        val varsStr = variables.entries
-            .sortedBy { it.key }
-            .joinToString(",") { "${it.key}=${it.value}" }
-        return "$query|$varsStr"
+        val canonical = buildRequestBody(query, variables)
+        val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     /**
-     * Get cached response if valid
+     * Get cached response if valid. An expired entry is kept: it is still the answer to
+     * return when a refresh fails (see [withStaleFallback]).
      */
     private fun getCachedResponse(cacheKey: String, cacheDurationMs: Long = config.cacheDurationMs): String? {
         val entry = responseCache[cacheKey] ?: return null
@@ -703,7 +767,6 @@ class GraphQLClient(
         if (now - entry.timestamp < cacheDurationMs) {
             return entry.response
         }
-        responseCache.remove(cacheKey)
         return null
     }
 
@@ -711,13 +774,16 @@ class GraphQLClient(
      * Cache response
      */
     private fun cacheResponse(cacheKey: String, response: String, isUserSpecific: Boolean) {
+        val now = System.currentTimeMillis()
         responseCache[cacheKey] = CacheEntry(
             response = response,
-            timestamp = System.currentTimeMillis(),
+            timestamp = now,
             isUserSpecific = isUserSpecific
         )
 
-        // Prune cache if too large
+        // Drop entries that are too old to be shown as a stale answer, then prune to half
+        // of the maximum size when the map has grown beyond it.
+        responseCache.entries.removeIf { now - it.value.timestamp > config.maxStaleAgeMs }
         if (responseCache.size > config.maxCacheSize) {
             val sortedKeys = responseCache.entries
                 .sortedBy { it.value.timestamp }
@@ -761,83 +827,71 @@ class GraphQLClient(
         fallbackAuthToken: String? = null,
         maxRateLimitWaitMs: Long? = null,
         parser: (String) -> T?
-    ): GraphQLResult<T> = suspendCancellableCoroutine { continuation ->
+    ): GraphQLResult<T> {
         val cacheKey = generateCacheKey(query, variables)
         val effectiveCacheDuration = cacheDurationMs ?: if (requiresAuth) config.userDataCacheDurationMs else config.cacheDurationMs
 
         // Check cache first if enabled
         if (useCache) {
             getCachedResponse(cacheKey, effectiveCacheDuration)?.let { cached ->
-                val parsed = parser(cached)
+                val parsed = parseResponse(cached, parser)
                 if (parsed != null) {
-                    continuation.resumeSafe(
-                        GraphQLResult(
-                            data = parsed,
-                            error = null,
-                            fromCache = true,
-                            retryCount = 0
-                        )
+                    return GraphQLResult(
+                        data = parsed,
+                        error = null,
+                        fromCache = true,
+                        retryCount = 0
                     )
-                    return@suspendCancellableCoroutine
                 }
             }
         }
 
-        // Check for pending duplicate request
+        // Join a request that is already waiting or in flight for the same query
         val existingPending = pendingRequests[cacheKey]
         if (existingPending != null) {
-            val deferred = existingPending.deferred
-            scope.launch {
-                try {
-                    val response = deferred.await()
-                    if (response != null) {
-                        val parsed = parser(response)
-                        continuation.resumeSafe(
-                            GraphQLResult(
-                                data = parsed,
-                                error = null,
-                                fromCache = false,
-                                retryCount = 0
-                            )
-                        )
-                    } else {
-                        // The attempt this caller joined has failed or was superseded —
-                        // when it failed because of rate limiting, don't re-queue a doomed
-                        // duplicate: fail fast so the caller's fallback (e.g. MAL) takes over.
-                        if (existingPending.rateLimited) {
-                            continuation.resumeSafe(
-                                GraphQLResult(
-                                    data = null,
-                                    error = GraphQLError(
-                                        message = "Rate limited (joined in-flight request that gave up)",
-                                        isRateLimit = true
-                                    ),
-                                    fromCache = false,
-                                    retryCount = 0
-                                )
-                            )
-                        } else {
-                            queueRequest(
-                                query, variables, requiresAuth, authToken, clientIds, parser,
-                                cacheKey, fallbackAuthToken, maxRateLimitWaitMs, continuation
-                            )
-                        }
-                    }
-                } catch (_: Exception) {
-                    queueRequest(
-                        query, variables, requiresAuth, authToken, clientIds, parser,
-                        cacheKey, fallbackAuthToken, maxRateLimitWaitMs, continuation
-                    )
-                }
+            val response = existingPending.deferred.await()
+            if (response != null) {
+                return GraphQLResult(
+                    data = parseResponse(response, parser),
+                    error = null,
+                    fromCache = false,
+                    retryCount = 0
+                )
             }
-            return@suspendCancellableCoroutine
+            // The attempt this caller joined has failed or was superseded — when it failed
+            // because of rate limiting, don't re-queue a doomed duplicate: fail fast so
+            // the caller's fallback (e.g. MAL) takes over.
+            if (existingPending.rateLimited) {
+                return withStaleFallback(
+                    cacheKey, useCache, parser,
+                    GraphQLResult(
+                        data = null,
+                        error = GraphQLError(
+                            message = "Rate limited (joined in-flight request that gave up)",
+                            isRateLimit = true
+                        ),
+                        fromCache = false,
+                        retryCount = 0
+                    )
+                )
+            }
         }
 
-        queueRequest(
-            query, variables, requiresAuth, authToken, clientIds, parser,
-            cacheKey, fallbackAuthToken, maxRateLimitWaitMs, continuation
-        )
+        return suspendCancellableCoroutine { continuation ->
+            queueRequest(
+                query, variables, requiresAuth, authToken, clientIds, parser,
+                cacheKey, useCache, fallbackAuthToken, maxRateLimitWaitMs, continuation
+            )
+        }
     }
+
+    /**
+     * Decode a response on the default dispatcher. The large list responses take tens of
+     * milliseconds to parse, which used to run on the caller's dispatcher — the main
+     * thread for a cache hit.
+     */
+    private suspend fun <T> parseResponse(response: String, parser: (String) -> T?): T? =
+        withContext(Dispatchers.Default) { parser(response) }
 
     private fun <T> queueRequest(
         query: String,
@@ -847,6 +901,7 @@ class GraphQLClient(
         clientIds: List<String>,
         parser: (String) -> T?,
         cacheKey: String,
+        allowStale: Boolean,
         fallbackAuthToken: String?,
         maxRateLimitWaitMs: Long?,
         continuation: CancellableContinuation<GraphQLResult<T>>
@@ -866,6 +921,9 @@ class GraphQLClient(
             clientIds = clientIds,
             clientIdIndex = clientIdCounter,
             maxRateLimitWaitMs = maxRateLimitWaitMs,
+            cacheKey = cacheKey,
+            allowStale = allowStale,
+            parse = parser,
             parser = { response ->
                 // Cache successful response
                 cacheResponse(cacheKey, response, requiresAuth)
@@ -880,6 +938,9 @@ class GraphQLClient(
             },
             continuation = continuation
         )
+        // When the caller stops waiting, close the open connection; the worker then
+        // returns before the next step instead of finishing a request nobody reads.
+        continuation.invokeOnCancellation { request.cancel() }
 
         // Queue the request
         requestChannel.trySend(request).isSuccess.let { sent ->
@@ -967,7 +1028,7 @@ private class DeferredHandle {
     var rateLimited: Boolean = false
 }
 
-private data class QueuedRequest<T>(
+private class QueuedRequest<T>(
     val query: String,
     val variables: Map<String, Any?>,
     val requiresAuth: Boolean,
@@ -976,10 +1037,33 @@ private data class QueuedRequest<T>(
     val clientIds: List<String>,
     val clientIdIndex: AtomicInteger,
     val maxRateLimitWaitMs: Long?,
+    val cacheKey: String,
+    /** Whether an expired cached response may be returned when the request fails. */
+    val allowStale: Boolean,
+    /** The caller's parser without the caching wrapper. */
+    val parse: (String) -> T?,
     val parser: (String) -> T?,
     val onRawResponse: (String?, Boolean) -> Unit = { _, _ -> },
     val continuation: CancellableContinuation<GraphQLResult<T>>
-)
+) {
+    /** Set from the caller's thread when it stops waiting; the worker checks it between steps. */
+    @Volatile
+    var cancelled: Boolean = false
+        private set
+
+    /** The open connection, closed as soon as the caller cancels. */
+    @Volatile
+    var connection: HttpsURLConnection? = null
+
+    fun cancel() {
+        cancelled = true
+        try {
+            connection?.disconnect()
+        } catch (_: Exception) {
+            // The connection was already closed.
+        }
+    }
+}
 
 private data class CacheEntry(
     val response: String,

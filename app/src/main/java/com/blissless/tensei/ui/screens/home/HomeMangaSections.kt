@@ -36,12 +36,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.TenseiCircleAction
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.theme.Radius
@@ -94,7 +94,7 @@ internal fun MangaHorizontalRow(
                         .clickable { onMangaInfoClick(manga) }
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        AsyncImage(
+                        TenseiImage(
                             model = ImageRequest.Builder(context)
                                 .data(manga.cover)
                                 .build(),
@@ -225,7 +225,7 @@ private fun MangaContinueReadingCard(
             .clickable { onResumeClick() }
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
+            TenseiImage(
                 model = ImageRequest.Builder(context)
                     .data(manga.banner ?: manga.cover)
                     .build(),

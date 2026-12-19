@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.blissless.tensei.ui.theme.GlassBorder
+import com.blissless.tensei.ui.theme.GlassRim
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -651,6 +654,8 @@ fun MangaReaderScreen(
                                 else -> -1f
                             }
                         },
+                        jumpRequestId = jumpRequestId,
+                        jumpPageIndex = jumpPageIndex,
                         showControls = showControls,
                         onScrollProgress = {
                             if (viewModel.onMangaScrollProgress(
@@ -792,10 +797,11 @@ fun MangaReaderScreen(
                     selectChapter(currentChapterIndex + 1)
                 },
                 shape = RoundedCornerShape(28.dp),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 10.dp, pressedElevation = 14.dp),
+                border = GlassBorder,
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = Color.Black.copy(alpha = 0.72f),
+                    contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
                 modifier = Modifier
@@ -805,13 +811,15 @@ fun MangaReaderScreen(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f), CircleShape),
+                        .background(Color.White.copy(alpha = 0.16f), CircleShape)
+                        .border(1.dp, GlassRim, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
+                        tint = Color.White
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -819,13 +827,14 @@ fun MangaReaderScreen(
                     Text(
                         text = stringResource(R.string.reader_next_chapter),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                     if (nextLabel.isNotBlank()) {
                         Text(
                             text = nextLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.82f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

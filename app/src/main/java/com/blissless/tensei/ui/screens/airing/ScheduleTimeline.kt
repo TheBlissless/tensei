@@ -47,10 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AiringScheduleAnime
 import com.blissless.tensei.ui.components.SkeletonBlock
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.components.shimmer
@@ -294,7 +294,7 @@ private fun TimelineAnimeItem(
                     modifier = Modifier.fillMaxWidth().padding(start = Spacing.md, top = Spacing.md, end = Spacing.md),
                     verticalAlignment = Alignment.Top
                 ) {
-                    AsyncImage(
+                    TenseiImage(
                         model = anime.cover, contentDescription = anime.title, contentScale = ContentScale.Crop,
                         modifier = Modifier.width(68.dp).height(106.dp).clip(RoundedCornerShape(Radius.poster)).alpha(contentAlpha)
                     )

@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
@@ -67,6 +66,7 @@ import com.blissless.tensei.ui.components.CarouselPageDots
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SkeletonBlock
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -218,7 +218,7 @@ fun FeaturedCarousel(
             val anime = animeList[page % actualCount]
             
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-                AsyncImage(
+                TenseiImage(
                     model = ImageRequest.Builder(context)
                         .data(anime.cover)
                         .memoryCacheKey(anime.cover)

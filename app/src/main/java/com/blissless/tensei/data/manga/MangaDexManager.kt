@@ -16,16 +16,18 @@ class MangaDexManager(private val client: OkHttpClient = DEFAULT_CLIENT) {
     companion object {
         private const val BASE_URL = "https://api.mangadex.org"
         private const val TAG = "MangaDexManager"
-        private val DEFAULT_CLIENT = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("User-Agent", "Tensei/1.0 (https://github.com/TheBlissless/tensei)")
-                    .build()
-                chain.proceed(request)
-            }
-            .build()
+        private val DEFAULT_CLIENT: OkHttpClient by lazy {
+            eu.kanade.tachiyomi.network.NetworkHelper.getInstance().newClientBuilder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "Tensei/1.0 (https://github.com/TheBlissless/tensei)")
+                        .build()
+                    chain.proceed(request)
+                }
+                .build()
+        }
 
         internal val json = com.blissless.tensei.util.TenseiJson.default
     }

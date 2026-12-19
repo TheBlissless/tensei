@@ -45,10 +45,12 @@ class TenseiApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            // Route image fetches through the shared OkHttp client so they get the same
+            // Route image fetches through the shared network setup so they get the same
             // browser User-Agent, cookie jar, and Cloudflare interception as the extension
             // network calls — many manga image CDNs 403 on Coil's default anonymous client.
-            .okHttpClient(NetworkHelper.getInstance(this).client)
+            // The image client has no HTTP cache: Coil's own disk cache below already
+            // stores every image, so the HTTP cache would only hold a second copy.
+            .okHttpClient(NetworkHelper.getInstance(this).imageClient)
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25) // Use 25% of available memory

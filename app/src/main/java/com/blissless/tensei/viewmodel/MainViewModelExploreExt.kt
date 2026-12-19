@@ -10,7 +10,7 @@ import com.blissless.tensei.data.anime.AnimeScheduleUnavailableException
 import com.blissless.tensei.data.anime.fetchAiringSchedule
 import com.blissless.tensei.data.anime.fetchAiringScheduleAnimeScheduleFallback
 import com.blissless.tensei.data.anime.fetchAnimeExploreFromMal
-import com.blissless.tensei.data.cache.loadAiringScheduleCache
+import com.blissless.tensei.data.cache.hasSavedAiringSchedule
 import com.blissless.tensei.data.cache.saveAiringScheduleCache
 import com.blissless.tensei.data.models.AiringScheduleAnime
 import com.blissless.tensei.data.models.ExploreAnime
@@ -33,10 +33,21 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
         // Prefer Kitsu for explore screens to avoid AniList rate limiting. The genre rows
         // follow the user's own top genres when list data is available.
         val preferredGenres = preferredGenreSlugsForFetch()
-        val kitsuSections = runCatching {
-            kitsuExploreRepository?.fetchAnimeExploreSections(preferredGenres).orEmpty()
-        }.getOrDefault(emptyMap())
-        if (kitsuSections.isNotEmpty()) {
+        // The four main rows appear as soon as they have arrived; the genre rows follow.
+        val kitsuRows = HashMap<String, List<ExploreAnime>>()
+        try {
+            kitsuExploreRepository?.fetchAnimeExploreSections(preferredGenres)?.collect { (key, items) ->
+                rememberKitsuRatings("anime", kitsuRatingsOf(items.map { it.id to it.averageScore }))
+                val row = items.map { mapExploreMedia(it) }
+                kitsuRows[key] = row
+                showKitsuAnimeRow(key, row, preferredGenres)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Explore", "Kitsu anime explore failed: ${e.message}", e)
+        }
+        if (kitsuRows.isNotEmpty()) {
             // The user's genre preferences changed while this request was in flight:
             // discard rows built from the stale genre set and refetch with the new one.
             if (preferredGenreSlugsForFetch() != preferredGenres) {
@@ -44,61 +55,7 @@ fun MainViewModel.fetchExploreData(force: Boolean = false, silent: Boolean = fal
                 fetchExploreData(force = true, silent = silent)
                 return@launch
             }
-            val featuredMapped = (kitsuSections["featured"] ?: emptyList()).map { mapExploreMedia(it) }
-            val seasonalMapped = (kitsuSections["seasonal"] ?: emptyList()).map { mapExploreMedia(it) }
-            val topSeriesMapped = (kitsuSections["topSeries"] ?: emptyList()).map { mapExploreMedia(it) }
-            val topMoviesMapped = (kitsuSections["topMovies"] ?: emptyList()).map { mapExploreMedia(it) }
-            val actionMapped = (kitsuSections["action"] ?: emptyList()).map { mapExploreMedia(it) }
-            val romanceMapped = (kitsuSections["romance"] ?: emptyList()).map { mapExploreMedia(it) }
-            val comedyMapped = (kitsuSections["comedy"] ?: emptyList()).map { mapExploreMedia(it) }
-            val fantasyMapped = (kitsuSections["fantasy"] ?: emptyList()).map { mapExploreMedia(it) }
-            val scifiMapped = (kitsuSections["scifi"] ?: emptyList()).map { mapExploreMedia(it) }
-            val adventureMapped = (kitsuSections["adventure"] ?: emptyList()).map { mapExploreMedia(it) }
-            val dramaMapped = (kitsuSections["drama"] ?: emptyList()).map { mapExploreMedia(it) }
-            val supernaturalMapped = (kitsuSections["supernatural"] ?: emptyList()).map { mapExploreMedia(it) }
-            val sliceOfLifeMapped = (kitsuSections["sliceOfLife"] ?: emptyList()).map { mapExploreMedia(it) }
-            val mysteryMapped = (kitsuSections["mystery"] ?: emptyList()).map { mapExploreMedia(it) }
-            val sportsMapped = (kitsuSections["sports"] ?: emptyList()).map { mapExploreMedia(it) }
-
-            // Rows keyed by the user's own favourite Kitsu slugs, in preference order.
-            val personalizedRows = preferredGenres.distinct().mapNotNull { slug ->
-                val items = (kitsuSections[slug] ?: emptyList()).map { mapExploreMedia(it) }
-                if (items.isEmpty()) null else ExploreGenreRow(slug, items)
-            }
-
-            if (seasonalMapped.isNotEmpty()) _featuredAnime.value = seasonalMapped
-            if (featuredMapped.isNotEmpty()) _seasonalAnime.value = featuredMapped
-            if (topSeriesMapped.isNotEmpty()) _topSeries.value = topSeriesMapped
-            if (topMoviesMapped.isNotEmpty()) _topMovies.value = topMoviesMapped
-
-            if (personalizedRows.isNotEmpty()) {
-                // Personalized mode: only the rows derived from the user's lists are shown.
-                _personalizedAnimeGenres.value = personalizedRows
-                _actionAnime.value = emptyList()
-                _romanceAnime.value = emptyList()
-                _comedyAnime.value = emptyList()
-                _fantasyAnime.value = emptyList()
-                _scifiAnime.value = emptyList()
-                _adventureAnime.value = emptyList()
-                _dramaAnime.value = emptyList()
-                _supernaturalAnime.value = emptyList()
-                _sliceOfLifeAnime.value = emptyList()
-                _mysteryAnime.value = emptyList()
-                _sportsAnime.value = emptyList()
-            } else {
-                _personalizedAnimeGenres.value = emptyList()
-                if (actionMapped.isNotEmpty()) _actionAnime.value = actionMapped
-                if (romanceMapped.isNotEmpty()) _romanceAnime.value = romanceMapped
-                if (comedyMapped.isNotEmpty()) _comedyAnime.value = comedyMapped
-                if (fantasyMapped.isNotEmpty()) _fantasyAnime.value = fantasyMapped
-                if (scifiMapped.isNotEmpty()) _scifiAnime.value = scifiMapped
-                if (adventureMapped.isNotEmpty()) _adventureAnime.value = adventureMapped
-                if (dramaMapped.isNotEmpty()) _dramaAnime.value = dramaMapped
-                if (supernaturalMapped.isNotEmpty()) _supernaturalAnime.value = supernaturalMapped
-                if (sliceOfLifeMapped.isNotEmpty()) _sliceOfLifeAnime.value = sliceOfLifeMapped
-                if (mysteryMapped.isNotEmpty()) _mysteryAnime.value = mysteryMapped
-                if (sportsMapped.isNotEmpty()) _sportsAnime.value = sportsMapped
-            }
+            finishKitsuAnimeRows(kitsuRows, preferredGenres)
 
             // Persist the Kitsu snapshot exactly like the AniList path below does. Without
             // this the cache kept the pre-Kitsu (AniList) sections forever, so every cold
@@ -215,8 +172,8 @@ fun MainViewModel.mapExploreMedia(media: ExploreMedia): ExploreAnime {
 
 fun MainViewModel.fetchAiringSchedule(force: Boolean = false, minIntervalMs: Long = MainViewModel.SCHEDULE_REFRESH_INTERVAL_MS) {
     val now = System.currentTimeMillis()
-    val cached = cacheManager.loadAiringScheduleCache()
-    if (cached != null && !force && now - lastScheduleRefreshTime < minIntervalMs) {
+    // Only the time of the saved schedule is needed, not its content.
+    if (cacheManager.hasSavedAiringSchedule() && !force && now - lastScheduleRefreshTime < minIntervalMs) {
         return
     }
     if (airingScheduleFetchInProgress) {
@@ -305,4 +262,61 @@ suspend fun MainViewModel.fetchAnimeScheduleWithToast(): List<AiringScheduleAnim
     Log.e("AiringDebug", "AnimeSchedule fallback unavailable: ${e.message}", e)
     _toastMessage.emit(context.getString(R.string.runtime_schedule_service_unavailable))
     emptyList()
+}
+
+/** Puts one row of the Kitsu answer on the screen as soon as it has arrived. */
+private fun MainViewModel.showKitsuAnimeRow(key: String, row: List<ExploreAnime>, preferredGenres: List<String>) {
+    when (key) {
+        "featured" -> _seasonalAnime.value = row
+        "seasonal" -> _featuredAnime.value = row
+        "topSeries" -> _topSeries.value = row
+        "topMovies" -> _topMovies.value = row
+        "action" -> _actionAnime.value = row
+        "romance" -> _romanceAnime.value = row
+        "comedy" -> _comedyAnime.value = row
+        "fantasy" -> _fantasyAnime.value = row
+        "scifi" -> _scifiAnime.value = row
+        "adventure" -> _adventureAnime.value = row
+        "drama" -> _dramaAnime.value = row
+        "supernatural" -> _supernaturalAnime.value = row
+        "sliceOfLife" -> _sliceOfLifeAnime.value = row
+        "mystery" -> _mysteryAnime.value = row
+        "sports" -> _sportsAnime.value = row
+    }
+    if (key in preferredGenres) {
+        val others = _personalizedAnimeGenres.value.filter { it.slug != key }
+        _personalizedAnimeGenres.value =
+            (others + ExploreGenreRow(key, row)).sortedBy { preferredGenres.indexOf(it.slug) }
+    }
+}
+
+/**
+ * Ends a Kitsu answer. With genre rows taken from the user's lists, only those rows are
+ * shown, in the order of preference; the rows arrived one by one through
+ * [showKitsuAnimeRow] and stay as they are.
+ */
+private fun MainViewModel.finishKitsuAnimeRows(
+    rows: Map<String, List<ExploreAnime>>,
+    preferredGenres: List<String>
+) {
+    val personalized = preferredGenres.distinct().mapNotNull { slug ->
+        rows[slug]?.let { ExploreGenreRow(slug, it) }
+    }
+    if (personalized.isNotEmpty()) {
+        // Personalized mode: only the rows derived from the user's lists are shown.
+        _personalizedAnimeGenres.value = personalized
+        _actionAnime.value = emptyList()
+        _romanceAnime.value = emptyList()
+        _comedyAnime.value = emptyList()
+        _fantasyAnime.value = emptyList()
+        _scifiAnime.value = emptyList()
+        _adventureAnime.value = emptyList()
+        _dramaAnime.value = emptyList()
+        _supernaturalAnime.value = emptyList()
+        _sliceOfLifeAnime.value = emptyList()
+        _mysteryAnime.value = emptyList()
+        _sportsAnime.value = emptyList()
+    } else {
+        _personalizedAnimeGenres.value = emptyList()
+    }
 }

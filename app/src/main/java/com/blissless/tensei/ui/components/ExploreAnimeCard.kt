@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
@@ -250,7 +249,7 @@ fun ExploreAnimeCard(
                 }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
+                TenseiImage(
                     model = imageRequest,
                     contentDescription = anime.title,
                     contentScale = ContentScale.Crop,

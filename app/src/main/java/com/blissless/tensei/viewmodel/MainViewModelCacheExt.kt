@@ -9,10 +9,12 @@ import com.blissless.tensei.data.cache.getCacheDataSourceFactory
 import com.blissless.tensei.data.cache.getCachedExtensionStream
 import com.blissless.tensei.data.cache.getPlaybackPosition
 import com.blissless.tensei.data.cache.invalidateExtensionStreamCache
-import com.blissless.tensei.data.cache.invalidateStreamCache
+import com.blissless.tensei.data.cache.onPlaybackEnded
 import com.blissless.tensei.data.cache.removeContinueWatchingEntry
 import com.blissless.tensei.data.cache.savePlaybackPosition
 import com.blissless.tensei.data.models.CachedExtensionStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
@@ -29,6 +31,9 @@ fun MainViewModel.getCacheDataSourceFactory(
     extensionClient: OkHttpClient? = null,
     extensionHeaders: Map<String, String> = emptyMap(),
 ) = cacheManager.getCacheDataSourceFactory(referer, extensionClient, extensionHeaders)
+
+/** The player was closed: the video cache may be reopened with a new limit from now on. */
+fun MainViewModel.onPlaybackEnded() = cacheManager.onPlaybackEnded()
 
 // ─── Playback position ──────────────────────────────────────────────────────
 
@@ -53,10 +58,6 @@ fun MainViewModel.removeContinueWatchingEntry(animeId: Int, episode: Int) =
     cacheManager.removeContinueWatchingEntry(animeId, episode)
 
 // ─── Stream cache invalidation ──────────────────────────────────────────────
-
-fun MainViewModel.invalidateStreamCache(animeId: Int, episode: Int, category: String) {
-    cacheManager.invalidateStreamCache(animeId, episode, category)
-}
 
 fun MainViewModel.getCachedExtensionStream(animeId: Int, episode: Int): CachedExtensionStream? {
     return cacheManager.getCachedExtensionStream("${animeId}_$episode")
@@ -84,8 +85,10 @@ fun MainViewModel.removeFromVideoCache(videoUrl: String) {
 
 // ─── Video cache management ─────────────────────────────────────────────────
 
-fun MainViewModel.getVideoCacheSize(context: Context): Long =
-    cacheManager.getVideoCacheSize(context)
+/** The space used by the video cache. The folder is walked on a background thread. */
+suspend fun MainViewModel.getVideoCacheSize(context: Context): Long =
+    withContext(Dispatchers.IO) { cacheManager.getVideoCacheSize(context) }
 
-fun MainViewModel.clearNonEssentialCaches(context: Context) =
-    cacheManager.clearNonEssentialCaches(context)
+/** Clears the video cache and the detail caches. Runs on a background thread. */
+suspend fun MainViewModel.clearNonEssentialCaches(context: Context) =
+    withContext(Dispatchers.IO) { cacheManager.clearNonEssentialCaches(context) }

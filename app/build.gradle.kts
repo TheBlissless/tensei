@@ -22,8 +22,8 @@ android {
         applicationId = "com.blissless.tensei"
         minSdk = 26
         targetSdk = 37
-        versionCode = 57
-        versionName = "1.6.4"
+        versionCode = 58
+        versionName = "1.7.0"
 
         externalNativeBuild {
             cmake {
@@ -39,12 +39,8 @@ android {
         buildConfigField("String", "CLIENT_ID_ANILIST", "\"$anilistApiKey\"")
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
         buildConfigField("String", "MAL_CLIENT_ID", "\"$malClientId\"")
-        val malClientSecret = localProperties.getProperty("MAL_CLIENT_SECRET") ?: ""
-        buildConfigField("String", "MAL_CLIENT_SECRET", "\"$malClientSecret\"")
         val discordAppId = localProperties.getProperty("DISCORD_APP_ID") ?: ""
         buildConfigField("String", "DISCORD_APP_ID", "\"$discordAppId\"")
-        val discordPublicKey = localProperties.getProperty("DISCORD_PUBLIC_KEY") ?: ""
-        buildConfigField("String", "DISCORD_PUBLIC_KEY", "\"$discordPublicKey\"")
         val animeScheduleApiKey = localProperties.getProperty("ANIME_SCHEDULE_API_KEY") ?: ""
         buildConfigField("String", "ANIME_SCHEDULE_API_KEY", "\"$animeScheduleApiKey\"")
     }
@@ -64,6 +60,9 @@ android {
 
     buildTypes {
         release {
+            // R8 removes unused code and resources and the log calls listed in
+            // proguard-rules.pro. Class names are kept there, so extensions,
+            // JNI and crash reports are not affected by the renaming.
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(
@@ -156,7 +155,6 @@ dependencies {
         implementation(files(discordSdkAar))
     }
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
@@ -171,16 +169,18 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.common)
-    implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource)
     implementation(libs.androidx.media3.datasource.okhttp)
+    // Retrofit, Gson, RxJava and the Okio extension of kotlinx.serialization are
+    // not imported by the app itself. Extensions that do not bundle these
+    // libraries load them from the app, so they stay in the build and are kept
+    // whole by proguard-rules.pro.
     implementation(libs.retrofit)
     implementation(libs.converter.gson)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.coil.compose)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.okhttp)
     implementation(libs.okhttp.brotli)

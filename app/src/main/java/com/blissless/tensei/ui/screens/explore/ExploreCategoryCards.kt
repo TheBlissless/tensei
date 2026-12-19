@@ -37,13 +37,13 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.ui.components.AnimeCardBounds
 import com.blissless.tensei.ui.components.RailCardTitle
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.theme.Radius
@@ -174,7 +174,7 @@ internal fun ExploreCategoryAnimeCard(
                 }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
+                TenseiImage(
                     model = imageRequest,
                     contentDescription = anime.title,
                     contentScale = ContentScale.Crop,
@@ -247,7 +247,7 @@ internal fun ExploreCategoryMangaCard(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (coverUrl.isNotEmpty()) {
-                    AsyncImage(
+                    TenseiImage(
                         model = remember(coverUrl) {
                             ImageRequest.Builder(context)
                                 .data(coverUrl)

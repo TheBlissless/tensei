@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -85,6 +86,15 @@ class AnimeExtensionManager private constructor(
         get() = _untrustedExtensions.value.values.toList()
 
     private val isInitialized = MutableStateFlow(false)
+
+    /**
+     * Returns once the installed extensions have been loaded. The first load starts when the
+     * manager is created; further loads follow the installation, update and removal of an
+     * extension.
+     */
+    suspend fun awaitExtensionsLoaded() {
+        isInitialized.first { it }
+    }
 
     init {
         // Kick off the initial scan on a background thread.

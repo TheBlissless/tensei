@@ -29,7 +29,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -65,20 +64,20 @@ class MangaRepository(
     }
 
     private suspend fun executeQuery(query: String, variables: Map<String, Any?> = emptyMap(), token: String? = null, useCache: Boolean = true): String? {
+        // A public request that finds AniList rate limited gives up after 2.5 seconds so the
+        // caller can fall back to another source; a slow answer is waited for.
         val result = if (token == null) {
-            withTimeoutOrNull(2_500L) {
-                graphQLClient.execute(
-                    query = query,
-                    variables = variables,
-                    requiresAuth = false,
-                    authToken = null,
-                    clientIds = CLIENT_IDS,
-                    useCache = useCache,
-                    fallbackAuthToken = null,
-                    maxRateLimitWaitMs = 2_500L,
-                    parser = { it }
-                )
-            }
+            graphQLClient.execute(
+                query = query,
+                variables = variables,
+                requiresAuth = false,
+                authToken = null,
+                clientIds = CLIENT_IDS,
+                useCache = useCache,
+                fallbackAuthToken = null,
+                maxRateLimitWaitMs = 2_500L,
+                parser = { it }
+            )
         } else {
             graphQLClient.execute(
                 query = query,
@@ -91,10 +90,6 @@ class MangaRepository(
                 fallbackAuthToken = userPreferences?.secondaryAuthToken?.value,
                 parser = { it }
             )
-        }
-        if (result == null) {
-            android.util.Log.w(TAG, "executeQuery timed out after 2500ms (public, falling back)")
-            return null
         }
         if (result.data != null) {
             // GraphQL APIs return HTTP 200 with an "errors" array on failure, so a non-null
@@ -777,7 +772,7 @@ class MangaRepository(
     // MAL fallbacks (used when AniList is unavailable)
     // ============================================
 
-    internal val malMangaClient = OkHttpClient.Builder()
+    internal val malMangaClient = eu.kanade.tachiyomi.network.NetworkHelper.getInstance().newClientBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

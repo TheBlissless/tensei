@@ -3,6 +3,8 @@ package com.blissless.tensei.mal
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.blissless.tensei.security.getSecret
+import com.blissless.tensei.security.putSecret
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,12 +102,14 @@ class MalAuthManager(context: Context) {
         private const val KEY_CODE_VERIFIER = "code_verifier"
         private const val KEY_CODE_VERIFIER_TIME = "code_verifier_time"
         private const val CODE_VERIFIER_EXPIRY_MS = 10 * 60 * 1000L // 10 minutes
+        /** Random value of the login in progress; the answer of MAL has to carry it. */
+        private const val KEY_OAUTH_STATE = "oauth_state"
 
     }
     
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     
-    private val _accessToken = MutableStateFlow(prefs.getString(KEY_ACCESS_TOKEN, null))
+    private val _accessToken = MutableStateFlow(prefs.getSecret(KEY_ACCESS_TOKEN))
 
     private val _userInfo = MutableStateFlow<MalUserInfo?>(null)
     val userInfo: StateFlow<MalUserInfo?> = _userInfo.asStateFlow()
@@ -118,11 +122,11 @@ class MalAuthManager(context: Context) {
     
     fun saveToken(token: String, tokenType: String = "Bearer", expiresIn: Int = 0, refreshToken: String? = null) {
         prefs.edit {
-            putString(KEY_ACCESS_TOKEN, token)
+            putSecret(KEY_ACCESS_TOKEN, token)
             putString(KEY_TOKEN_TYPE, tokenType)
             putInt(KEY_EXPIRES_IN, expiresIn)
             putLong(KEY_TOKEN_SAVED_AT, System.currentTimeMillis())
-            refreshToken?.let { putString(KEY_REFRESH_TOKEN, it) }
+            refreshToken?.let { putSecret(KEY_REFRESH_TOKEN, it) }
         }
         _accessToken.value = token
     }
@@ -166,7 +170,7 @@ class MalAuthManager(context: Context) {
 
     /** Stored OAuth refresh token, if the user authorized MAL with one. */
     val refreshToken: String?
-        get() = prefs.getString(KEY_REFRESH_TOKEN, null)?.takeIf { it.isNotBlank() }
+        get() = prefs.getSecret(KEY_REFRESH_TOKEN)?.takeIf { it.isNotBlank() }
 
     /**
      * True when a refresh should be attempted before making a request. Older installs never
@@ -183,13 +187,13 @@ class MalAuthManager(context: Context) {
     
     fun saveCodeVerifier(verifier: String) {
         prefs.edit {
-            putString(KEY_CODE_VERIFIER, verifier)
+            putSecret(KEY_CODE_VERIFIER, verifier)
             putLong(KEY_CODE_VERIFIER_TIME, System.currentTimeMillis())
         }
     }
     
     fun getCodeVerifier(): String? {
-        val verifier = prefs.getString(KEY_CODE_VERIFIER, null) ?: return null
+        val verifier = prefs.getSecret(KEY_CODE_VERIFIER) ?: return null
         val timestamp = prefs.getLong(KEY_CODE_VERIFIER_TIME, 0)
         
         // Check if expired (10-minute window)
@@ -207,6 +211,14 @@ class MalAuthManager(context: Context) {
             remove(KEY_CODE_VERIFIER_TIME)
         }
     }
+
+    /** The state sent with the login request that is in progress. */
+    fun saveOAuthState(state: String) {
+        prefs.edit { putString(KEY_OAUTH_STATE, state) }
+    }
+
+    /** The state of the last login request, so the answer can be checked against it. */
+    fun getOAuthState(): String? = prefs.getString(KEY_OAUTH_STATE, null)
 }
 
 

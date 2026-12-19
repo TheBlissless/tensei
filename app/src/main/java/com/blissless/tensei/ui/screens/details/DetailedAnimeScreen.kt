@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.DetailedAnimeData
@@ -82,6 +81,7 @@ import com.blissless.tensei.data.models.LocalAnimeEntry
 import com.blissless.tensei.data.models.TagData
 import com.blissless.tensei.ui.components.DetailRailSkeleton
 import com.blissless.tensei.ui.components.DetailTextCardSkeleton
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.dialogs.AnimeRatingSheet
@@ -92,6 +92,7 @@ import com.blissless.tensei.ui.theme.StatusLabels
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
 import com.blissless.tensei.viewmodel.fetchKitsuRating
+import com.blissless.tensei.viewmodel.kitsuRatingKey
 import com.blissless.tensei.viewmodel.kitsuRatings
 import com.blissless.tensei.viewmodel.loadAvailableMagnetExtensions
 import com.blissless.tensei.viewmodel.setLocalAnimeStatus
@@ -400,7 +401,7 @@ fun DetailedAnimeScreen(
     // stay null.
     viewModel.fetchKitsuRating(anime.id, mediaType = "anime")
     val kitsuRatings by viewModel.kitsuRatings.collectAsState()
-    val kitsuScore = kitsuRatings[anime.id]
+    val kitsuScore = kitsuRatings[kitsuRatingKey(anime.id, "anime")]
 
     // The Information card's Status cell shows the user's tracking status, not the series
     // publication status (that one already has the header badge). Driven by the live tracking
@@ -543,7 +544,7 @@ fun DetailedAnimeScreen(
                         .height(DetailBackdropHeight)
                         .clickable { fullscreenImageUrl = bannerImage }
                 ) {
-                    AsyncImage(
+                    TenseiImage(
                         model = bannerImage,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -860,7 +861,7 @@ item {
                         detectTapGestures { fullscreenImageUrl = null }
                     }
                 )
-                AsyncImage(
+                TenseiImage(
                     model = fullscreenImageUrl,
                     contentDescription = stringResource(R.string.anime_detail_fullscreen_image),
                     contentScale = ContentScale.Fit,

@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.clearNonEssentialCaches
 import com.blissless.tensei.viewmodel.getVideoCacheSize
+import kotlinx.coroutines.launch
 
 // Cache settings: sizes and clearing of the various caches.
 
@@ -55,7 +57,9 @@ internal fun CacheSettingsPage(
 ) {
     var videoCacheSize by remember { mutableLongStateOf(0L) }
     var showClearCacheConfirmation by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
+    // The size is computed on a background thread; the row shows it when it is ready.
     LaunchedEffect(Unit) {
         videoCacheSize = viewModel.getVideoCacheSize(context)
     }
@@ -84,10 +88,12 @@ internal fun CacheSettingsPage(
                 confirmButton = {
                     Button(
                         onClick = {
-                            viewModel.clearNonEssentialCaches(context)
-                            videoCacheSize = 0L
                             showClearCacheConfirmation = null
-                            context.toast(context.getString(R.string.settings_cache_cleared))
+                            scope.launch {
+                                viewModel.clearNonEssentialCaches(context)
+                                videoCacheSize = 0L
+                                context.toast(context.getString(R.string.settings_cache_cleared))
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) { Text(stringResource(R.string.common_clear)) }

@@ -44,12 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.data.models.TagData
 import com.blissless.tensei.ui.components.DetailSpecGridSkeleton
 import com.blissless.tensei.ui.components.DetailStatStripSkeleton
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiSectionHeader
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.cleanAniListText
@@ -305,7 +305,7 @@ internal fun TrailerCard(
                 context.startActivity(intent)
             },
     ) {
-        AsyncImage(
+        TenseiImage(
             model = trailerThumbnail ?: "",
             contentDescription = stringResource(R.string.anime_detail_trailer_thumbnail),
             contentScale = ContentScale.Crop,

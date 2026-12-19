@@ -8,6 +8,7 @@ import com.blissless.tensei.data.cache.invalidateUserCache
 import com.blissless.tensei.data.cache.loadAiringScheduleCache
 import com.blissless.tensei.data.cache.loadExploreDataFromCache
 import com.blissless.tensei.data.cache.loadHomeDataFromCache
+import com.blissless.tensei.data.cache.pruneTmdbEpisodeCache
 import com.blissless.tensei.data.cache.saveExploreDataToCache
 import com.blissless.tensei.data.cache.saveHomeDataToCache
 import com.blissless.tensei.data.models.AnimeMedia
@@ -235,6 +236,13 @@ fun MainViewModel.updateHomeState(data: HomeCacheData) {
         _mangaPaused.value = data.mangaPaused
         _mangaDropped.value = data.mangaDropped
     }
+    // Episode titles are kept for the anime in the user's lists; those of other anime
+    // expire after a day.
+    cacheManager.pruneTmdbEpisodeCache(
+        (_currentlyWatching.value + _planningToWatch.value + _completed.value + _onHold.value + _dropped.value)
+            .map { it.id }
+            .toSet()
+    )
 }
 
 fun MainViewModel.shouldSyncMangaListsOnFreshWindow(homeData: HomeCacheData?): Boolean {
@@ -248,17 +256,19 @@ fun MainViewModel.shouldSyncMangaListsOnFreshWindow(homeData: HomeCacheData?): B
 }
 
 fun MainViewModel.loadExploreDataWithCache() {
-    val cachedData = cacheManager.loadExploreDataFromCache()
-    if (cachedData != null) {
-        updateExploreState(cachedData)
-        // Always kick off a silent background refresh after restoring from cache
-        // so the explore screen (including episode counts for currently-airing
-        // anime) does not stay stale until the next manual refresh. The
-        // force = false path honors the 5-minute cooldown so we don't hammer
-        // AniList on rapid app re-opens.
-        fetchExploreData(silent = true)
-    } else {
-        fetchExploreData(force = true)
+    viewModelScope.launch {
+        val cachedData = cacheManager.loadExploreDataFromCache()
+        if (cachedData != null) {
+            updateExploreState(cachedData)
+            // Always kick off a silent background refresh after restoring from cache
+            // so the explore screen (including episode counts for currently-airing
+            // anime) does not stay stale until the next manual refresh. The
+            // force = false path honors the 5-minute cooldown so we don't hammer
+            // AniList on rapid app re-opens.
+            fetchExploreData(silent = true)
+        } else {
+            fetchExploreData(force = true)
+        }
     }
 }
 
@@ -286,11 +296,13 @@ fun MainViewModel.updateExploreState(data: ExploreCacheData) {
 }
 
 fun MainViewModel.loadAiringScheduleCache() {
-    cacheManager.loadAiringScheduleCache()?.let {
-        val list = it.airingAnimeList.distinctBy { a -> a.id }
-        _airingAnimeList.value = list
-        _airingSchedule.value = list.groupBy { anime ->
-            Calendar.getInstance().apply { timeInMillis = anime.airingAt * 1000L }.get(Calendar.DAY_OF_WEEK) - 1
+    viewModelScope.launch {
+        cacheManager.loadAiringScheduleCache()?.let {
+            val list = it.airingAnimeList.distinctBy { a -> a.id }
+            _airingAnimeList.value = list
+            _airingSchedule.value = list.groupBy { anime ->
+                Calendar.getInstance().apply { timeInMillis = anime.airingAt * 1000L }.get(Calendar.DAY_OF_WEEK) - 1
+            }
         }
     }
 }

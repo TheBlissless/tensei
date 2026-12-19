@@ -662,7 +662,7 @@ private suspend fun MainViewModel.loadExternalChapterImages(chapterId: String) {
         _mangaChapterImages.value = emptyList()
         _mangaChapterImagesError.value = context.getString(R.string.runtime_manga_error_no_pages)
     } else {
-        _mangaChapterImagesCache.value = _mangaChapterImagesCache.value + (chapterId to urls)
+        cacheChapterImages(chapterId, urls)
         _mangaChapterImages.value = urls
     }
 }
@@ -744,7 +744,7 @@ fun MainViewModel.loadChapterImages(chapterId: String, useDataSaver: Boolean = f
             _mangaChapterImages.value = emptyList()
             _mangaChapterImagesError.value = context.getString(R.string.runtime_manga_error_no_pages)
         } else {
-            _mangaChapterImagesCache.value = _mangaChapterImagesCache.value + (chapterId to images)
+            cacheChapterImages(chapterId, images)
             _mangaChapterImages.value = images
         }
     }
@@ -782,7 +782,7 @@ fun MainViewModel.prefetchMangaChapterImages(chapter: MangaChapter?, mangaTitle:
                 val pages = runCatching { MangaSourceApi.pages(source, sChapter) }.getOrNull() ?: return@launch
                 val urls = MangaSourceApi.resolveImages(source, pages).filterNotNull()
                 if (urls.isNotEmpty()) {
-                    _mangaChapterImagesCache.value = _mangaChapterImagesCache.value + (next.chapterId to urls)
+                    cacheChapterImages(next.chapterId, urls)
                 }
                 return@launch
             }
@@ -801,12 +801,31 @@ fun MainViewModel.prefetchMangaChapterImages(chapter: MangaChapter?, mangaTitle:
                 fetchExtensionChapterImages(extTitle, chapterParam, authority)
             }
             if (images != null && images.isNotEmpty()) {
-                _mangaChapterImagesCache.value = _mangaChapterImagesCache.value + (next.chapterId to images)
+                cacheChapterImages(next.chapterId, images)
             }
         } finally {
             _prefetchingChapterIds.remove(next.chapterId)
         }
     }
+}
+
+/** The largest number of chapters whose page addresses are kept. */
+private const val MAX_CACHED_CHAPTERS = 20
+
+/**
+ * Remembers the page addresses of a chapter. Only the [MAX_CACHED_CHAPTERS] most recently
+ * used chapters are kept, so that reading through a long series does not pile up the
+ * addresses of every chapter that was opened.
+ */
+private fun cacheChapterImages(chapterId: String, urls: List<String>) {
+    val updated = _mangaChapterImagesCache.value.toMutableMap()
+    // Entering the chapter again moves it to the end; the first entries are the oldest.
+    updated.remove(chapterId)
+    updated[chapterId] = urls
+    while (updated.size > MAX_CACHED_CHAPTERS) {
+        updated.remove(updated.keys.first())
+    }
+    _mangaChapterImagesCache.value = updated
 }
 
 

@@ -1,13 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The MAL login is kept in mal_auth_prefs and unsent list changes in pending_syncs.
+    The login cannot be opened on another device, and the changes belong to the account
+    that made them; both files are left out of the backup.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="mal_auth_prefs.xml" />
+    <exclude domain="sharedpref" path="pending_syncs.xml" />
 </full-backup-content>

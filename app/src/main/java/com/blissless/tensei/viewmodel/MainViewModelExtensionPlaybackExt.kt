@@ -1,5 +1,6 @@
 package com.blissless.tensei.viewmodel
 
+import com.blissless.tensei.player.stream.extensionCall
 import android.util.Log
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
@@ -227,7 +228,11 @@ suspend fun MainViewModel.playEpisodeWithExtension(
                 resolvedHosters = hosters
                 for (hoster in hosters) {
                     val hosterVideos = try {
-                        if (hoster.lazy) source.getVideoList(hoster) else hoster.videoList ?: source.getVideoList(hoster)
+                        if (hoster.lazy) {
+                            extensionCall { source.getVideoList(hoster) } ?: emptyList()
+                        } else {
+                            hoster.videoList ?: extensionCall { source.getVideoList(hoster) } ?: emptyList()
+                        }
                     } catch (e: Throwable) {
                         Log.w(epTag, "playEpisodeWithExtension: getVideoList(hoster='${hoster.hosterName}') threw", e)
                         emptyList()
@@ -238,7 +243,7 @@ suspend fun MainViewModel.playEpisodeWithExtension(
                     }
                 }
             } else {
-                val directVideos = try { source.getVideoList(sEpisode) } catch (e: Throwable) { ErrorHandler.report(MainViewModel.TAG, "operation failed, returning empty list", e); emptyList() }
+                val directVideos = try { extensionCall { source.getVideoList(sEpisode) } ?: emptyList() } catch (e: Throwable) { ErrorHandler.report(MainViewModel.TAG, "operation failed, returning empty list", e); emptyList() }
                 directVideos.forEach {
                     allVideos.add(VideoWithHoster(it, ""))
                     LocalProxyServer.registerVideo(it)

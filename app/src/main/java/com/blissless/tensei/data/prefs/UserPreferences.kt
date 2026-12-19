@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import com.blissless.tensei.security.putSecret
+import com.blissless.tensei.security.getSecret
 
 /**
  * Manages user preferences and settings
@@ -337,9 +339,9 @@ class UserPreferences(context: Context) {
     fun loadPreferences(hasToken: Boolean) {
         // Load auth token if requested
         if (hasToken) {
-            val token = sharedPreferences.getString(TOKEN_KEY, null)
+            val token = sharedPreferences.getSecret(TOKEN_KEY)
             _authToken.value = token
-            _secondaryAuthToken.value = sharedPreferences.getString(SECONDARY_TOKEN_KEY, null)
+            _secondaryAuthToken.value = sharedPreferences.getSecret(SECONDARY_TOKEN_KEY)
                 ?.takeIf { it.isNotBlank() && it != token }
             _secondaryTokenOwner.value = sharedPreferences.getString(SECONDARY_TOKEN_OWNER_KEY, null)
         }
@@ -463,14 +465,14 @@ class UserPreferences(context: Context) {
                 _secondaryAuthToken.value = oldToken
                 _secondaryTokenOwner.value = owner
                 sharedPreferences.edit {
-                    putString(SECONDARY_TOKEN_KEY, oldToken)
+                    putSecret(SECONDARY_TOKEN_KEY, oldToken)
                     putString(SECONDARY_TOKEN_OWNER_KEY, owner)
                 }
             } else {
                 clearSecondaryToken()
             }
         }
-        sharedPreferences.edit { putString(TOKEN_KEY, token) }
+        sharedPreferences.edit { putSecret(TOKEN_KEY, token) }
         _authToken.value = token
     }
 

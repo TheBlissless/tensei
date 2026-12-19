@@ -8,6 +8,7 @@ import com.blissless.tensei.data.manga.fetchMangaExploreFromMal
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.MangaTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Manga search and explore: simple + advanced search, explore fetching
@@ -88,11 +89,23 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false, force: Bool
     var usedKitsu = false
     // Personalize the genre rows from the user's lists when they are already loaded.
     val preferredGenres = preferredGenreSlugsForFetch()
-    var sections = runCatching {
-        kitsuExploreRepository?.fetchMangaExploreSections(preferredGenres).orEmpty()
-    }.getOrDefault(emptyMap())
-    if (sections.isNotEmpty()) {
+    // The four main rows appear as soon as they have arrived; the genre rows follow.
+    val kitsuSections = HashMap<String, List<MangaExploreMedia>>()
+    var sections: Map<String, List<MangaExploreMedia>>
+    try {
+        kitsuExploreRepository?.fetchMangaExploreSections(preferredGenres)?.collect { (key, items) ->
+            rememberKitsuRatings("manga", kitsuRatingsOf(items.map { it.id to it.averageScore }))
+            kitsuSections[key] = items
+            _mangaExploreSections.value = _mangaExploreSections.value + (key to items)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("MangaExplore", "Kitsu manga explore failed: ${e.message}", e)
+    }
+    if (kitsuSections.isNotEmpty()) {
         usedKitsu = true
+        sections = kitsuSections
     } else {
         sections = mangaRepository?.fetchExploreSections(token) ?: run {
             android.util.Log.w("MangaExplore", "fetchMangaExplore: mangaRepository is null or fetchExploreSections returned null")
@@ -153,9 +166,10 @@ fun MainViewModel.retryMangaExploreFromMalFallback() {
 
 /**
  * Restore the persisted manga explore sections so the Explore screen shows content
- * immediately on startup instead of waiting for a fresh fetch.
+ * immediately on startup instead of waiting for a fresh fetch. Runs before the refresh
+ * in the same coroutine, so that the refresh result is not replaced by saved data.
  */
-fun MainViewModel.restoreMangaExploreFromCache() {
+suspend fun MainViewModel.restoreMangaExploreFromCache() {
     val cached = cacheManager.loadMangaExploreFromCache()
     if (!cached.isNullOrEmpty()) {
         _mangaExploreSections.value = cached

@@ -41,12 +41,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.extensions.repo.ExtensionType
 import com.blissless.tensei.extensions.repo.RepoExtension
 import com.blissless.tensei.extensions.repo.resolveIconUrl
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiSearchField
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
@@ -291,7 +291,7 @@ private fun ExtensionBrowserItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )
                 if (iconUrl.isNotBlank()) {
-                    AsyncImage(
+                    TenseiImage(
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(iconUrl)
                             .crossfade(true)

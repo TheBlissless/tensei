@@ -1,21 +1,32 @@
 package com.blissless.tensei.data.cache
 
-import androidx.core.content.edit
 import com.blissless.tensei.data.anime.json
 import com.blissless.tensei.data.models.PlaybackPositionCache
 import com.blissless.tensei.util.ErrorHandler
+import kotlinx.coroutines.flow.update
 
-// Playback position persistence (resume points, durations,
-// continue-watching entries).
+// Playback position persistence (resume points, durations, continue-watching entries):
+// one small file in the data cache, rewritten on a background thread after each change.
 
 fun CacheManager.loadPlaybackPositions() {
     try {
-        val cachedData = sharedPreferences.getString(CacheManager.CACHE_PLAYBACK_POSITIONS, null) ?: return
-        val cacheData = json.decodeFromString<PlaybackPositionCache>(cachedData)
+        val text = store.read(CacheManager.CACHE_PLAYBACK_POSITIONS) ?: return
+        val cacheData = json.decodeFromString<PlaybackPositionCache>(text)
         _playbackPositions.value = cacheData.positions
         _playbackDurations.value = cacheData.durations
         _startedAt.value = cacheData.startedAt
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        ErrorHandler.ignore("CacheManager", "could not read the saved playback positions", e)
+    }
+}
+
+/** Saves the three lists as they are now. */
+private fun CacheManager.persistPlaybackPositions() {
+    val positions = _playbackPositions.value
+    val durations = _playbackDurations.value
+    val started = _startedAt.value
+    store.writeAsync(CacheManager.CACHE_PLAYBACK_POSITIONS) {
+        json.encodeToString(PlaybackPositionCache.serializer(), PlaybackPositionCache(positions, durations, started))
     }
 }
 
@@ -28,20 +39,14 @@ fun CacheManager.savePlaybackPosition(animeId: Int, episode: Int, position: Long
         clearPlaybackPosition(animeId, episode, isOffline)
         return
     }
-    _playbackPositions.value += (key to position)
+    _playbackPositions.update { it + (key to position) }
     if (duration > 0L) {
-        _playbackDurations.value += (key to duration)
+        _playbackDurations.update { it + (key to duration) }
     }
     if (!_startedAt.value.containsKey(key) && position > 0L) {
-        _startedAt.value += (key to System.currentTimeMillis())
+        _startedAt.update { it + (key to System.currentTimeMillis()) }
     }
-    try {
-        val jsonString = json.encodeToString(
-            PlaybackPositionCache.serializer(),
-            PlaybackPositionCache(_playbackPositions.value, _playbackDurations.value, _startedAt.value)
-        )
-        sharedPreferences.edit { putString(CacheManager.CACHE_PLAYBACK_POSITIONS, jsonString) }
-    } catch (e: Exception) { ErrorHandler.ignore("CacheManager", "operation failed (best-effort)", e) }
+    persistPlaybackPositions()
 }
 
 fun CacheManager.getPlaybackPosition(animeId: Int, episode: Int, isOffline: Boolean = false): Long = _playbackPositions.value["${animeId}_$episode${if (isOffline) "_offline" else ""}"] ?: 0L
@@ -51,32 +56,19 @@ fun CacheManager.getPlaybackDuration(animeId: Int, episode: Int, isOffline: Bool
 fun CacheManager.clearPlaybackPosition(animeId: Int, episode: Int, isOffline: Boolean = false) {
     val key = "${animeId}_$episode${if (isOffline) "_offline" else ""}"
     if (_playbackPositions.value.containsKey(key)) {
-        _playbackPositions.value -= key
-        _playbackDurations.value -= key
-        _startedAt.value -= key
-        sharedPreferences.edit {
-            val jsonString = json.encodeToString(
-                PlaybackPositionCache.serializer(),
-                PlaybackPositionCache(_playbackPositions.value, _playbackDurations.value, _startedAt.value)
-            )
-            putString(CacheManager.CACHE_PLAYBACK_POSITIONS, jsonString)
-        }
+        _playbackPositions.update { it - key }
+        _playbackDurations.update { it - key }
+        _startedAt.update { it - key }
+        persistPlaybackPositions()
     }
 }
 
 fun CacheManager.clearAllPlaybackPositionsForAnime(animeId: Int) {
     val prefix = "${animeId}_"
-    val newMap = _playbackPositions.value.filterKeys { !it.startsWith(prefix) }
-    _playbackPositions.value = newMap
-    _playbackDurations.value = _playbackDurations.value.filterKeys { !it.startsWith(prefix) }
-    _startedAt.value = _startedAt.value.filterKeys { !it.startsWith(prefix) }
-    sharedPreferences.edit {
-        val jsonString = json.encodeToString(
-            PlaybackPositionCache.serializer(),
-            PlaybackPositionCache(_playbackPositions.value, _playbackDurations.value, _startedAt.value)
-        )
-        putString(CacheManager.CACHE_PLAYBACK_POSITIONS, jsonString)
-    }
+    _playbackPositions.update { map -> map.filterKeys { !it.startsWith(prefix) } }
+    _playbackDurations.update { map -> map.filterKeys { !it.startsWith(prefix) } }
+    _startedAt.update { map -> map.filterKeys { !it.startsWith(prefix) } }
+    persistPlaybackPositions()
 }
 
 fun CacheManager.removeContinueWatchingEntry(animeId: Int, episode: Int, isOffline: Boolean = false) {

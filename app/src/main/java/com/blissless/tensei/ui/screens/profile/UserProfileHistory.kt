@@ -48,9 +48,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaActivityNode
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.TenseiType
@@ -191,7 +191,7 @@ private fun HistoryItem(
             modifier = Modifier.fillMaxWidth().padding(Spacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
+            TenseiImage(
                 model = entry.cover, contentDescription = displayTitle,
                 modifier = Modifier.width(60.dp).height(84.dp).clip(Radius.posterShape),
                 contentScale = ContentScale.Crop

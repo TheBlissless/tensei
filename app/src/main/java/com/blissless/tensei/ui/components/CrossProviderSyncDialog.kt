@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.theme.PillShape
@@ -309,7 +308,7 @@ private fun ProviderLogo(url: String, contentDescription: String, dimmed: Boolea
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             )
     ) {
-        AsyncImage(
+        TenseiImage(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(url)
                 .crossfade(true)

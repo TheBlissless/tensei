@@ -80,6 +80,7 @@ internal fun PlayerEngineEffects(
     onProgressUpdate: (percentage: Int) -> Unit,
     onPositionSaved: ((position: Long) -> Unit)?,
     onSavePosition: ((position: Long, duration: Long) -> Unit)?,
+    onPlaybackEnded: (() -> Unit)? = null,
     onClearPlaybackPosition: ((animeId: Int, episode: Int) -> Unit)?,
     onPreviousEpisode: (() -> Unit)?,
     onNextEpisode: (() -> Unit)?,
@@ -270,6 +271,7 @@ internal fun PlayerEngineEffects(
             engine.release()
             com.blissless.tensei.player.stream.PlayerData.exoPlayer = null
             com.blissless.tensei.player.stream.PlayerData.playerEngine = null
+            onPlaybackEnded?.invoke()
         }
     }
 
@@ -460,6 +462,21 @@ internal fun PlayerEngineEffects(
         }
     }
 
+    // Save the resume point every five seconds while it changes, so that it is not lost
+    // when the app is killed or crashes. It is saved again when the player is left or
+    // the app goes to the background.
+    LaunchedEffect(engine, videoUrl) {
+        var lastSavedPosition = -1L
+        while (true) {
+            delay(5_000L)
+            val position = s.currentPosition
+            if (s.hasPlaybackStarted && s.duration > 0L && position != lastSavedPosition) {
+                lastSavedPosition = position
+                onSavePosition?.invoke(position, s.duration)
+            }
+        }
+    }
+
     // FALLBACK: Only fetch from AnimeSkip/AnimeThemes if Animekai timestamps are NOT available
     LaunchedEffect(
         s.actualEpisodeLength,
@@ -606,6 +623,7 @@ internal fun PlayerEngineEffects(
     DisposableEffect(lifecycleOwner, engine) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                onSavePosition?.invoke(s.currentPosition, s.duration)
                 val mainAct = activity as? com.blissless.tensei.MainActivity
                 val inPiP = mainAct?.isInPiPMode?.value == true
                 val autoEnterPiP = mainAct?.shouldAutoEnterPiP == true

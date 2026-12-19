@@ -38,8 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.highlightAccentColor
@@ -86,7 +86,7 @@ internal fun AboutSettingsPage(
                         .background(highlightAccentColor().copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
+                    TenseiImage(
                         model = appIconDrawable(appIcon),
                         contentDescription = stringResource(R.string.settings_a11y_app),
                         modifier = Modifier.size(40.dp).clip(CircleShape)

@@ -1,115 +1,125 @@
 package com.blissless.tensei.data.cache
 
-import androidx.core.content.edit
 import com.blissless.tensei.data.anime.json
 import com.blissless.tensei.data.models.TmdbEpisode
 import com.blissless.tensei.util.ErrorHandler
+import kotlinx.coroutines.flow.update
 
-// TMDB episode metadata cache (own SharedPreferences file with versioning
-// and persistent-id pruning).
+// Episode titles from TMDB. Every anime is one file in the data cache, so saving one
+// anime's titles rewrites only that file. Titles of anime that are in none of the user's
+// lists expire after a day; titles of anime in a list are kept (see pruneTmdbEpisodeCache).
+
+// Bumped when episode matching changes so stale empty/generic results are re-fetched.
+// v7: reject TMDB movie-endpoint matches for TV series (e.g. One Piece wrong 4-ep cache).
+internal const val TMDB_CACHE_VERSION = 7
+
+private fun tmdbName(animeId: Int) = "$TMDB_FOLDER/$animeId"
 
 fun CacheManager.getCachedTmdbEpisodes(animeId: Int, status: String? = null): List<TmdbEpisode>? {
     if (status == "RELEASING") return null
-    val data = _tmdbEpisodeCache.value[animeId]
-    if (data != null && animeId !in _persistentTmdbIds) {
-        val timestamp = _tmdbCacheTimestamps[animeId]
-        if (timestamp != null) {
-            val age = System.currentTimeMillis() - timestamp
-            if (age > TMDB_CACHE_MAX_AGE_MS) {
-                _tmdbEpisodeCache.value -= animeId
-                _tmdbCacheTimestamps.remove(animeId)
-                return null
-            }
-        }
+    val data = _tmdbEpisodeCache.value[animeId] ?: return null
+    val savedAt = _tmdbCacheTimestamps[animeId] ?: return data
+    if (animeId in _persistentTmdbIds) return data
+    if (System.currentTimeMillis() - savedAt > TMDB_CACHE_MAX_AGE_MS) {
+        _tmdbEpisodeCache.update { it - animeId }
+        _tmdbCacheTimestamps.remove(animeId)
+        store.removeAsync(tmdbName(animeId))
+        return null
     }
     return data
 }
 
 fun CacheManager.cacheTmdbEpisodes(animeId: Int, episodes: List<TmdbEpisode>) {
-    _tmdbEpisodeCache.value += (animeId to episodes)
+    _tmdbEpisodeCache.update { it + (animeId to episodes) }
     _tmdbCacheTimestamps[animeId] = System.currentTimeMillis()
-    saveTmdbEpisodeCache()
+    store.writeAsync(tmdbName(animeId)) { json.encodeToString(episodes) }
 }
 
 fun CacheManager.clearTmdbEpisodeCache(animeId: Int) {
-    _tmdbEpisodeCache.value -= animeId
+    _tmdbEpisodeCache.update { it - animeId }
     _tmdbCacheTimestamps.remove(animeId)
     _persistentTmdbIds.remove(animeId)
-    saveTmdbEpisodeCache()
+    store.removeAsync(tmdbName(animeId))
     savePersistentTmdbIds()
 }
 
+/**
+ * Keeps the titles of the anime in [retainedIds] (the anime in the user's lists) for
+ * another day and deletes the titles of other anime once they are a day old.
+ */
 fun CacheManager.pruneTmdbEpisodeCache(retainedIds: Set<Int>) {
-    val current = _tmdbEpisodeCache.value
-    val filtered = current.filterKeys { it in retainedIds }
-    val removedIds = current.keys - filtered.keys
-    removedIds.forEach { _persistentTmdbIds.remove(it) }
-    // Mark retained IDs as persistent and refresh their timestamps
     val now = System.currentTimeMillis()
+    _persistentTmdbIds.clear()
+    _persistentTmdbIds.addAll(retainedIds)
     retainedIds.forEach { id ->
-        _persistentTmdbIds.add(id)
-        _tmdbCacheTimestamps[id] = now
+        if (_tmdbEpisodeCache.value.containsKey(id)) {
+            _tmdbCacheTimestamps[id] = now
+            store.touchAsync(tmdbName(id))
+        }
     }
-    if (filtered.size != current.size || removedIds.isNotEmpty()) {
-        _tmdbEpisodeCache.value = filtered
-        savePersistentTmdbIds()
-        saveTmdbEpisodeCache()
+    val expired = _tmdbEpisodeCache.value.keys.filter { id ->
+        id !in retainedIds && now - (_tmdbCacheTimestamps[id] ?: 0L) > TMDB_CACHE_MAX_AGE_MS
     }
+    if (expired.isNotEmpty()) {
+        _tmdbEpisodeCache.update { map -> map.filterKeys { it !in expired } }
+        expired.forEach { id ->
+            _tmdbCacheTimestamps.remove(id)
+            store.removeAsync(tmdbName(id))
+        }
+    }
+    savePersistentTmdbIds()
 }
 
+/**
+ * Loads the saved episode titles into memory. Call once at start, off the main thread:
+ * every saved anime is one file.
+ */
 fun CacheManager.loadTmdbEpisodeCache() {
     try {
-        // Drop the persisted cache whenever the format of the cached data
-        // changes (e.g. movie entries now expanding to the anime's episode count)
-        val storedVersion = sharedPreferences.getInt(TMDB_CACHE_VERSION_PREFS, 0)
-        if (storedVersion != TMDB_CACHE_VERSION) {
-            sharedPreferences.edit {
-                remove(TMDB_CACHE_PREFS)
-                remove(TMDB_PERSISTENT_IDS_PREFS)
-                putInt(TMDB_CACHE_VERSION_PREFS, TMDB_CACHE_VERSION)
-            }
+        // Drop the saved titles whenever their format changes (e.g. movie entries now
+        // expanding to the anime's episode count).
+        if (store.read(TMDB_VERSION_FILE)?.trim() != TMDB_CACHE_VERSION.toString()) {
+            store.clearFolder(TMDB_FOLDER)
+            store.remove(TMDB_IDS_FILE)
+            store.write(TMDB_VERSION_FILE, TMDB_CACHE_VERSION.toString())
             return
         }
-        // Load persistent IDs
-        val idsData = sharedPreferences.getString(TMDB_PERSISTENT_IDS_PREFS, null)
-        if (idsData != null) {
-            _persistentTmdbIds.addAll(json.decodeFromString<List<Int>>(idsData))
+        store.read(TMDB_IDS_FILE)?.let { text ->
+            runCatching { json.decodeFromString<List<Int>>(text) }
+                .getOrNull()
+                ?.forEach { _persistentTmdbIds.add(it) }
         }
-        val data = sharedPreferences.getString(TMDB_CACHE_PREFS, null) ?: return
-        val parsed = json.decodeFromString<Map<String, String>>(data)
         val now = System.currentTimeMillis()
         val restored = mutableMapOf<Int, List<TmdbEpisode>>()
-        for ((key, value) in parsed) {
-            val parts = key.split("|")
-            if (parts.size == 2) {
-                val id = parts[0].toIntOrNull() ?: continue
-                val timestamp = parts[1].toLongOrNull() ?: continue
-                if (id in _persistentTmdbIds || (now - timestamp) < TMDB_CACHE_MAX_AGE_MS) {
-                    val episodes = json.decodeFromString<List<TmdbEpisode>>(value)
-                    restored[id] = episodes
-                    _tmdbCacheTimestamps[id] = timestamp
-                }
+        for (rawName in store.names(TMDB_FOLDER)) {
+            val id = rawName.toIntOrNull() ?: continue
+            val name = tmdbName(id)
+            val savedAt = store.lastModified(name)
+            if (id !in _persistentTmdbIds && now - savedAt > TMDB_CACHE_MAX_AGE_MS) {
+                store.removeAsync(name)
+                continue
             }
+            val text = store.read(name) ?: continue
+            val episodes = try {
+                json.decodeFromString<List<TmdbEpisode>>(text)
+            } catch (e: Exception) {
+                ErrorHandler.ignore("CacheManager", "could not read saved episode titles", e)
+                null
+            }
+            if (episodes == null) {
+                store.removeAsync(name)
+                continue
+            }
+            restored[id] = episodes
+            _tmdbCacheTimestamps[id] = savedAt
         }
         _tmdbEpisodeCache.value = restored
-    } catch (e: Exception) { ErrorHandler.ignore("CacheManager", "operation failed (best-effort)", e) }
+    } catch (e: Exception) {
+        ErrorHandler.ignore("CacheManager", "could not load saved episode titles", e)
+    }
 }
 
-fun CacheManager.saveTmdbEpisodeCache() {
-    try {
-        val entries = _tmdbEpisodeCache.value.mapValues { (_, episodes) ->
-            json.encodeToString(episodes)
-        }
-        val timestamped = entries.mapKeys { (id, _) ->
-            val ts = _tmdbCacheTimestamps[id] ?: System.currentTimeMillis()
-            "$id|$ts"
-        }
-        sharedPreferences.edit { putString(TMDB_CACHE_PREFS, json.encodeToString(timestamped)) }
-    } catch (e: Exception) { ErrorHandler.ignore("CacheManager", "operation failed (best-effort)", e) }
-}
-
-fun CacheManager.savePersistentTmdbIds() {
-    try {
-        sharedPreferences.edit { putString(TMDB_PERSISTENT_IDS_PREFS, json.encodeToString(_persistentTmdbIds.toList())) }
-    } catch (e: Exception) { ErrorHandler.ignore("CacheManager", "operation failed (best-effort)", e) }
+private fun CacheManager.savePersistentTmdbIds() {
+    val ids = _persistentTmdbIds.toList()
+    store.writeAsync(TMDB_IDS_FILE) { json.encodeToString(ids) }
 }

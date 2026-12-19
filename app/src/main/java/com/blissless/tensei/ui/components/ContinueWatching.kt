@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ContinueWatchingEntry
@@ -127,7 +126,7 @@ fun ContinueWatchingEpisodeCard(
             .clickable { onPlayClick() }
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
+            TenseiImage(
                 model = ImageRequest.Builder(context)
                     .data(backgroundImageModel)
                     .build(),

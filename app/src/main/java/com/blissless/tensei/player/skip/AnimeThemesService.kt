@@ -1,27 +1,40 @@
 package com.blissless.tensei.player.skip
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Service for fetching anime opening/ending videos from AnimeThemes API.
- * Optimized with OkHttpClient for better connection management.
+ * It uses the client of the app, so its requests share the connection pool.
  */
 class AnimeThemesService {
 
     companion object {
         private const val API_BASE = com.blissless.tensei.network.Endpoints.AnimeThemes.API_BASE
+
+        // The expressions of the slug helpers, compiled once.
+        private val slugNoise = Regex("[^a-z0-9\\s-]")
+        private val spaces = Regex("\\s+")
+        private val dashes = Regex("-+")
+        private val seasonWithColon = Regex(": season \\d+", RegexOption.IGNORE_CASE)
+        private val season = Regex("season \\d+", RegexOption.IGNORE_CASE)
+        private val afterDash = Regex(" - .+")
+        private val afterColon = Regex(": .+")
     }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val client by lazy {
+        eu.kanade.tachiyomi.network.NetworkHelper.getInstance().client
+    }
+
+    /** The slug that answered for a title, by name and year, so a title is looked up once. */
+    private val knownSlugs = ConcurrentHashMap<String, String>()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -32,12 +45,22 @@ class AnimeThemesService {
     suspend fun searchAnimeThemes(animeName: String, year: Int? = null): AnimeThemesResult? {
         return withContext(Dispatchers.IO) {
             try {
+                val key = "$animeName|$year"
+                knownSlugs[key]?.let { return@withContext getAnimeThemesBySlug(it) }
+
                 val slug = convertToSlug(animeName)
-                getAnimeThemesBySlug(slug) ?: run {
-                    generateSlugVariations(animeName, year).firstNotNullOfOrNull { variation ->
-                        getAnimeThemesBySlug(variation)
+                // The plain slug is the usual answer and is asked for alone. The other forms
+                // of the name are requested at the same time, in a group of at most four.
+                val found = getAnimeThemesBySlug(slug)?.let { slug to it }
+                    ?: coroutineScope {
+                        generateSlugVariations(animeName, year).map { variation ->
+                            async { variation to getAnimeThemesBySlug(variation) }
+                        }.awaitAll().firstNotNullOfOrNull { (variation, result) ->
+                            result?.let { variation to it }
+                        }
                     }
-                }
+                if (found != null) knownSlugs[key] = found.first
+                found?.second
             } catch (_: Exception) {
                 null
             }
@@ -68,9 +91,9 @@ class AnimeThemesService {
     }
 
     private fun convertToSlug(name: String): String = name.lowercase()
-        .replace(Regex("[^a-z0-9\\s-]"), "")
-        .replace(Regex("\\s+"), "-")
-        .replace(Regex("-+"), "-")
+        .replace(slugNoise, "")
+        .replace(spaces, "-")
+        .replace(dashes, "-")
         .trim('-')
 
     private fun generateSlugVariations(name: String, year: Int?): List<String> {
@@ -79,10 +102,10 @@ class AnimeThemesService {
         if (year != null) variations.add("$baseSlug-$year")
 
         val cleanedName = name
-            .replace(Regex(": season \\d+", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("season \\d+", RegexOption.IGNORE_CASE), "")
-            .replace(Regex(" - .+"), "")
-            .replace(Regex(": .+"), "")
+            .replace(seasonWithColon, "")
+            .replace(season, "")
+            .replace(afterDash, "")
+            .replace(afterColon, "")
             .trim()
 
         if (cleanedName != name) {

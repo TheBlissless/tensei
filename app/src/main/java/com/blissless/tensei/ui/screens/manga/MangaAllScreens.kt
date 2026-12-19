@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaCharacterNode
 import com.blissless.tensei.data.models.MangaMedia
@@ -59,6 +58,7 @@ import com.blissless.tensei.data.models.MangaStaffEdge
 import com.blissless.tensei.ui.components.RelatedMediaCard
 import com.blissless.tensei.ui.components.StaffEdgeJobText
 import com.blissless.tensei.ui.components.StaffJobLinesUnlimited
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.asRelatedMedia
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.cachedMangaRecommendations
@@ -184,7 +184,7 @@ fun MangaAllCharactersScreen(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     )
                                 ) {
-                                    AsyncImage(
+                                    TenseiImage(
                                         model = character.image?.large,
                                         contentDescription = character.name?.full,
                                         contentScale = ContentScale.Crop,
@@ -325,7 +325,7 @@ fun MangaAllStaffScreen(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     )
                                 ) {
-                                    AsyncImage(
+                                    TenseiImage(
                                         model = member.image?.large,
                                         contentDescription = member.name?.full,
                                         contentScale = ContentScale.Crop,

@@ -2,6 +2,7 @@ package com.blissless.tensei.mal
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Base64
 import androidx.core.net.toUri
 import com.blissless.tensei.BuildConfig
@@ -25,10 +26,36 @@ class MalApiService(context: Context) {
     companion object {
         private const val MAL_API_BASE = Endpoints.Mal.API_BASE
         private const val TIMEOUT_MS = 15000
+
+        /** Shortest time between two writes to MAL. */
+        private const val WRITE_INTERVAL_MS = 1_000L
     }
 
     /** Serialize refreshes so parallel syncs cannot rotate/invalidate each other's token. */
     private val tokenRefreshMutex = Mutex()
+
+    /**
+     * Lock and time of the last write. The one-way copy between the providers used to sleep for
+     * a fixed second after every entry, also after the last one and after entries that were
+     * never sent; the pause now sits in front of each write and is shared by all callers.
+     */
+    private val writeMutex = Mutex()
+
+    @Volatile
+    private var lastWriteAt = 0L
+
+    /** Waits, when needed, until [WRITE_INTERVAL_MS] have passed since the last write. */
+    private suspend fun paceNextWrite() {
+        writeMutex.lock()
+        try {
+            val now = SystemClock.elapsedRealtime()
+            val remaining = WRITE_INTERVAL_MS - (now - lastWriteAt)
+            if (lastWriteAt != 0L && remaining > 0) delay(remaining)
+            lastWriteAt = SystemClock.elapsedRealtime()
+        } finally {
+            writeMutex.unlock()
+        }
+    }
 
     /**
      * Perform a PUT with urlencoded [formParams], manually following redirects so the
@@ -71,11 +98,17 @@ class MalApiService(context: Context) {
 
     private val authManager = MalAuthManager(context)
 
-    fun getAuthUrl(clientId: String, state: String = "random_state_string"): Uri {
+    fun getAuthUrl(clientId: String): Uri {
         val redirectUri = "animescraper://success"
 
         val codeVerifier = generateCodeVerifier()
         authManager.saveCodeVerifier(codeVerifier)
+
+        // A new random value for every login. The answer of MAL has to carry it back (it is
+        // checked where the answer arrives), so that a login started by another app or at
+        // another time cannot be completed here. It used to be the same words every time.
+        val state = generateCodeVerifier()
+        authManager.saveOAuthState(state)
 
         val scope = "write:users+read:users+profile"
 
@@ -83,7 +116,7 @@ class MalApiService(context: Context) {
                 "?response_type=code" +
                 "&client_id=$clientId" +
                 "&redirect_uri=${URLEncoder.encode(redirectUri, "UTF-8")}" +
-                "&state=$state" +
+                "&state=${URLEncoder.encode(state, "UTF-8")}" +
                 "&code_challenge_method=plain" +
                 "&code_challenge=$codeVerifier" +
                 "&scope=${URLEncoder.encode(scope, "UTF-8")}"
@@ -161,15 +194,11 @@ class MalApiService(context: Context) {
 
     private fun parseAndSaveToken(response: String) {
         try {
-            val tokenMatch = Regex("\"access_token\"\\s*:\\s*\"([^\"]+)\"").find(response)
-            val tokenTypeMatch = Regex("\"token_type\"\\s*:\\s*\"([^\"]+)\"").find(response)
-            val expiresMatch = Regex("\"expires_in\"\\s*:\\s*(\\d+)").find(response)
-            val refreshMatch = Regex("\"refresh_token\"\\s*:\\s*\"([^\"]+)\"").find(response)
-
-            val token = tokenMatch?.groupValues?.get(1)
-            val tokenType = tokenTypeMatch?.groupValues?.get(1) ?: "Bearer"
-            val expiresIn = expiresMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-            val refreshToken = refreshMatch?.groupValues?.get(1)
+            val root = JSONObject(response)
+            val token = root.textOrNull("access_token")
+            val tokenType = root.textOrNull("token_type") ?: "Bearer"
+            val expiresIn = root.optInt("expires_in", 0)
+            val refreshToken = root.textOrNull("refresh_token")
 
             if (token != null) {
                 authManager.saveToken(token, tokenType, expiresIn, refreshToken)
@@ -248,6 +277,7 @@ class MalApiService(context: Context) {
     private suspend fun authenticatedPut(url: URL, formParams: String): Int = withContext(Dispatchers.IO) {
         for (attempt in 0..1) {
             val header = authHeader() ?: return@withContext -3
+            paceNextWrite()
             val code = execPutWithAuth(url, formParams, header)
             if (code == 401 && attempt == 0) {
                 android.util.Log.w("MalApi", "authenticatedPut: 401 from MAL, refreshing token and retrying once")
@@ -262,6 +292,7 @@ class MalApiService(context: Context) {
     private suspend fun authenticatedDelete(url: URL): Int = withContext(Dispatchers.IO) {
         for (attempt in 0..1) {
             val header = authHeader() ?: return@withContext -3
+            paceNextWrite()
             try {
                 val conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "DELETE"
@@ -286,14 +317,11 @@ class MalApiService(context: Context) {
         val response = makeGetRequest("$MAL_API_BASE/users/@me?fields=name,picture")
         if (response != null) {
             try {
-                val nameMatch = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").find(response)
-                val pictureMatch = Regex("\"picture\"\\s*:\\s*\"([^\"]+)\"").find(response)
-
-                val name = nameMatch?.groupValues?.get(1)
-                val picture = pictureMatch?.groupValues?.get(1)
+                val user = JSONObject(response)
+                val name = user.textOrNull("name")
 
                 if (name != null) {
-                    authManager.saveUserInfo(name, picture)
+                    authManager.saveUserInfo(name, user.textOrNull("picture"))
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -352,93 +380,64 @@ class MalApiService(context: Context) {
             entries
         }
 
+    /**
+     * Reads the answer of the user list endpoint from the JSON tree, so that a title
+     * containing a double quote is kept whole. An entry without a list status is skipped.
+     */
     private fun parseAnimeListResponse(jsonStr: String): List<MalAnimeListEntry> {
         val entries = mutableListOf<MalAnimeListEntry>()
-
-        val dataMatch = Regex("\"data\"\\s*:\\s*\\[(.*?)]\\s*,\\s*\"paging\"", RegexOption.DOT_MATCHES_ALL).find(jsonStr)
-        val dataStr = if (dataMatch != null) {
-            dataMatch.groupValues[1]
-        } else {
-            val altMatch = Regex("\"data\"\\s*:\\s*\\[(.*)]", RegexOption.DOT_MATCHES_ALL).find(jsonStr)
-            if (altMatch != null) altMatch.groupValues[1] else jsonStr
-        }
-
-        var searchIndex = 0
-        while (searchIndex < dataStr.length) {
-            val nodeStart = dataStr.indexOf("{\"node\":{", searchIndex)
-            if (nodeStart == -1) break
-
-            val nodeEnd = findMatchingBrace(dataStr, nodeStart + 8)
-            if (nodeEnd == -1) break
-
-            val listStatusStart = dataStr.indexOf("\"list_status\":{", nodeEnd)
-            if (listStatusStart == -1 || listStatusStart > nodeEnd + 100) {
-                searchIndex = nodeEnd + 1
-                continue
-            }
-
-            val listStatusEnd = findMatchingBrace(dataStr, listStatusStart + 14)
-            if (listStatusEnd == -1) {
-                searchIndex = nodeEnd + 1
-                continue
-            }
-
-            val block = dataStr.substring(nodeStart, listStatusEnd + 1)
-
-            try {
-                val idMatch = Regex("\"id\"\\s*:\\s*(\\d+)").find(block)
-                val id = idMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val titleMatch = Regex("\"title\"\\s*:\\s*\"([^\"]+)\"").find(block)
-                val title = titleMatch?.groupValues?.get(1) ?: "Unknown"
-
-                val mediumPic = Regex("\"medium\"\\s*:\\s*\"([^\"]+)\"").find(block)?.groupValues?.get(1)
-                val largePic = Regex("\"large\"\\s*:\\s*\"([^\"]+)\"").find(block)?.groupValues?.get(1)
-
-                val totalEpisodesMatch = Regex("\"num_episodes\"\\s*:\\s*(\\d+)").find(block)
-                val totalEpisodes = totalEpisodesMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val altTitlesMatch = Regex("\"alternative_titles\"\\s*:\\s*\\{([^}]+)\\}").find(block)
-                var altTitleEn: String? = null
-                if (altTitlesMatch != null) {
-                    val enMatch = Regex("\"en\"\\s*:\\s*\"([^\"]+)\"").find(altTitlesMatch.value)
-                    altTitleEn = enMatch?.groupValues?.get(1)
-                }
-
-                val statusMatch = Regex("\"status\"\\s*:\\s*\"([^\"]+)\"").find(block)
-                val status = statusMatch?.groupValues?.get(1)
-
-                val scoreMatch = Regex("\"score\"\\s*:\\s*(\\d+)").find(block)
-                val score = scoreMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val episodesMatch = Regex("\"num_episodes_watched\"\\s*:\\s*(\\d+)").find(block)
-                val episodes = episodesMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                entries.add(
-                    MalAnimeListEntry(
-                        node = MalAnimeNode(
-                            id = id,
-                            title = title,
-                            main_picture = MalPicture(medium = mediumPic, large = largePic),
-                            num_episodes = totalEpisodes,
-                            alternative_titles = if (altTitleEn != null) MalAlternativeTitles(en = altTitleEn) else null,
-                            genres = parseGenres(block)
-                        ),
-                        list_status = if (status != null) MalListStatus(
-                            status = status,
-                            score = score,
-                            num_episodes_watched = episodes
-                        ) else null
+        try {
+            val data = JSONObject(jsonStr).optJSONArray("data") ?: return entries
+            for (i in 0 until data.length()) {
+                try {
+                    val item = data.optJSONObject(i) ?: continue
+                    val node = item.optJSONObject("node") ?: continue
+                    val listStatus = item.optJSONObject("list_status") ?: continue
+                    val status = listStatus.textOrNull("status") ?: continue
+                    val picture = node.optJSONObject("main_picture")
+                    entries.add(
+                        MalAnimeListEntry(
+                            node = MalAnimeNode(
+                                id = node.optInt("id", 0),
+                                title = node.textOrNull("title") ?: "Unknown",
+                                main_picture = MalPicture(
+                                    medium = picture?.textOrNull("medium"),
+                                    large = picture?.textOrNull("large")
+                                ),
+                                num_episodes = node.optInt("num_episodes", 0),
+                                alternative_titles = node.optJSONObject("alternative_titles")
+                                    ?.textOrNull("en")?.let { MalAlternativeTitles(en = it) },
+                                genres = genresOf(node)
+                            ),
+                            list_status = MalListStatus(
+                                status = status,
+                                score = listStatus.optInt("score", 0),
+                                num_episodes_watched = listStatus.optInt("num_episodes_watched", 0),
+                                updated_at = listStatus.textOrNull("updated_at")
+                            )
+                        )
                     )
-                )
-            } catch (_: Exception) {
-                // skip malformed entries
+                } catch (_: Exception) {
+                    // skip malformed entries
+                }
             }
-
-            searchIndex = listStatusEnd + 1
+        } catch (_: Exception) {
         }
-
         return entries
+    }
+
+    /** A text field of a JSON object, or null when it is missing, null or blank. */
+    private fun JSONObject.textOrNull(key: String): String? =
+        optString(key, "").takeIf { it.isNotBlank() }
+
+    /** The names in the `genres` array of a list entry. */
+    private fun genresOf(node: JSONObject): List<String> {
+        val genres = node.optJSONArray("genres") ?: return emptyList()
+        val names = mutableListOf<String>()
+        for (i in 0 until genres.length()) {
+            genres.optJSONObject(i)?.textOrNull("name")?.let(names::add)
+        }
+        return names
     }
 
     suspend fun getMangaList(status: String? = null): List<MalMangaListEntry> =
@@ -664,131 +663,50 @@ class MalApiService(context: Context) {
         else -> null
     }
 
+    /** Reads the manga list the same way as [parseAnimeListResponse]. */
     private fun parseMangaListResponse(jsonStr: String): List<MalMangaListEntry> {
         val entries = mutableListOf<MalMangaListEntry>()
-
-        val dataMatch = Regex("\"data\"\\s*:\\s*\\[(.*?)]\\s*,\\s*\"paging\"", RegexOption.DOT_MATCHES_ALL).find(jsonStr)
-        val dataStr = if (dataMatch != null) {
-            dataMatch.groupValues[1]
-        } else {
-            val altMatch = Regex("\"data\"\\s*:\\s*\\[(.*)]", RegexOption.DOT_MATCHES_ALL).find(jsonStr)
-            if (altMatch != null) altMatch.groupValues[1] else jsonStr
-        }
-
-        var searchIndex = 0
-        while (searchIndex < dataStr.length) {
-            val nodeStart = dataStr.indexOf("{\"node\":{", searchIndex)
-            if (nodeStart == -1) break
-
-            val nodeEnd = findMatchingBrace(dataStr, nodeStart + 8)
-            if (nodeEnd == -1) break
-
-            val listStatusStart = dataStr.indexOf("\"list_status\":{", nodeEnd)
-            if (listStatusStart == -1 || listStatusStart > nodeEnd + 100) {
-                searchIndex = nodeEnd + 1
-                continue
-            }
-
-            val listStatusEnd = findMatchingBrace(dataStr, listStatusStart + 14)
-            if (listStatusEnd == -1) {
-                searchIndex = nodeEnd + 1
-                continue
-            }
-
-            val block = dataStr.substring(nodeStart, listStatusEnd + 1)
-
-            try {
-                val idMatch = Regex("\"id\"\\s*:\\s*(\\d+)").find(block)
-                val id = idMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val titleMatch = Regex("\"title\"\\s*:\\s*\"([^\"]+)\"").find(block)
-                val title = titleMatch?.groupValues?.get(1) ?: "Unknown"
-
-                val mediumPic = Regex("\"medium\"\\s*:\\s*\"([^\"]+)\"").find(block)?.groupValues?.get(1)
-                val largePic = Regex("\"large\"\\s*:\\s*\"([^\"]+)\"").find(block)?.groupValues?.get(1)
-
-                val totalChaptersMatch = Regex("\"num_chapters\"\\s*:\\s*(\\d+)").find(block)
-                val totalChapters = totalChaptersMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val totalVolumesMatch = Regex("\"num_volumes\"\\s*:\\s*(\\d+)").find(block)
-                val totalVolumes = totalVolumesMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val altTitlesMatch = Regex("\"alternative_titles\"\\s*:\\s*\\{([^}]+)\\}").find(block)
-                var altTitleEn: String? = null
-                if (altTitlesMatch != null) {
-                    val enMatch = Regex("\"en\"\\s*:\\s*\"([^\"]+)\"").find(altTitlesMatch.value)
-                    altTitleEn = enMatch?.groupValues?.get(1)
-                }
-
-                val statusMatch = Regex("\"status\"\\s*:\\s*\"([^\"]+)\"").find(block)
-                val status = statusMatch?.groupValues?.get(1)
-
-                val scoreMatch = Regex("\"score\"\\s*:\\s*(\\d+)").find(block)
-                val score = scoreMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val chaptersMatch = Regex("\"num_chapters_read\"\\s*:\\s*(\\d+)").find(block)
-                val chapters = chaptersMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-                val updatedAtMatch = Regex("\"updated_at\"\\s*:\\s*\"([^\"]+)\"").find(block)
-                val updatedAt = updatedAtMatch?.groupValues?.get(1)
-
-                entries.add(
-                    MalMangaListEntry(
-                        node = MalMangaNode(
-                            id = id,
-                            title = title,
-                            main_picture = MalPicture(medium = mediumPic, large = largePic),
-                            num_chapters = totalChapters,
-                            num_volumes = totalVolumes,
-                            alternative_titles = if (altTitleEn != null) MalAlternativeTitles(en = altTitleEn) else null,
-                            genres = parseGenres(block)
-                        ),
-                        list_status = if (status != null) MalMangaListStatus(
-                            status = status,
-                            score = score,
-                            num_chapters_read = chapters,
-                            updated_at = updatedAt
-                        ) else null
+        try {
+            val data = JSONObject(jsonStr).optJSONArray("data") ?: return entries
+            for (i in 0 until data.length()) {
+                try {
+                    val item = data.optJSONObject(i) ?: continue
+                    val node = item.optJSONObject("node") ?: continue
+                    val listStatus = item.optJSONObject("list_status") ?: continue
+                    val status = listStatus.textOrNull("status") ?: continue
+                    val picture = node.optJSONObject("main_picture")
+                    entries.add(
+                        MalMangaListEntry(
+                            node = MalMangaNode(
+                                id = node.optInt("id", 0),
+                                title = node.textOrNull("title") ?: "Unknown",
+                                main_picture = MalPicture(
+                                    medium = picture?.textOrNull("medium"),
+                                    large = picture?.textOrNull("large")
+                                ),
+                                num_chapters = node.optInt("num_chapters", 0),
+                                num_volumes = node.optInt("num_volumes", 0),
+                                alternative_titles = node.optJSONObject("alternative_titles")
+                                    ?.textOrNull("en")?.let { MalAlternativeTitles(en = it) },
+                                // The publishing status, a field of the manga itself.
+                                status = node.textOrNull("status"),
+                                genres = genresOf(node)
+                            ),
+                            list_status = MalMangaListStatus(
+                                status = status,
+                                score = listStatus.optInt("score", 0),
+                                num_chapters_read = listStatus.optInt("num_chapters_read", 0),
+                                updated_at = listStatus.textOrNull("updated_at")
+                            )
+                        )
                     )
-                )
-            } catch (_: Exception) {
-                // skip malformed entries
-            }
-
-            searchIndex = listStatusEnd + 1
-        }
-
-        return entries
-    }
-
-    /** Extracts the `genres` array of a MAL list node block (MAL genre names). */
-    private fun parseGenres(block: String): List<String> {
-        val array = Regex("\"genres\"\\s*:\\s*\\[([^\\]]*)]").find(block)?.groupValues?.get(1)
-            ?: return emptyList()
-        return Regex("\"([^\"]+)\"").findAll(array).map { it.groupValues[1] }.toList()
-    }
-
-    private fun findMatchingBrace(str: String, startIndex: Int): Int {        if (startIndex >= str.length || str[startIndex] != '{') return -1
-        var braceCount = 1
-        var i = startIndex + 1
-        var inString = false
-        var escapeNext = false
-
-        while (i < str.length && braceCount > 0) {
-            val c = str[i]
-            when {
-                escapeNext -> escapeNext = false
-                c == '\\' -> escapeNext = true
-                c == '"' && !escapeNext -> inString = !inString
-                !inString -> when (c) {
-                    '{' -> braceCount++
-                    '}' -> braceCount--
+                } catch (_: Exception) {
+                    // skip malformed entries
                 }
             }
-            i++
+        } catch (_: Exception) {
         }
-
-        return if (braceCount == 0) i - 1 else -1
+        return entries
     }
 
     suspend fun updateAnimeStatus(animeId: Int, status: String?, score: Int? = null, episodesWatched: Int? = null): Boolean =

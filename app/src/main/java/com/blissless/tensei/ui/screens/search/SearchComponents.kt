@@ -67,11 +67,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiEmptyState
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.navigationBarBottomPadding
@@ -556,7 +556,7 @@ internal fun SearchPosterCard(
                     .aspectRatio(2f / 3f)
                     .clip(RoundedCornerShape(topStart = Radius.card, topEnd = Radius.card)),
             ) {
-                AsyncImage(
+                TenseiImage(
                     model = ImageRequest.Builder(context)
                         .data(cover)
                         .memoryCacheKey(cover)

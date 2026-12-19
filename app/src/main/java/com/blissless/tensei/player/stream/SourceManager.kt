@@ -14,12 +14,18 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Upgraded SourceManager that subscribes to the new
@@ -38,10 +44,8 @@ import kotlinx.coroutines.withContext
  *      an extension, this manager's `sources` flow automatically
  *      re-emits with the new list. UIs that `.collectLatest` this
  *      flow will redraw without any manual refresh.
- *   3. The legacy synchronous `loadSources()` suspend function is kept
- *      for backwards compatibility — it delegates to
- *      `AnimeExtensionManager.initAnimeExtensions()` and then syncs
- *      the local state.
+ *   3. The `loadSources()` suspend function waits for the manager's
+ *      first load and then synchronises the local state with it.
  *   4. All the existing methods (`getEpisodes`, `getAnimeDetails`,
  *      `getHosters`, `getVideosFromHoster`, `getVideosDirect`,
  *      `search`) are kept with identical signatures so the rest of
@@ -123,36 +127,32 @@ class SourceManager(private val context: Context) {
     }
 
     /**
-     * Initial load. Blocks until `AnimeExtensionManager` has scanned
-     * installed extensions AND this `SourceManager`'s local `_sources`
-     * state has been synchronised.
+     * Waits until the extension manager has loaded the installed extensions and copies its
+     * list into `_sources`, so that a caller of [getSources] right after this call sees it.
      *
-     * This is the key fix for the "empty EpisodeSelection" race
-     * condition: previously, `loadSources()` returned as soon as the
-     * manager's `_installedExtensions` flow was updated, but BEFORE
-     * the local `collectLatest` job in the SourceManager's `init {}`
-     * block had a chance to run and propagate the new set into
-     * `_sources`. So callers calling `getSources()` immediately after
-     * `loadSources()` saw an empty list and fell through to
-     * "extension not found" → no episodes.
+     * This keeps the fix for the "empty EpisodeSelection" race condition: the reactive
+     * `collectLatest` job in the `init` block is asynchronous, so without the copy here a
+     * caller could read an empty list and fall through to "extension not found".
+     *
+     * The manager loads the extensions when it starts and again whenever one is installed,
+     * updated or removed. This function used to load them again on every call — at start,
+     * whenever a title was opened and whenever playback began — and every load reads each
+     * installed extension package.
      */
     suspend fun loadSources() {
         withContext(Dispatchers.IO) {
-            val manager = AnimeExtensionManager.get(context)
-            // Always re-scan — the manager itself is idempotent, but
-            // we want to be sure `_installedExtensions` reflects
-            // any newly-installed / uninstalled extensions since
-            // the last call. (PackageManager calls are fast.)
-            manager.initAnimeExtensions()
-            // Synchronously refresh `_sources` from the manager so
-            // any caller doing `sm.getSources()` immediately after
-            // sees the up-to-date list.
+            AnimeExtensionManager.get(context).awaitExtensionsLoaded()
             syncSourcesFromManager()
         }
     }
 
-    // ─── Source-querying methods (unchanged from the old SourceManager) ────
+    // ─── Source-querying methods ─────────────────────────────────────────────
 
+    /**
+     * Asks every source for [query] at the same time. A source that has not answered after
+     * [SOURCE_SEARCH_TIMEOUT_MS] is given up. [onProgress] receives each answer as it
+     * arrives, one answer at a time, so it does not need to be safe for concurrent use.
+     */
     suspend fun search(
         query: String,
         sourceFilter: SourceWithExt? = null,
@@ -160,25 +160,38 @@ class SourceManager(private val context: Context) {
     ) {
         withContext(Dispatchers.IO) {
             val targets = if (sourceFilter != null) listOf(sourceFilter) else _sources.value
-            for (sw in targets) {
-                try {
-                    val filters = sw.source.getFilterList()
-                    val page = sw.source.getSearchAnime(1, query, filters)
-                    if (page.animes.isNotEmpty()) {
-                        onProgress(sw, page.animes)
-                        page.animes.forEach { anime ->
-                            Log.i(TAG, "  -> [${sw.source.name}] ${anime.title} (${anime.url})")
+            coroutineScope {
+                val answers = Channel<Pair<SourceWithExt, List<SAnime>>>(Channel.UNLIMITED)
+                launch {
+                    for ((source, animes) in answers) {
+                        onProgress(source, animes)
+                        animes.forEach { anime ->
+                            Log.i(TAG, "  -> [${source.source.name}] ${anime.title} (${anime.url})")
                         }
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Search failed for ${sw.source.name}", e)
                 }
+                targets.map { sw ->
+                    async {
+                        try {
+                            val filters = sw.source.getFilterList()
+                            val animes = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                                sw.source.getSearchAnime(1, query, filters).animes
+                            }
+                            if (!animes.isNullOrEmpty()) answers.trySend(sw to animes)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Search failed for ${sw.source.name}", e)
+                        }
+                    }
+                }.awaitAll()
+                answers.close()
             }
         }
     }
 
     suspend fun getEpisodes(source: AnimeCatalogueSource, anime: SAnime): List<SEpisode> =
-        withContext(Dispatchers.IO) { source.getEpisodeList(anime) }
+        extensionCall { source.getEpisodeList(anime) } ?: emptyList()
 
     suspend fun getAnimeDetails(source: AnimeCatalogueSource, anime: SAnime): SAnime =
         withContext(Dispatchers.IO) { source.getAnimeDetails(anime) }
@@ -193,11 +206,10 @@ class SourceManager(private val context: Context) {
                 source.prepareNewEpisode(episode, anime)
             }
             try {
-                val hosters = source.getHosterList(episode)
-                hosters
+                extensionCall { source.getHosterList(episode) } ?: return@withContext null
             } catch (e: Throwable) {
                 try {
-                    val videos = source.getVideoList(episode)
+                    val videos = extensionCall { source.getVideoList(episode) } ?: return@withContext null
                     if (videos.isNotEmpty()) {
                         videos.forEach { v ->
                         }
@@ -221,9 +233,9 @@ class SourceManager(private val context: Context) {
     suspend fun getVideosFromHoster(source: AnimeCatalogueSource, hoster: Hoster): List<Video> {
         return withContext(Dispatchers.IO) {
             val videos = if (hoster.lazy) {
-                source.getVideoList(hoster)
+                extensionCall { source.getVideoList(hoster) } ?: emptyList()
             } else {
-                hoster.videoList ?: source.getVideoList(hoster)
+                hoster.videoList ?: extensionCall { source.getVideoList(hoster) } ?: emptyList()
             }
             videos.forEach { v ->
             }
@@ -241,10 +253,7 @@ class SourceManager(private val context: Context) {
                 source.prepareNewEpisode(episode, anime)
             }
             try {
-                val videos = source.getVideoList(episode)
-                videos.forEach { v ->
-                }
-                videos
+                extensionCall { source.getVideoList(episode) } ?: emptyList()
             } catch (e: Throwable) {
                 emptyList()
             }
@@ -274,5 +283,8 @@ class SourceManager(private val context: Context) {
 
     companion object {
         private const val TAG = "SourceManager"
+
+        /** Longest wait for the answer of one source to a search. */
+        private const val SOURCE_SEARCH_TIMEOUT_MS = 45_000L
     }
 }

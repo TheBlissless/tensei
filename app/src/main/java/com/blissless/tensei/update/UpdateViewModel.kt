@@ -38,7 +38,7 @@ data class UpdateUiState(
 
 class UpdateViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = eu.kanade.tachiyomi.network.NetworkHelper.getInstance(application).newClientBuilder()
         .followRedirects(true)
         .followSslRedirects(true)
         .build()

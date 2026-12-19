@@ -7,12 +7,9 @@ import androidx.core.content.edit
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.SimpleCache
-import com.blissless.tensei.data.models.AniwatchStreamResult
-import com.blissless.tensei.data.models.CachedExtensionStream
 import com.blissless.tensei.data.models.CharacterData
 import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.data.models.DetailedAnimeStaffEdge
-import com.blissless.tensei.data.models.EpisodeStreams
 import com.blissless.tensei.data.models.StaffData
 import com.blissless.tensei.data.models.TmdbEpisode
 import com.blissless.tensei.util.ErrorHandler
@@ -21,9 +18,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * In-memory caches of the app, the saved data below the cache directory (see [CacheStore])
+ * and the video cache.
+ *
+ * @param sharedPreferences the settings file. Versions before the data cache directory
+ *   kept the saved data in it; [migrateSavedData] moves it out, once. That migration is
+ *   the only place where this class touches the settings file.
+ */
 @UnstableApi
-class CacheManager(internal val sharedPreferences: SharedPreferences) {
+class CacheManager(
+    private val sharedPreferences: SharedPreferences,
+    context: Context,
+) {
 
     companion object {
         internal const val CACHE_DURATION_MS = 7 * 24 * 60 * 60 * 1000L
@@ -34,35 +43,39 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         // Playback within this tail of the media counts as finished: no Continue Watching card.
         internal const val PLAYBACK_FINISHED_TAIL_MS = 10_000L
 
-        internal const val CACHE_EXPLORE_TIME = "cache_explore_time"
-        internal const val CACHE_HOME_TIME = "cache_home_time"
-        internal const val CACHE_EXPLORE_DATA = "cache_explore_data"
-        internal const val CACHE_MANGA_EXPLORE_TIME = "cache_manga_explore_time"
-        internal const val CACHE_MANGA_EXPLORE_DATA = "cache_manga_explore_data"
-        internal const val CACHE_HOME_DATA = "cache_home_data"
-        internal const val CACHE_STREAM_DATA = "cache_stream_data"
-        internal const val CACHE_AIRING_TIME = "cache_airing_time"
-        internal const val CACHE_AIRING_DATA = "cache_airing_data"
-        internal const val CACHE_PLAYBACK_POSITIONS = "cache_playback_positions"
-        internal const val CACHE_EXTENSION_STREAMS = "cache_extension_streams"
-        
-        // Video cache settings
-        internal const val VIDEO_CACHE_SIZE_BYTES = 1024L * 1024 * 1024 // 1 GB default - more space for offline content
+        // Folder of the saved data inside the cache directory.
+        internal const val DATA_DIRECTORY = "data_cache"
+
+        // Entry names in the data cache (the file's modification time is the time it was saved).
+        internal const val CACHE_EXPLORE_DATA = "explore"
+        internal const val CACHE_HOME_DATA = "home"
+        internal const val CACHE_MANGA_EXPLORE_DATA = "manga_explore"
+        internal const val CACHE_AIRING_DATA = "airing"
+        internal const val CACHE_PLAYBACK_POSITIONS = "playback_positions"
+
+        // Video cache: created when playback first needs it, with the limit of the
+        // "Max Buffer Size" setting (see CacheVideoExt).
         internal var videoCache: SimpleCache? = null
         internal var videoDbProvider: StandaloneDatabaseProvider? = null
         internal var isCacheInitialized = false
+
+        // One-time move of the saved data out of the settings file (see migrateSavedData).
+        private const val DATA_MIGRATION_KEY = "data_cache_version"
+        private const val DATA_MIGRATION_VERSION = 1
+
+        // Keys of the settings file that held saved data before the data cache existed.
+        private val LEGACY_KEYS = listOf(
+            "cache_home_data", "cache_home_time", "cache_explore_data", "cache_explore_time",
+            "cache_manga_explore_data", "cache_manga_explore_time", "cache_airing_data", "cache_airing_time",
+            "cache_playback_positions", "cache_stream_data", "cache_extension_streams",
+            TMDB_LEGACY_DATA_KEY, TMDB_PERSISTENT_IDS, TMDB_LEGACY_VERSION_KEY,
+        )
     }
 
-    // Initialize video cache - call this once when app starts
-    @OptIn(UnstableApi::class)
-        
-    
-        
+    internal val appContext = context.applicationContext
 
-        
-
-    
-    
+    /** Saved data, one file per entry. */
+    internal val store = CacheStore(File(appContext.cacheDir, DATA_DIRECTORY))
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -70,11 +83,29 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         coerceInputValues = true
     }
 
-    internal val _prefetchedStreams = MutableStateFlow<Map<String, AniwatchStreamResult?>>(emptyMap())
-    val prefetchedStreams: StateFlow<Map<String, AniwatchStreamResult?>> = _prefetchedStreams.asStateFlow()
+    init {
+        migrateSavedData()
+    }
 
-    internal val _prefetchedEpisodeInfo = MutableStateFlow<Map<String, EpisodeStreams?>>(emptyMap())
-    val prefetchedEpisodeInfo: StateFlow<Map<String, EpisodeStreams?>> = _prefetchedEpisodeInfo.asStateFlow()
+    internal val _playbackPositions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val playbackPositions: StateFlow<Map<String, Long>> = _playbackPositions.asStateFlow()
+
+    internal val _playbackDurations = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val playbackDurations: StateFlow<Map<String, Long>> = _playbackDurations.asStateFlow()
+
+    internal val _startedAt = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val startedAt: StateFlow<Map<String, Long>> = _startedAt.asStateFlow()
+
+    // Episode titles from TMDB. Entries of anime that are in none of the user's lists
+    // expire after a day; the others are kept (see CacheTmdbExt).
+    internal val _tmdbEpisodeCache = MutableStateFlow<Map<Int, List<TmdbEpisode>>>(emptyMap())
+    val tmdbEpisodeCache: StateFlow<Map<Int, List<TmdbEpisode>>> = _tmdbEpisodeCache.asStateFlow()
+    internal val TMDB_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+    internal val _tmdbCacheTimestamps = ConcurrentHashMap<Int, Long>()
+    internal val _persistentTmdbIds = ConcurrentHashMap.newKeySet<Int>()
+
+    // Resolved streams of extensions, by "<animeId>_<episode>".
+    internal val _extensionStreamCache = ConcurrentHashMap<String, com.blissless.tensei.data.models.CachedExtensionStream>()
 
     private val _detailedAnimeCache = MutableStateFlow<Map<Int, DetailedAnimeData>>(emptyMap())
     val detailedAnimeCache: StateFlow<Map<Int, DetailedAnimeData>> = _detailedAnimeCache.asStateFlow()
@@ -91,77 +122,9 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
     private val _allStaffCache = MutableStateFlow<Map<Int, List<DetailedAnimeStaffEdge>>>(emptyMap())
     val allStaffCache: StateFlow<Map<Int, List<DetailedAnimeStaffEdge>>> = _allStaffCache.asStateFlow()
 
-    internal val _playbackPositions = MutableStateFlow<Map<String, Long>>(emptyMap())
-    val playbackPositions: StateFlow<Map<String, Long>> = _playbackPositions.asStateFlow()
-
-    internal val _playbackDurations = MutableStateFlow<Map<String, Long>>(emptyMap())
-    val playbackDurations: StateFlow<Map<String, Long>> = _playbackDurations.asStateFlow()
-
-    internal val _startedAt = MutableStateFlow<Map<String, Long>>(emptyMap())
-    val startedAt: StateFlow<Map<String, Long>> = _startedAt.asStateFlow()
-
-    // TMDB episode cache - 24h TTL for non-downloaded anime, persistent for downloaded anime
-    internal val _tmdbEpisodeCache = MutableStateFlow<Map<Int, List<TmdbEpisode>>>(emptyMap())
-    val tmdbEpisodeCache: StateFlow<Map<Int, List<TmdbEpisode>>> = _tmdbEpisodeCache.asStateFlow()
-    internal val _tmdbCacheTimestamps = mutableMapOf<Int, Long>()
-    internal val TMDB_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
-    internal val TMDB_CACHE_PREFS = "tmdb_episode_cache"
-    internal val TMDB_PERSISTENT_IDS_PREFS = "tmdb_persistent_ids"
-    // Bumped when episode matching changes so stale empty/generic results are re-fetched.
-    // v7: reject TMDB movie-endpoint matches for TV series (e.g. One Piece wrong 4-ep cache).
-    internal val TMDB_CACHE_VERSION = 7
-    internal val TMDB_CACHE_VERSION_PREFS = "tmdb_cache_version"
-    internal val _persistentTmdbIds = mutableSetOf<Int>()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    internal val _extensionStreamCache = mutableMapOf<String, CachedExtensionStream>()
-
-
-
-
-
-
-
-
-    private val _detailedAnimeCacheTimestamps = mutableMapOf<Int, Long>()
+    // The caches below are filled from IO coroutines and read on the main thread, so their
+    // bookkeeping uses maps that are safe for several threads.
+    private val _detailedAnimeCacheTimestamps = ConcurrentHashMap<Int, Long>()
     private val DETAILED_ANIME_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L // 24 hours
     private val MAX_DETAILED_ANIME_CACHE_SIZE = 50
 
@@ -209,7 +172,7 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
     }
 
     // Character cache
-    private val _characterCacheTimestamps = mutableMapOf<Int, Long>()
+    private val _characterCacheTimestamps = ConcurrentHashMap<Int, Long>()
     private val CHARACTER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     private val MAX_CHARACTER_CACHE_SIZE = 100
 
@@ -245,7 +208,7 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
     }
 
     // Staff cache
-    private val _staffCacheTimestamps = mutableMapOf<Int, Long>()
+    private val _staffCacheTimestamps = ConcurrentHashMap<Int, Long>()
     private val STAFF_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     private val MAX_STAFF_CACHE_SIZE = 100
 
@@ -281,7 +244,7 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
     }
 
     // All Characters cache (keyed by animeId)
-    private val _allCharactersCacheTimestamps = mutableMapOf<Int, Long>()
+    private val _allCharactersCacheTimestamps = ConcurrentHashMap<Int, Long>()
     private val ALL_CHARACTERS_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     private val MAX_ALL_CHARACTERS_CACHE_SIZE = 50
 
@@ -317,7 +280,7 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
     }
 
     // All Staff cache (keyed by animeId)
-    private val _allStaffCacheTimestamps = mutableMapOf<Int, Long>()
+    private val _allStaffCacheTimestamps = ConcurrentHashMap<Int, Long>()
     private val ALL_STAFF_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     private val MAX_ALL_STAFF_CACHE_SIZE = 50
 
@@ -352,15 +315,18 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         }
     }
 
+    /** Forgets every resolved stream, so that each episode is resolved again when it is opened. */
     fun invalidateAllStreamCaches() {
-        _prefetchedStreams.value = emptyMap()
-        _prefetchedEpisodeInfo.value = emptyMap()
-        saveStreamCache()
+        _extensionStreamCache.clear()
+        store.clearFolderAsync(EXTENSION_STREAM_FOLDER)
     }
 
+    /**
+     * Empties the in-memory caches and deletes the saved data. The settings are not
+     * touched: they used to be erased as well, because the saved data lived in the
+     * settings file.
+     */
     fun clearAllCaches() {
-        _prefetchedStreams.value = emptyMap()
-        _prefetchedEpisodeInfo.value = emptyMap()
         _detailedAnimeCache.value = emptyMap()
         _detailedAnimeCacheTimestamps.clear()
         _characterCache.value = emptyMap()
@@ -371,9 +337,14 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         _allCharactersCacheTimestamps.clear()
         _allStaffCache.value = emptyMap()
         _allStaffCacheTimestamps.clear()
+        _tmdbEpisodeCache.value = emptyMap()
         _tmdbCacheTimestamps.clear()
         _persistentTmdbIds.clear()
-        sharedPreferences.edit { clear() }
+        _extensionStreamCache.clear()
+        _playbackPositions.value = emptyMap()
+        _playbackDurations.value = emptyMap()
+        _startedAt.value = emptyMap()
+        store.clearAsync()
     }
 
     // Remove a specific video URL from the ExoPlayer cache
@@ -392,25 +363,14 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         var bytesCleared = 0L
 
         // First release the cache if it exists
-        val cache = videoCache
-        if (cache != null) {
-            try {
-                cache.release()
-                videoCache = null
-                isCacheInitialized = false
-            } catch (_: Exception) {
-                // Cache release failed
-            }
-        }
+        closeVideoCache()
 
         // Clear from disk
         try {
             val cacheDir = File(context.cacheDir, "video_cache")
             if (cacheDir.exists()) {
-                cacheDir.listFiles()?.forEach { file ->
-                    bytesCleared += file.length()
-                    file.delete()
-                }
+                bytesCleared = videoCacheBytes(cacheDir)
+                cacheDir.deleteRecursively()
             }
         } catch (_: Exception) {
             // Disk cleanup failed
@@ -419,31 +379,19 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         return bytesCleared
     }
 
+    /** The space used by the video cache on disk. Walks the folder, so call it off the main thread. */
     @OptIn(UnstableApi::class)
     fun getVideoCacheSize(context: Context): Long {
-        val cache = videoCache
-        if (cache != null) {
-            try {
-                val cacheDir = File(context.cacheDir, "video_cache")
-                if (cacheDir.exists()) {
-                    return cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-                }
-            } catch (_: Exception) {
-                // Error getting cache size
-            }
-        }
-
-        // Fallback to disk calculation
-        try {
+        return try {
             val cacheDir = File(context.cacheDir, "video_cache")
-            if (cacheDir.exists()) {
-                return cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            }
+            if (cacheDir.exists()) videoCacheBytes(cacheDir) else 0L
         } catch (_: Exception) {
-            // Error getting disk cache size
+            0L
         }
-        return 0L
     }
+
+    private fun videoCacheBytes(cacheDir: File): Long =
+        cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     // Clear all non-essential caches (for settings "Clear Cache" button)
     fun clearNonEssentialCaches(context: Context) {
@@ -461,10 +409,89 @@ class CacheManager(internal val sharedPreferences: SharedPreferences) {
         _allStaffCache.value = emptyMap()
         _allStaffCacheTimestamps.clear()
 
-        // Clear stream cache but keep playback positions
-        _prefetchedStreams.value = emptyMap()
-        _prefetchedEpisodeInfo.value = emptyMap()
-        sharedPreferences.edit { remove(CACHE_STREAM_DATA) }
+        // Clear resolved streams but keep playback positions
+        _extensionStreamCache.clear()
+        store.clearFolderAsync(EXTENSION_STREAM_FOLDER)
+    }
+
+    /**
+     * Moves the data that versions before the data cache directory kept as JSON strings in
+     * the settings file into the store, then removes it from the settings file. Runs once;
+     * the saved times are kept as the modification times of the new files.
+     */
+    private fun migrateSavedData() {
+        val prefs = sharedPreferences
+        if (prefs.getInt(DATA_MIGRATION_KEY, 0) >= DATA_MIGRATION_VERSION) return
+        try {
+            val now = System.currentTimeMillis()
+            // name in the store → keys of the text and of the saved time in the settings file
+            val entries = listOf(
+                Triple(CACHE_HOME_DATA, "cache_home_data", "cache_home_time"),
+                Triple(CACHE_EXPLORE_DATA, "cache_explore_data", "cache_explore_time"),
+                Triple(CACHE_MANGA_EXPLORE_DATA, "cache_manga_explore_data", "cache_manga_explore_time"),
+                Triple(CACHE_AIRING_DATA, "cache_airing_data", "cache_airing_time"),
+                Triple(CACHE_PLAYBACK_POSITIONS, "cache_playback_positions", null),
+            )
+            for ((name, dataKey, timeKey) in entries) {
+                val text = prefs.getString(dataKey, null) ?: continue
+                if (store.lastModified(name) == 0L) {
+                    store.write(name, text)
+                    val savedAt = if (timeKey != null) prefs.getLong(timeKey, 0L) else now
+                    store.setLastModified(name, if (savedAt > 0L) savedAt else now)
+                }
+            }
+
+            // Resolved streams: one JSON string with all entries → one file per entry.
+            prefs.getString("cache_extension_streams", null)?.let { raw ->
+                runCatching { json.decodeFromString<Map<String, com.blissless.tensei.data.models.CachedExtensionStream>>(raw) }
+                    .getOrNull()
+                    ?.forEach { (key, value) ->
+                        val name = "$EXTENSION_STREAM_FOLDER/$key"
+                        if (store.lastModified(name) == 0L) {
+                            store.write(name, json.encodeToString(value))
+                            if (value.cachedAt > 0L) store.setLastModified(name, value.cachedAt)
+                        }
+                    }
+            }
+
+            // Episode titles are only kept when they were saved by a version that reads
+            // the current format (see TMDB_CACHE_VERSION). They were one JSON string that
+            // held the encoded list of each anime under "animeId|savedTime".
+            if (prefs.getInt(TMDB_LEGACY_VERSION_KEY, 0) == TMDB_CACHE_VERSION) {
+                prefs.getString(TMDB_LEGACY_DATA_KEY, null)?.let { raw ->
+                    runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()?.forEach { (key, value) ->
+                        val parts = key.split("|")
+                        val id = parts.getOrNull(0)?.toIntOrNull() ?: return@forEach
+                        val savedAt = parts.getOrNull(1)?.toLongOrNull() ?: now
+                        val name = "$TMDB_FOLDER/$id"
+                        if (store.lastModified(name) == 0L) {
+                            store.write(name, value)
+                            store.setLastModified(name, savedAt)
+                        }
+                    }
+                }
+                prefs.getString(TMDB_PERSISTENT_IDS, null)?.let { ids ->
+                    store.write(TMDB_IDS_FILE, ids)
+                }
+            }
+            store.write(TMDB_VERSION_FILE, TMDB_CACHE_VERSION.toString())
+        } catch (e: Exception) {
+            ErrorHandler.ignore("CacheManager", "could not move saved data out of the settings", e)
+        }
+        prefs.edit {
+            LEGACY_KEYS.forEach { remove(it) }
+            putInt(DATA_MIGRATION_KEY, DATA_MIGRATION_VERSION)
+        }
     }
 }
 
+// Folder and file names inside the data cache.
+internal const val EXTENSION_STREAM_FOLDER = "extension_stream"
+internal const val TMDB_FOLDER = "tmdb_episode"
+internal const val TMDB_IDS_FILE = "tmdb_persistent_ids"
+internal const val TMDB_VERSION_FILE = "tmdb_version"
+
+// Names of the same data in the settings file, for the one-time move into the data cache.
+internal const val TMDB_LEGACY_DATA_KEY = "tmdb_episode_cache"
+internal const val TMDB_PERSISTENT_IDS = "tmdb_persistent_ids"
+internal const val TMDB_LEGACY_VERSION_KEY = "tmdb_cache_version"

@@ -66,7 +66,7 @@ data class RepoState(
 class ExtensionsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val detector = ExtensionDetector(application)
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = eu.kanade.tachiyomi.network.NetworkHelper.getInstance(application).newClientBuilder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)

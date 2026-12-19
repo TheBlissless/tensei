@@ -21,7 +21,6 @@ import com.blissless.tensei.network.GraphQLConfig
 import com.blissless.tensei.util.ErrorHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -35,13 +34,18 @@ import java.util.concurrent.TimeUnit
  */
 
 internal val CLIENT_IDS = listOf(BuildConfig.CLIENT_ID_ANILIST)
-internal const val MAX_AIRING_PAGES = 5
+/** Upper bound for the pages of one schedule fetch; the fetch stops earlier when the last page has no successor. */
+internal const val MAX_AIRING_PAGES = 20
+/** Entries per schedule page. Must match `perPage` in the query of [fetchAiringSchedule]. */
+internal const val AIRING_SCHEDULE_PAGE_SIZE = 50
 internal const val ANIME_SCHEDULE_TIMEOUT_MS = 15000
 
-internal val animeScheduleClient = OkHttpClient.Builder()
-    .connectTimeout(ANIME_SCHEDULE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-    .readTimeout(ANIME_SCHEDULE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
-    .build()
+internal val animeScheduleClient: OkHttpClient by lazy {
+    eu.kanade.tachiyomi.network.NetworkHelper.getInstance().newClientBuilder()
+        .connectTimeout(ANIME_SCHEDULE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(ANIME_SCHEDULE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .build()
+}
 
 internal val json = Json {
     ignoreUnknownKeys = true
@@ -69,10 +73,14 @@ internal val graphQLClient = GraphQLClient(
 internal val authCacheDuration get() = graphQLClient.getConfig().userDataCacheDurationMs
 
 /**
- * When a public (authless) AniList call would have to wait out a rate-limit window,
- * give up after this long so the caller's MAL fallback can take over instead of
- * spinning until the 60s request deadline. Public queries (search, explore, detail,
- * schedule, tags) all have MAL fallbacks wired in the viewmodels.
+ * When a public (authless) AniList call finds AniList rate limited, give up after this
+ * long so the caller's MAL fallback can take over instead of waiting out the block
+ * window. Public queries (search, explore, detail, schedule, tags) all have MAL
+ * fallbacks wired in the viewmodels.
+ *
+ * Waiting in the queue, connecting and retrying are left to the client and its own
+ * deadline: an outer limit of a few seconds used to cut off requests that were merely
+ * slow, which on a slow connection sent every public call to the fallback.
  */
 internal const val PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS = 2_500L
 
@@ -123,26 +131,19 @@ class AnimeRepository(
     }
 
     suspend fun publicGraphqlRequest(query: String, variables: Map<String, Any?>): String? {
-        // Hard cap total wait so slow/stalled AniList triggers MAL fallback quickly.
-        val result = withTimeoutOrNull(PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS.toLong()) {
-            graphQLClient.execute(
-                query = query,
-                variables = variables,
-                requiresAuth = false,
-                clientIds = CLIENT_IDS,
-                useCache = true,
-                cacheDurationMs = 60 * 60 * 1000L, // 1 hour for public data
-                // Fail fast when rate limited: the search/detail/explore/schedule callers
-                // all have MAL fallbacks - hand over to them instead of waiting out the
-                // block window with a spinner.
-                maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
-                parser = { it }
-            )
-        }
-        if (result == null) {
-            Log.w("GraphQLDebug", "publicGraphqlRequest timed out after ${PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS}ms (falling back)")
-            return null
-        }
+        val result = graphQLClient.execute(
+            query = query,
+            variables = variables,
+            requiresAuth = false,
+            clientIds = CLIENT_IDS,
+            useCache = true,
+            cacheDurationMs = 60 * 60 * 1000L, // 1 hour for public data
+            // Fail fast when rate limited: the search/detail/explore/schedule callers
+            // all have MAL fallbacks - hand over to them instead of waiting out the
+            // block window with a spinner.
+            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
+            parser = { it }
+        )
 
         if (result.data == null) {
             Log.e(
@@ -150,15 +151,14 @@ class AnimeRepository(
                 "Error code=${result.error?.code} message=${result.error?.message}" +
                     " isRateLimit=${result.error?.isRateLimit} retryCount=${result.retryCount}"
             )
-        } else {
         }
         return result.data
     }
     /**
      * True when AniList answers a minimal throwaway query right now. Deliberately cache-free
-     * and auth-free: the fallback-recovery loop probes this every 30s while any source is
-     * stranded on a MAL/AnimeSchedule fallback, so it must reflect the LIVE endpoint state
-     * rather than a stale 1-hour cache or a token/session problem.
+     * and auth-free: the fallback-recovery loop probes this while any source is stranded
+     * on a MAL/AnimeSchedule fallback, so it must reflect the LIVE endpoint state rather
+     * than a stale 1-hour cache or a token/session problem.
      */
     suspend fun isAniListReachable(): Boolean = withContext(Dispatchers.IO) {
         // While the rate limiter has an unexpired block, a probe would just queue behind
@@ -477,22 +477,17 @@ class AnimeRepository(
     }
 
     suspend fun publicGraphqlRequestWithError(query: String, variables: Map<String, Any?> = emptyMap(), useCache: Boolean = true): PublicGraphqlResult {
-        val result = withTimeoutOrNull(PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS.toLong()) {
-            graphQLClient.execute(
-                query = query,
-                variables = variables,
-                requiresAuth = false,
-                clientIds = CLIENT_IDS,
-                useCache = useCache,
-                // Same fail-fast as publicGraphqlRequest: hand over to the MAL fallback
-                // instead of spinning out the rate-limit window.
-                maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
-                parser = { it }
-            )
-        }
-        if (result == null) {
-            return PublicGraphqlResult(null, "Timed out after ${PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS}ms")
-        }
+        val result = graphQLClient.execute(
+            query = query,
+            variables = variables,
+            requiresAuth = false,
+            clientIds = CLIENT_IDS,
+            useCache = useCache,
+            // Same fail-fast as publicGraphqlRequest: hand over to the MAL fallback
+            // instead of spinning out the rate-limit window.
+            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
+            parser = { it }
+        )
 
         return if (result.data != null) {
             PublicGraphqlResult(result.data, null)
@@ -621,33 +616,29 @@ class AnimeRepository(
         """.trimIndent()
 
         val response = publicGraphqlRequest(query, varValues)
-        val parsed = response?.let {
+        // null when AniList could not be reached or its answer could not be read. An empty
+        // list is a normal answer for a term that matches nothing, not a failed request.
+        val parsed: List<ExploreMedia>? = response?.let {
             try {
                 val data = json.decodeFromString<ExploreResponse>(it)
                 data.data.Page.media
             } catch (e: Exception) {
                 Log.e("SearchDebug", "Parse error: ${e.message}")
                 Log.e("SearchDebug", "Response: ${it.take(1000)}")
-                emptyList()
+                null
             }
-        } ?: emptyList<ExploreMedia>().also { Log.e("SearchDebug", "Response was null") }
-
-        // AniList unavailable (down/blocked): fall back to the official MyAnimeList
-        // API so the search screen still returns results. MAL's /anime search only
-        // honors the text query — genre/status/year/format params are ignored
-        // server-side — so those filters are applied locally against each returned
-        // node's metadata. Tags have no MAL equivalent; if tags are the ONLY active
-        // filter there is nothing meaningful to query, so we degrade to empty.
-        if (parsed.isEmpty()) {
+        }
+        if (parsed == null) {
+            Log.e("SearchDebug", "AniList search failed — using the MAL fallback")
             if (search != null || genres != null || format != null || status != null || seasonYear != null) {
                 if (genres == null && format == null && status == null && seasonYear == null && !tags.isNullOrEmpty()) {
                     Log.w("SearchDebug", "AniList search failed — MAL cannot filter by tags alone")
                     return emptyList()
                 }
-                Log.w("SearchDebug", "AniList search failed/empty — using MAL filtered fallback for '$search'")
+                Log.w("SearchDebug", "Using MAL filtered fallback for '$search'")
                 return searchAnimeMalFiltered(search, genres, format, status, seasonYear, page, perPage)
             }
-            Log.w("SearchDebug", "AniList default search failed/empty — using MAL ranking fallback")
+            Log.w("SearchDebug", "Using MAL ranking fallback")
             return searchAnimeMalRankingFallback(page, perPage)
         }
         return parsed
@@ -869,13 +860,11 @@ class AnimeRepository(
             }
         """.trimIndent()
 
-        // If AniList stalls (rate-limit wait / slow network), cap the wait so the
-        // caller can fall back to MAL instead of hanging the detail screen.
-        val response = withTimeoutOrNull(PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS.toLong()) {
-            publicGraphqlRequest(query, mapOf("id" to animeId))
-        }
+        // A rate limit hands over to the MAL fallback quickly (see publicGraphqlRequest);
+        // a slow answer is waited for.
+        val response = publicGraphqlRequest(query, mapOf("id" to animeId))
         if (response == null) {
-            Log.w("AnimeDetailDebug", "fetchDetailedAnime timed out / empty for id=$animeId (fast-fail to MAL fallback)")
+            Log.w("AnimeDetailDebug", "fetchDetailedAnime failed for id=$animeId (fast-fail to MAL fallback)")
             return null
         }
         return response.let { body ->

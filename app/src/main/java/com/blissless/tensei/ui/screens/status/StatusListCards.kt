@@ -38,7 +38,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
@@ -46,6 +45,7 @@ import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.RailCardTitle
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.animeEpisodeProgressText
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
@@ -109,7 +109,7 @@ internal fun StatusListAnimeCard(
                 }
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
+                TenseiImage(
                     model = imageRequest,
                     contentDescription = anime.title,
                     contentScale = ContentScale.Crop,
@@ -259,7 +259,7 @@ internal fun StatusListMangaCard(
                 .clickable(onClick = onClick)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
+                TenseiImage(
                     model = remember(manga.cover) {
                         ImageRequest.Builder(context)
                             .data(manga.cover)

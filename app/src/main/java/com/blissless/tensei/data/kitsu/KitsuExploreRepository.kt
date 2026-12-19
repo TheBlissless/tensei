@@ -14,8 +14,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -47,7 +54,11 @@ class KitsuExploreRepository(
         val anilistId: Int?
     )
 
-    suspend fun fetchAnimeExploreSections(genreSlugs: List<String> = emptyList()): Map<String, List<ExploreMedia>> = withContext(Dispatchers.IO) {
+    /**
+     * The rows of the anime explore screen, one after another as they arrive. The four main
+     * rows are requested first; a row without titles is not sent.
+     */
+    fun fetchAnimeExploreSections(genreSlugs: List<String> = emptyList()): Flow<Pair<String, List<ExploreMedia>>> = channelFlow {
         val (season, year) = currentSeason()
         val baseDefs = listOf(
             "featured" to mapOf("filter[status]" to "current", "sort" to "-user_count"),
@@ -75,12 +86,15 @@ class KitsuExploreRepository(
                 "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count")
             )
         }
-        fetchSections(baseDefs + genreDefs, "anime")
-            .mapValues { (_, items) -> items.map { it.toExploreMedia() } }
-            .filterValues { it.isNotEmpty() }
+        fetchSections(baseDefs + genreDefs, "anime") { key, items ->
+            send(key to items.map { it.toExploreMedia() })
+        }
     }
+        .filter { it.second.isNotEmpty() }
+        .flowOn(Dispatchers.IO)
 
-    suspend fun fetchMangaExploreSections(genreSlugs: List<String> = emptyList()): Map<String, List<MangaExploreMedia>> = withContext(Dispatchers.IO) {
+    /** The rows of the manga explore screen, in the same manner as [fetchAnimeExploreSections]. */
+    fun fetchMangaExploreSections(genreSlugs: List<String> = emptyList()): Flow<Pair<String, List<MangaExploreMedia>>> = channelFlow {
         val baseDefs = listOf(
             "trending" to mapOf("sort" to "-user_count"),
             "popular" to mapOf("sort" to "-user_count"),
@@ -107,14 +121,33 @@ class KitsuExploreRepository(
                 "supernatural" to mapOf("filter[categories]" to "supernatural", "sort" to "-user_count")
             )
         }
-        fetchSections(baseDefs + genreDefs, "manga")
-            .mapValues { (_, items) -> items.map { it.toMangaExploreMedia() } }
-            .filterValues { it.isNotEmpty() }
+        fetchSections(baseDefs + genreDefs, "manga") { key, items ->
+            send(key to items.map { it.toMangaExploreMedia() })
+        }
     }
+        .filter { it.second.isNotEmpty() }
+        .flowOn(Dispatchers.IO)
 
-    private suspend fun fetchSections(defs: List<Pair<String, Map<String, String>>>, mediaType: String): Map<String, List<KitsuItem>> = coroutineScope {
-        val map = ensureMapping(mediaType)
-        defs.map { (key, filters) -> async { key to fetchSection(mediaType, filters, map) } }.awaitAll().toMap()
+    /**
+     * Requests the rows in the order of [defs] with at most [SECTION_CONCURRENCY] in flight
+     * and hands each answer to [onSection] as soon as it is in. The main rows stand first,
+     * so the screen shows them while the genre rows are still being requested. All fifteen
+     * rows used to be requested at once and shown only after the last one had answered.
+     */
+    private suspend fun fetchSections(
+        defs: List<Pair<String, Map<String, String>>>,
+        mediaType: String,
+        onSection: suspend (String, List<KitsuItem>) -> Unit
+    ) = coroutineScope {
+        val mapping = ensureMapping(mediaType)
+        val slots = Semaphore(SECTION_CONCURRENCY)
+        defs.map { (key, filters) ->
+            async {
+                slots.withPermit {
+                    onSection(key, fetchSection(mediaType, filters, mapping))
+                }
+            }
+        }.awaitAll()
     }
 
     private fun fetchSection(mediaType: String, filters: Map<String, String>, mapping: Map<String, Int>): List<KitsuItem> {
@@ -174,13 +207,7 @@ class KitsuExploreRepository(
                 ?: titles?.get("en_jp")?.jsonPrimitive?.contentOrNull
                 ?: attrs["canonicalTitle"]?.jsonPrimitive?.contentOrNull
                 ?: return@mapNotNull null
-            val poster = attrs["posterImage"]?.jsonObject?.let { p ->
-                p["original"]?.jsonPrimitive?.contentOrNull
-                    ?: p["large"]?.jsonPrimitive?.contentOrNull
-                    ?: p["medium"]?.jsonPrimitive?.contentOrNull
-                    ?: p["small"]?.jsonPrimitive?.contentOrNull
-                    ?: p["tiny"]?.jsonPrimitive?.contentOrNull
-            }
+            val poster = posterOf(attrs["posterImage"]?.jsonObject, mediaType)
             // Kitsu's averageRating is already on a 0-100 scale (e.g. 84.38 for
             // Attack on Titan), the same scale AniList's averageScore uses — no
             // conversion needed. Every consumer divides by 10 for the 0-10 readout.
@@ -200,6 +227,19 @@ class KitsuExploreRepository(
             if (anilistId == null) anilistId = mapping[id]
             KitsuItem(id, title, poster, rating, count, year, status, format, anilistId)
         }
+    }
+
+    /**
+     * The address of the poster in the size the screens need. Kitsu keeps copies of about
+     * 110, 284, 390 and 550 pixels width next to the original, which is often 920 pixels
+     * wide and five times as large as the 550 copy. For anime the address of a copy names its
+     * size, so the image view asks for a small copy when the card is small; the original is
+     * kept for the large title picture. The copies of a manga poster carry a hash instead of
+     * the size, so the 550 copy is used for manga.
+     */
+    private fun posterOf(poster: JsonObject?, mediaType: String): String? {
+        val order = if (mediaType == "anime") ANIME_POSTER_COPIES else MANGA_POSTER_COPIES
+        return order.firstNotNullOfOrNull { poster?.get(it)?.jsonPrimitive?.contentOrNull }
     }
 
     private fun KitsuItem.toExploreMedia(): ExploreMedia {
@@ -384,5 +424,11 @@ class KitsuExploreRepository(
 
     companion object {
         private const val TAG = "KitsuExplore"
+
+        /** Rows requested at the same time; the first four are the main rows. */
+        private const val SECTION_CONCURRENCY = 4
+
+        private val ANIME_POSTER_COPIES = listOf("original", "large", "medium", "small", "tiny")
+        private val MANGA_POSTER_COPIES = listOf("large", "medium", "original", "small", "tiny")
     }
 }

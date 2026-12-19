@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -107,7 +106,7 @@ fun AppIconCircle(
         color = containerColor,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            AsyncImage(
+            TenseiImage(
                 model = appIconDrawable(appIcon),
                 contentDescription = stringResource(R.string.explore_app),
                 modifier = Modifier

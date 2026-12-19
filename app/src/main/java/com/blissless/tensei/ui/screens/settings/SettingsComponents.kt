@@ -52,8 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.SectionStripeShape
@@ -100,7 +100,7 @@ internal fun SettingsLandingPage(
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             onBack = onBack,
             leading = {
-                AsyncImage(
+                TenseiImage(
                     model = appIconDrawable(appIcon),
                     contentDescription = stringResource(R.string.settings_a11y_app),
                     modifier = Modifier.size(40.dp).clip(CircleShape)

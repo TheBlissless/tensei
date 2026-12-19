@@ -1,5 +1,6 @@
 package com.blissless.tensei.player.playback
 
+import com.blissless.tensei.player.stream.extensionCall
 import android.content.Context
 import android.util.Log
 import com.blissless.tensei.R
@@ -20,7 +21,6 @@ import com.blissless.tensei.viewmodel.fetchTmdbEpisodes
 import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
 import com.blissless.tensei.viewmodel.getMagnetForEpisode
 import com.blissless.tensei.viewmodel.getPlaybackPosition
-import com.blissless.tensei.viewmodel.invalidateStreamCache
 import com.blissless.tensei.viewmodel.lastExtensionPlaybackError
 import com.blissless.tensei.viewmodel.playEpisodeWithExtension
 import com.blissless.tensei.viewmodel.removeFromVideoCache
@@ -71,7 +71,6 @@ class PlaybackController(
 
     fun invalidateCurrentStreamCache() {
         state.currentAnime?.let { anime ->
-            viewModel.invalidateStreamCache(anime.id, state.currentEpisode, state.currentCategory)
             viewModel.clearAnimeExtensionStreamCaches(anime.id)
             state.currentVideoUrl?.let { viewModel.removeFromVideoCache(it) }
         }
@@ -192,13 +191,11 @@ class PlaybackController(
             val src = result.source
             val ep = result.episode
             scope.launch {
-                val episodeVideos = withContext(Dispatchers.IO) {
-                    try {
-                        src.getVideoList(ep)
-                    } catch (e: Throwable) {
-                        ErrorHandler.report("Playback", "getVideoList failed", e)
-                        emptyList()
-                    }
+                val episodeVideos = try {
+                    extensionCall { src.getVideoList(ep) } ?: emptyList()
+                } catch (e: Throwable) {
+                    ErrorHandler.report("Playback", "getVideoList failed", e)
+                    emptyList()
                 }
                 val subVideo = episodeVideos.find {
                     it.videoTitle.contains("sub", ignoreCase = true) &&
@@ -426,7 +423,7 @@ class PlaybackController(
                     state.currentServerIndex = 0
                     state.currentCategory = preferredStream?.lang ?: preferredLang
                     state.isExtensionFlow = false
-                    // Pass headers for DefaultHttpDataSource (trust-all SSL via SSLContext.setDefault)
+                    // The app's media client checks the server certificate; a rejected one is retried without checks
                     state.extensionVideoHeaders = playHeaders
                     state.extensionOkHttpClient = null
                     // Populate server list from streams array so the server selector shows

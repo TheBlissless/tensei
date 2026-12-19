@@ -37,10 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.StoredFavorite
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.theme.tenseiColors
 
 @Composable
@@ -149,7 +149,7 @@ private fun OfflineFavoriteItem(
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
             ) {
                 if (favorite.cover.isNotEmpty()) {
-                    AsyncImage(
+                    TenseiImage(
                         model = favorite.cover,
                         contentDescription = if (preferEnglishTitles && !favorite.titleEnglish.isNullOrBlank()) favorite.titleEnglish else favorite.title,
                         contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()

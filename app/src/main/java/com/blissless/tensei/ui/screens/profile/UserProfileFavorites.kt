@@ -46,11 +46,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaFavorite
 import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.TenseiDisclosureHeader
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
@@ -219,7 +219,7 @@ private fun FavoriteItem(
             .clickable(onClick = onClick)
     ) {
         Box {
-            AsyncImage(
+            TenseiImage(
                 model = anime.cover, contentDescription = displayTitle,
                 modifier = Modifier
                     .fillMaxWidth()

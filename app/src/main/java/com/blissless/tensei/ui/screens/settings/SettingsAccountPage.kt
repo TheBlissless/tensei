@@ -36,11 +36,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.prefs.UserPreferences
 import com.blissless.tensei.mal.LoginProvider
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.viewmodel.MainViewModel
@@ -107,7 +107,7 @@ internal fun AccountSettingsPage(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     if (userAvatar != null) {
-                        AsyncImage(
+                        TenseiImage(
                             model = userAvatar,
                             contentDescription = stringResource(R.string.settings_x_cd_anilist_avatar),
                             modifier = Modifier.size(52.dp).clip(Radius.controlShape),
@@ -157,7 +157,7 @@ internal fun AccountSettingsPage(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     if (malAvatar != null) {
-                        AsyncImage(
+                        TenseiImage(
                             model = malAvatar,
                             contentDescription = stringResource(R.string.settings_x_cd_mal_avatar),
                             modifier = Modifier.size(52.dp).clip(Radius.controlShape),
@@ -410,7 +410,7 @@ private fun AniListLoginButton(viewModel: MainViewModel) {
             containerColor = highlightAccentColor()
         )
     ) {
-        AsyncImage(
+        TenseiImage(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(com.blissless.tensei.network.Endpoints.AniList.FAVICON)
                 .crossfade(true).build(),
@@ -433,7 +433,7 @@ private fun MalLoginButton(viewModel: MainViewModel) {
             containerColor = highlightAccentColor().copy(alpha = 0.85f)
         )
     ) {
-        AsyncImage(
+        TenseiImage(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(com.blissless.tensei.network.Endpoints.Mal.FAVICON)
                 .crossfade(true).build(),

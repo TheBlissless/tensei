@@ -13,6 +13,7 @@ import org.libtorrent4j.TorrentInfo
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.settings_pack
 import java.io.File
+import java.net.URLDecoder
 import java.util.BitSet
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -84,8 +85,8 @@ class TorrentEngine(private val context: Context) {
         }
         try {
             removeCurrentTorrent()
-            val enhancedUri = enhanceMagnetWithTrackers(magnetUri)
-            val atp = AddTorrentParams.parseMagnetUri(enhancedUri)
+            makeRoom()
+            val atp = AddTorrentParams.parseMagnetUri(magnetUri)
             atp.setSavePath(saveDir.absolutePath)
             val ec = error_code()
             val raw = sessionManager.swig().add_torrent(atp.swig(), ec)
@@ -100,10 +101,7 @@ class TorrentEngine(private val context: Context) {
             Log.i(TAG, "addTorrentFromMagnet: handle valid=${raw.is_valid()}")
             raw?.set_sequential_range(0, Int.MAX_VALUE)
             handle?.resume()
-            for (tracker in BACKUP_TRACKERS) {
-                try { handle?.addTracker(AnnounceEntry(tracker)) }
-                catch (e: Exception) { Log.w(TAG, "addTorrentFromMagnet: addTracker failed: ${e.message}") }
-            }
+            addMissingTrackers(magnetUri)
             startPolling()
         } catch (e: Exception) {
             Log.e(TAG, "addTorrentFromMagnet: FAILED", e)
@@ -114,6 +112,7 @@ class TorrentEngine(private val context: Context) {
     fun startDownload(fileIndex: Int) {
         Log.i(TAG, "startDownload: fileIndex=$fileIndex handle=${handle != null} pendingTi=${pendingTi != null}")
         finishedNotified = false
+        if (handle == null) makeRoom()
 
         if (handle == null) {
             val saved = pendingTi
@@ -478,9 +477,13 @@ class TorrentEngine(private val context: Context) {
             var metaNotified = false
             var lastAdvanceTime = 0L
             var lastStatusLogTime = 0L
+            var lastDownloaded = -1L
+            var lastTotal = -1L
             while (isRunning.get()) {
                 try {
-                    Thread.sleep(500)
+                    // While the download runs, the state is read twice a second; once the file is
+                    // complete, a look every few seconds is enough.
+                    Thread.sleep(if (finishedNotified) 2500L else 500L)
                     val h = handle ?: continue
                     val st = h.status()
                     if (!metaNotified && st.hasMetadata()) {
@@ -501,10 +504,18 @@ class TorrentEngine(private val context: Context) {
                         val seeds = st.numSeeds()
                         val peers = st.numPeers()
                         val downloadRate = st.downloadRate()
-                        listeners.forEach { it.onProgress(downloaded, total) }
-                        if ((st.isFinished || st.isSeeding) && !finishedNotified) {
+                        // The listener is told only when something changed, not twice a second.
+                        if (downloaded != lastDownloaded || total != lastTotal) {
+                            lastDownloaded = downloaded
+                            lastTotal = total
+                            listeners.forEach { it.onProgress(downloaded, total) }
+                        }
+                        val finished = st.isFinished || st.isSeeding
+                        if (finished && !finishedNotified) {
                             finishedNotified = true
-                            Log.i(TAG, "poll: torrent FINISHED — seeding")
+                            // The file is complete. Uploading is stopped; the player reads the file from disk.
+                            try { h.pause() } catch (_: Exception) {}
+                            Log.i(TAG, "poll: torrent FINISHED — seeding stopped")
                             listeners.forEach { it.onFinished() }
                         }
                         val now = System.currentTimeMillis()
@@ -532,20 +543,54 @@ class TorrentEngine(private val context: Context) {
         return TorrentMeta(ti.name(), entries)
     }
 
-    private fun enhanceMagnetWithTrackers(magnetUri: String): String {
-        var enhanced = magnetUri
+    /**
+     * Adds the backup trackers that the magnet link does not contain yet. Every tracker is
+     * announced once; a tracker that the link already names is not added a second time.
+     */
+    private fun addMissingTrackers(magnetUri: String) {
+        val existing = trackersOf(magnetUri)
         for (tracker in BACKUP_TRACKERS) {
-            val encoded = java.net.URLEncoder.encode(tracker, "UTF-8")
-            if (enhanced.contains("tr=$encoded") || enhanced.contains("tr=$tracker")) continue
-            enhanced += "&tr=$encoded"
+            if (tracker in existing) continue
+            try { handle?.addTracker(AnnounceEntry(tracker)) }
+            catch (e: Exception) { Log.w(TAG, "addTorrentFromMagnet: addTracker failed: ${e.message}") }
         }
-        return enhanced
+    }
+
+    /** The trackers named by `tr=` in a magnet link, decoded. */
+    private fun trackersOf(magnetUri: String): Set<String> {
+        val result = mutableSetOf<String>()
+        for (parameter in magnetUri.substringAfter('?', "").split('&')) {
+            if (!parameter.startsWith("tr=", ignoreCase = true)) continue
+            try { result += URLDecoder.decode(parameter.substring(3).replace("+", "%2B"), "UTF-8") }
+            catch (_: Exception) {}
+        }
+        return result
+    }
+
+    /**
+     * Deletes the oldest files of the download folder until it holds no more than
+     * [MAX_FOLDER_BYTES]. It runs before a torrent is added, when no torrent is running
+     * and every file in the folder is left over from an episode watched earlier.
+     */
+    private fun makeRoom() {
+        try {
+            val files = saveDir.walkTopDown().filter { it.isFile }.toList()
+            var total = files.sumOf { it.length() }
+            if (total <= MAX_FOLDER_BYTES) return
+            for (file in files.sortedBy { it.lastModified() }) {
+                if (total <= MAX_FOLDER_BYTES) break
+                val size = file.length()
+                if (file.delete()) total -= size
+            }
+        } catch (e: Exception) { Log.w(TAG, "makeRoom: ${e.message}") }
     }
 
     companion object {
         private const val TAG = "TorrentEngine"
         private const val STREAMING_WINDOW_SIZE = 30
         private const val STREAMING_DEADLINE_SIZE = 15
+        /** Most that the download folder may hold; the oldest files are deleted beyond it. */
+        private const val MAX_FOLDER_BYTES = 6L * 1024 * 1024 * 1024
 
         private val BACKUP_TRACKERS = listOf(
             "udp://open.demonii.com:1337/announce",

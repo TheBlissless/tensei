@@ -69,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaExploreMedia
@@ -78,6 +77,7 @@ import com.blissless.tensei.ui.components.CarouselPageDots
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.SearchCircleAction
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.theme.Radius
@@ -202,7 +202,7 @@ internal fun MangaExploreHorizontalRow(
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (coverUrl.isNotEmpty()) {
-                            AsyncImage(
+                            TenseiImage(
                                 model = ImageRequest.Builder(context).data(coverUrl).build(),
                                 contentDescription = title,
                                 modifier = Modifier.fillMaxSize(),
@@ -375,7 +375,7 @@ internal fun MangaFeaturedCarousel(
 
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 if (coverUrl.isNotEmpty()) {
-                    AsyncImage(
+                    TenseiImage(
                         model = ImageRequest.Builder(context)
                             .data(coverUrl)
                             .memoryCacheKey(coverUrl)

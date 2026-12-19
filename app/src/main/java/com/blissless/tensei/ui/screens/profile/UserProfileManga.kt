@@ -50,11 +50,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaActivityNode
 import com.blissless.tensei.data.models.MangaFavorite
 import com.blissless.tensei.ui.components.RailCardTitle
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -111,7 +111,7 @@ internal fun MangaFavoriteItem(
             .clickable(onClick = onClick)
     ) {
         Box {
-            AsyncImage(
+            TenseiImage(
                 model = manga.coverImage?.extraLarge ?: manga.coverImage?.large,
                 contentDescription = displayTitle,
                 modifier = Modifier
@@ -218,7 +218,7 @@ internal fun MangaActivityItem(
             modifier = Modifier.fillMaxWidth().padding(Spacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
+            TenseiImage(
                 model = media?.coverImage?.extraLarge ?: media?.coverImage?.large,
                 contentDescription = displayTitle,
                 modifier = Modifier.width(60.dp).height(84.dp).clip(Radius.posterShape),

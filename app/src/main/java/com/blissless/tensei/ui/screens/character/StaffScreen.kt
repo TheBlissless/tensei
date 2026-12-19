@@ -62,10 +62,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.StaffData
 import com.blissless.tensei.ui.components.CountPill
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
@@ -137,7 +137,7 @@ fun StaffScreen(
                                 .fillMaxWidth()
                                 .height(280.dp + statusBarsPadding.calculateTopPadding())
                         ) {
-                            AsyncImage(
+                            TenseiImage(
                                 model = staffData.image?.large,
                                 contentDescription = staffData.name?.full,
                                 contentScale = ContentScale.Crop,
@@ -430,7 +430,7 @@ fun StaffScreen(
                                                                 modifier = Modifier.fillMaxSize(),
                                                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                                             ) {
-                                                                AsyncImage(
+                                                                TenseiImage(
                                                                     model = anime.coverImage?.extraLarge,
                                                                     contentDescription = anime.title?.romaji,
                                                                     contentScale = ContentScale.Crop,

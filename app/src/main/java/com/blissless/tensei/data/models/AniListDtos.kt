@@ -187,7 +187,15 @@ data class AiringScheduleData(val Page: AiringSchedulePage)
 
 
 @Serializable
-data class AiringSchedulePage(val airingSchedules: List<AiringScheduleEntry>)
+data class AiringSchedulePage(
+    val airingSchedules: List<AiringScheduleEntry>,
+    /** Absent in responses cached before the schedule query asked for it. */
+    val pageInfo: AiringSchedulePageInfo? = null
+)
+
+
+@Serializable
+data class AiringSchedulePageInfo(val hasNextPage: Boolean? = null)
 
 
 @Serializable

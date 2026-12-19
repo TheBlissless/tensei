@@ -15,7 +15,6 @@ import com.blissless.tensei.data.anime.deleteListEntry
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.prefs.UserPreferences
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -571,7 +570,6 @@ private suspend fun MainViewModel.copyAniListToMal(): Pair<Int, Int> {
             android.util.Log.w(tag, "copyAniListToMal FAILED anime malId=$malId title=${anime.title}: ${e.message}", e)
             skipped++
         }
-        delay(1000)
     }
 
     // Manga - use the AniList manga list directly (it carries the manga's idMal), because the
@@ -614,7 +612,6 @@ private suspend fun MainViewModel.copyAniListToMal(): Pair<Int, Int> {
             android.util.Log.w(tag, "copyAniListToMal FAILED manga malId=$malMangaId title=${manga.title}: ${e.message}", e)
             skipped++
         }
-        delay(1000)
     }
 
     // Remove entries that exist on MAL but not on AniList so the target mirrors the source
@@ -631,7 +628,6 @@ private suspend fun MainViewModel.copyAniListToMal(): Pair<Int, Int> {
                     android.util.Log.w(tag, "copyAniListToMal anime DELETE FAILED malId=$malId: ${e.message}", e)
                     skipped++
                 }
-                delay(1000)
             }
         }
     } else {
@@ -649,7 +645,6 @@ private suspend fun MainViewModel.copyAniListToMal(): Pair<Int, Int> {
                     android.util.Log.w(tag, "copyAniListToMal manga DELETE FAILED malId=$malId: ${e.message}", e)
                     skipped++
                 }
-                delay(1000)
             }
         }
     } else {
@@ -763,7 +758,6 @@ private suspend fun MainViewModel.copyMalToAniList(): Pair<Int, Int> {
             android.util.Log.w(tag, "copyMalToAniList FAILED queued anime malId=$malId: ${e.message}", e)
             skipped++
         }
-        delay(1000)
     }
 
     // Manga: load MAL entries into the local tracker so new entries can resolve their AniList key,
@@ -812,7 +806,6 @@ private suspend fun MainViewModel.copyMalToAniList(): Pair<Int, Int> {
             android.util.Log.w(tag, "copyMalToAniList FAILED manga anilistId=$anilistId malId=$malId: ${e.message}", e)
             skipped++
         }
-        delay(1000)
     }
 
     // Remove entries that exist on AniList but not on MAL so the target mirrors the source
@@ -834,7 +827,6 @@ private suspend fun MainViewModel.copyMalToAniList(): Pair<Int, Int> {
                 android.util.Log.w(tag, "copyMalToAniList anime DELETE FAILED id=${anime.id} malId=$deleteMalId: ${e.message}", e)
                 skipped++
             }
-            delay(1000)
         }
     } else {
         android.util.Log.w(tag, "copyMalToAniList: MAL anime list empty — skipping anime parity cleanup to avoid wiping AniList")
@@ -857,7 +849,6 @@ private suspend fun MainViewModel.copyMalToAniList(): Pair<Int, Int> {
                 android.util.Log.w(tag, "copyMalToAniList manga DELETE FAILED malId=$deleteMalId: ${e.message}", e)
                 skipped++
             }
-            delay(1000)
         }
     } else {
         android.util.Log.w(tag, "copyMalToAniList: MAL manga list empty — skipping manga parity cleanup to avoid wiping AniList")
@@ -931,7 +922,6 @@ internal suspend fun MainViewModel.runCrossProviderDiffSync() {
                 android.util.Log.w("CrossSync",
                     "diff-sync anime PUSH FAILED malId=$malId title=${anime.title}: ${e.message}", e)
             }
-            delay(1000)
         }
     }
 
@@ -945,7 +935,6 @@ internal suspend fun MainViewModel.runCrossProviderDiffSync() {
                     android.util.Log.w("CrossSync",
                         "diff-sync anime DELETE FAILED malId=$malId: ${e.message}", e)
                 }
-                delay(1000)
             }
         }
     } else {
@@ -997,7 +986,6 @@ internal suspend fun MainViewModel.runCrossProviderDiffSync() {
                 android.util.Log.w("CrossSync",
                     "diff-sync manga PUSH FAILED malId=$malId title=${manga.title}: ${e.message}", e)
             }
-            delay(1000)
         }
     }
 
@@ -1013,7 +1001,6 @@ internal suspend fun MainViewModel.runCrossProviderDiffSync() {
                     android.util.Log.w("CrossSync",
                         "diff-sync manga DELETE FAILED malId=$malId: ${e.message}", e)
                 }
-                delay(1000)
             }
         }
     } else {

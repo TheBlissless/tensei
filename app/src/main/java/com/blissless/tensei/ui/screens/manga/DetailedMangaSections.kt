@@ -54,6 +54,7 @@ import com.blissless.tensei.ui.components.RelatedMediaCard
 import com.blissless.tensei.ui.components.SkeletonPill
 import com.blissless.tensei.ui.components.SkeletonTextLine
 import com.blissless.tensei.ui.components.StaffEdgeJobText
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.asRelatedMedia
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.screens.details.DetailRail
@@ -103,7 +104,7 @@ internal fun MangaDetailHeaderItem(
                 shadowElevation = 12.dp,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
             ) {
-                coil.compose.AsyncImage(
+                TenseiImage(
                     model = displayData.cover,
                     contentDescription = displayData.title,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,

@@ -5,6 +5,11 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.blissless.tensei.data.models.EpisodeTimestamps
 import com.blissless.tensei.data.models.Timestamp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -13,7 +18,13 @@ import kotlinx.serialization.json.Json
  *
  * This avoids re-computing fingerprints for episodes that have already been processed.
  * Timestamps are stored per anime/episode and persist across app restarts.
+ *
+ * The entries are kept in memory and read from disk once, so a lookup does not decode
+ * anything. Saving an entry writes the whole list on a background thread. Every entry is
+ * stored once, under its anime id when it has one and otherwise under its anime name; a
+ * second in-memory index finds entries by name.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class TimestampCache(private val context: Context) {
 
     companion object {
@@ -23,6 +34,9 @@ class TimestampCache(private val context: Context) {
 
         // Increment this when cache format changes
         private const val CURRENT_VERSION = 1
+
+        // The oldest entries are dropped above this number.
+        private const val MAX_ENTRIES = 2000
     }
 
     private val json = Json {
@@ -33,6 +47,22 @@ class TimestampCache(private val context: Context) {
 
     private val prefs: SharedPreferences by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private val lock = Any()
+
+    // The entries by their key, or null before they were read. Guarded by [lock].
+    private var entries: MutableMap<String, CachedTimestamp>? = null
+
+    // Name key → key of the entry, for entries stored under their anime id. Guarded by [lock].
+    private val nameKeys = HashMap<String, String>()
+
+    // One worker, so that a later save is always written last.
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    init {
+        // Read the saved entries before the first lookup, usually off the main thread.
+        background.launch { synchronized(lock) { ensureLoaded() } }
     }
 
     /**
@@ -65,52 +95,31 @@ class TimestampCache(private val context: Context) {
     /**
      * Get cached timestamp for an anime/episode
      */
-    fun getTimestamp(animeId: Int, episodeNumber: Int): CachedTimestamp? {
-        val key = generateKey(animeId, episodeNumber)
-        return getTimestampByKey(key)
+    fun getTimestamp(animeId: Int, episodeNumber: Int): CachedTimestamp? = synchronized(lock) {
+        ensureLoaded()[idKey(animeId, episodeNumber)]
     }
 
     /**
      * Get cached timestamp by anime name (fallback when no ID)
      */
-    fun getTimestampByName(animeName: String, episodeNumber: Int): CachedTimestamp? {
-        val key = generateKeyNameKey(animeName, episodeNumber)
-        return getTimestampByKey(key)
-    }
-
-    private fun getTimestampByKey(key: String): CachedTimestamp? {
-        return try {
-            val cacheData = loadCacheData()
-            cacheData.entries[key]
-        } catch (_: Exception) {
-            null
-        }
+    fun getTimestampByName(animeName: String, episodeNumber: Int): CachedTimestamp? = synchronized(lock) {
+        val loaded = ensureLoaded()
+        loaded[nameKeys[nameKey(animeName, episodeNumber)]]
     }
 
     /**
      * Save timestamp to cache
      */
     fun saveTimestamp(timestamp: CachedTimestamp) {
-        try {
-            val currentData = loadCacheData()
-            val mutableEntries = currentData.entries.toMutableMap()
-
-            // Save by anime ID
-            if (timestamp.animeId > 0) {
-                val key = generateKey(timestamp.animeId, timestamp.episodeNumber)
-                mutableEntries[key] = timestamp
-            }
-
-            // Also save by name for fallback lookups
-            val nameKey = generateKeyNameKey(timestamp.animeName, timestamp.episodeNumber)
-            mutableEntries[nameKey] = timestamp
-
-            // Create new immutable cache data
-            val newData = CacheData(entries = mutableEntries.toMap())
-            saveCacheData(newData)
-
-        } catch (_: Exception) {
+        val snapshot: Map<String, CachedTimestamp> = synchronized(lock) {
+            val loaded = ensureLoaded()
+            val key = entryKey(timestamp)
+            loaded[key] = timestamp
+            nameKeys[nameKey(timestamp.animeName, timestamp.episodeNumber)] = key
+            trimToLimit(loaded)
+            loaded.toMap()
         }
+        background.launch { persist(snapshot) }
     }
 
     /**
@@ -168,42 +177,60 @@ class TimestampCache(private val context: Context) {
 
     // Helper functions
 
-    private fun generateKey(animeId: Int, episodeNumber: Int): String {
-        return "$animeId|$episodeNumber"
-    }
+    private fun idKey(animeId: Int, episodeNumber: Int): String = "$animeId|$episodeNumber"
 
-    private fun generateKeyNameKey(animeName: String, episodeNumber: Int): String {
-        return "name|${animeName.lowercase()}|$episodeNumber"
-    }
+    private fun nameKey(animeName: String, episodeNumber: Int): String = "name|${animeName.lowercase()}|$episodeNumber"
 
-    private fun loadCacheData(): CacheData {
-        return try {
-            // Check version
-            val version = prefs.getInt(KEY_CACHE_VERSION, 0)
-            if (version != CURRENT_VERSION) {
-                // Version mismatch, clear cache
-                prefs.edit { clear().putInt(KEY_CACHE_VERSION, CURRENT_VERSION) }
-                return CacheData()
-            }
+    /** The key an entry is stored under: its anime id when it has one, otherwise its anime name. */
+    private fun entryKey(timestamp: CachedTimestamp): String =
+        if (timestamp.animeId > 0) idKey(timestamp.animeId, timestamp.episodeNumber)
+        else nameKey(timestamp.animeName, timestamp.episodeNumber)
 
-            val jsonString = prefs.getString(KEY_CACHE_DATA, null)
-            if (jsonString != null) {
-                json.decodeFromString<CacheData>(jsonString)
-            } else {
-                CacheData()
+    /** Reads the saved entries on the first call. Must hold [lock]. */
+    private fun ensureLoaded(): MutableMap<String, CachedTimestamp> {
+        entries?.let { return it }
+        val loaded = HashMap<String, CachedTimestamp>()
+        try {
+            // A cache written in another format is dropped.
+            if (prefs.getInt(KEY_CACHE_VERSION, 0) == CURRENT_VERSION) {
+                prefs.getString(KEY_CACHE_DATA, null)?.let { text ->
+                    // Older versions stored every entry twice, once more under its name;
+                    // keying the values again keeps each of them once.
+                    json.decodeFromString<CacheData>(text).entries.values.forEach { value ->
+                        loaded[entryKey(value)] = value
+                    }
+                }
             }
         } catch (_: Exception) {
-            CacheData()
+            loaded.clear()
+            nameKeys.clear()
         }
+        loaded.forEach { (key, value) -> nameKeys[nameKey(value.animeName, value.episodeNumber)] = key }
+        trimToLimit(loaded)
+        entries = loaded
+        return loaded
     }
 
-    private fun saveCacheData(data: CacheData) {
-        val jsonString = json.encodeToString(data)
-        prefs.edit {
-            putString(KEY_CACHE_DATA, jsonString)
-                .putInt(KEY_CACHE_VERSION, CURRENT_VERSION)
+    /** Drops the oldest entries above [MAX_ENTRIES]. Must hold [lock]. */
+    private fun trimToLimit(map: MutableMap<String, CachedTimestamp>) {
+        if (map.size <= MAX_ENTRIES) return
+        map.entries.sortedBy { it.value.timestamp }
+            .take(map.size - MAX_ENTRIES)
+            .forEach { (key, value) ->
+                map.remove(key)
+                val name = nameKey(value.animeName, value.episodeNumber)
+                if (nameKeys[name] == key) nameKeys.remove(name)
+            }
+    }
+
+    private fun persist(snapshot: Map<String, CachedTimestamp>) {
+        try {
+            val jsonString = json.encodeToString(CacheData(snapshot))
+            prefs.edit {
+                putString(KEY_CACHE_DATA, jsonString)
+                    .putInt(KEY_CACHE_VERSION, CURRENT_VERSION)
+            }
+        } catch (_: Exception) {
         }
     }
 }
-
-

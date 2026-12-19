@@ -53,11 +53,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaUserProfile
 import com.blissless.tensei.data.models.UserAnimeStats
 import com.blissless.tensei.ui.components.CountPill
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.Radius
@@ -93,7 +93,7 @@ internal fun AboutMeContent(
         // avatar and name below stay legible no matter what the banner depicts.
         userBanner?.let { bannerUrl ->
             Box(modifier = Modifier.fillMaxWidth().height(196.dp)) {
-                AsyncImage(
+                TenseiImage(
                     model = bannerUrl, contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
@@ -120,7 +120,7 @@ internal fun AboutMeContent(
             userAvatar?.let { avatarUrl ->
                 // Double ring: theme background separates the avatar from the
                 // banner, accent ring ties it to the screen's accent colour.
-                AsyncImage(
+                TenseiImage(
                     model = avatarUrl, contentDescription = stringResource(R.string.profile_avatar),
                     modifier = Modifier
                         .size(104.dp)
@@ -284,7 +284,7 @@ internal fun AboutMeContent(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Box(modifier = Modifier.fillMaxSize().clickable { showFullscreenAvatar = false })
                     userAvatar?.let { avatarUrl ->
-                        AsyncImage(
+                        TenseiImage(
                             model = avatarUrl, contentDescription = stringResource(R.string.profile_avatar),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize().padding(16.dp)

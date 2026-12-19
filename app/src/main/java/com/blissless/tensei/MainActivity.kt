@@ -44,6 +44,7 @@ import com.blissless.tensei.viewmodel.handleAuthRedirect
 import com.blissless.tensei.viewmodel.handleMalAuthAuthCode
 import com.blissless.tensei.viewmodel.overwriteAniListWithLocal
 import kotlinx.coroutines.flow.receiveAsFlow
+import com.blissless.tensei.security.getSecret
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
@@ -253,8 +254,8 @@ class MainActivity : ComponentActivity() {
         initDiscordSdk()
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val hasToken = prefs.getString(TOKEN_KEY, null) != null
-        val savedToken = prefs.getString(TOKEN_KEY, null)
+        val savedToken = prefs.getSecret(TOKEN_KEY)
+        val hasToken = savedToken != null
 
         mainViewModel.init(applicationContext, hasToken)
 

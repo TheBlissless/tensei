@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,11 +66,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.theme.GlassBorder
-import com.blissless.tensei.ui.theme.GlassScrim
-import com.blissless.tensei.ui.theme.glass
+import com.blissless.tensei.ui.theme.GlassRim
 
 /** Which reader bottom sheet is open (or none). */
 enum class ReaderSheet { READING, DISPLAY }
+
+private val ReaderChromeScrim = Color.Black.copy(alpha = 0.72f)
+private val ReaderChromeScrimStrong = Color.Black.copy(alpha = 0.82f)
 
 @Composable
 internal fun ReaderChrome(
@@ -105,7 +112,8 @@ internal fun ReaderChrome(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.82f),
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
                                 Color.Transparent,
                             )
                         )
@@ -130,12 +138,16 @@ internal fun ReaderChrome(
                 ) {
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier.size(48.dp).glass(CircleShape),
+                        modifier = Modifier
+                            .size(52.dp)
+                            .background(ReaderChromeScrimStrong, CircleShape)
+                            .border(1.dp, GlassRim, CircleShape),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
                             tint = Color.White,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                     // Frosted-glass pill behind the titles so the manga name
@@ -144,21 +156,21 @@ internal fun ReaderChrome(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 4.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = GlassScrim,
+                            .padding(horizontal = 8.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = ReaderChromeScrimStrong,
                         border = GlassBorder,
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
                                 text = mangaTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.75f),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.86f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -166,6 +178,7 @@ internal fun ReaderChrome(
                                 Text(
                                     text = chapterTitle,
                                     style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -174,7 +187,7 @@ internal fun ReaderChrome(
                         }
                     }
                     // Symmetric spacer keeps the title centered.
-                    Spacer(modifier = Modifier.size(48.dp))
+                    Spacer(modifier = Modifier.size(52.dp))
                 }
             }
         }
@@ -197,13 +210,14 @@ internal fun ReaderChrome(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = GlassScrim,
+                    color = ReaderChromeScrimStrong,
                     border = GlassBorder,
                 ) {
                     Text(
                         text = "$currentPage / $totalPages",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                     )
                 }
@@ -220,39 +234,73 @@ internal fun ReaderChrome(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
-                    color = GlassScrim,
+                    color = ReaderChromeScrimStrong,
                     border = GlassBorder,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         // Row 1 — prev / slider / next
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val maxPage = totalPages.coerceAtLeast(1)
+                        var sliderValue by remember(currentPage, maxPage, visible) {
+                            mutableFloatStateOf(currentPage.coerceIn(1, maxPage).toFloat())
+                        }
+                        var isScrubbing by remember { mutableStateOf(false) }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             ChromeIconButton(
                                 icon = Icons.Filled.KeyboardArrowLeft,
                                 contentDescription = stringResource(R.string.reader_previous_chapter),
                                 enabled = enabledPrevious,
                                 onClick = onPreviousChapter,
+                                iconSize = 30.dp,
+                                buttonSize = 48.dp,
                             )
-                            Slider(
-                                value = currentPage.toFloat(),
-                                onValueChange = { onPageChange(it.toInt()) },
-                                valueRange = 1f..totalPages.coerceAtLeast(1).toFloat(),
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = Color.White,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                                ),
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Slider(
+                                    value = if (isScrubbing) sliderValue else currentPage.coerceIn(1, maxPage).toFloat(),
+                                    onValueChange = {
+                                        isScrubbing = true
+                                        sliderValue = it
+                                        onPageChange(it.toInt())
+                                    },
+                                    onValueChangeFinished = {
+                                        isScrubbing = false
+                                        onPageChange(sliderValue.toInt())
+                                    },
+                                    valueRange = 1f..maxPage.toFloat(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(36.dp),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color.White,
+                                        activeTrackColor = Color.White,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.35f),
+                                        activeTickColor = Color.Transparent,
+                                        inactiveTickColor = Color.Transparent,
+                                    ),
+                                )
+                                Text(
+                                    text = "$currentPage / $totalPages",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.82f),
+                                    modifier = Modifier
+                                        .align(Alignment.CenterHorizontally)
+                                        .padding(top = 2.dp),
+                                )
+                            }
                             ChromeIconButton(
                                 icon = Icons.Filled.KeyboardArrowRight,
                                 contentDescription = stringResource(R.string.reader_next_chapter),
                                 enabled = enabledNext,
                                 onClick = onNextChapter,
+                                iconSize = 30.dp,
+                                buttonSize = 48.dp,
                             )
                         }
                         // Row 2 — two glass buttons that open the sheets
@@ -535,11 +583,13 @@ private fun ChromeIconButton(
     onClick: () -> Unit,
     active: Boolean = false,
     enabled: Boolean = true,
+    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
+    buttonSize: androidx.compose.ui.unit.Dp = 40.dp,
 ) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(buttonSize),
     ) {
         Icon(
             imageVector = icon,
@@ -547,11 +597,11 @@ private fun ChromeIconButton(
             // The buttons sit inside the frosted-glass pill, so they keep
             // plain white glyphs like the player's compact controls.
             tint = when {
-                !enabled -> Color.White.copy(alpha = 0.3f)
+                !enabled -> Color.White.copy(alpha = 0.35f)
                 active -> Color.White
-                else -> Color.White.copy(alpha = 0.85f)
+                else -> Color.White.copy(alpha = 0.95f)
             },
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

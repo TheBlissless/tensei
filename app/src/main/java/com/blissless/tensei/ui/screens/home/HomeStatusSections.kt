@@ -41,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
@@ -49,6 +48,7 @@ import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.HomeAnimeHorizontalList
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.SectionHeader
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.screens.status.StatusListScreen
 import com.blissless.tensei.viewmodel.MainViewModel
@@ -378,7 +378,7 @@ internal fun HomeWelcomeCard(
                                     modifier = Modifier.size(80.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        AsyncImage(model = appIconDrawable(appIcon), contentDescription = null, modifier = Modifier.size(60.dp).clip(CircleShape))
+                                        TenseiImage(model = appIconDrawable(appIcon), contentDescription = null, modifier = Modifier.size(60.dp).clip(CircleShape))
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(20.dp))
@@ -402,7 +402,7 @@ internal fun HomeWelcomeCard(
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                 ) {
-                                    AsyncImage(
+                                    TenseiImage(
                                         model = ImageRequest.Builder(LocalContext.current)
                                             .data(com.blissless.tensei.network.Endpoints.AniList.FAVICON)
                                             .build(),

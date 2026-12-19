@@ -25,6 +25,7 @@ import com.blissless.tensei.viewmodel.clearPlaybackPosition
 import com.blissless.tensei.viewmodel.fetchTmdbEpisodes
 import com.blissless.tensei.viewmodel.getCacheDataSourceFactory
 import com.blissless.tensei.viewmodel.getCachedTmdbEpisodes
+import com.blissless.tensei.viewmodel.onPlaybackEnded
 import com.blissless.tensei.viewmodel.savePlaybackPosition
 import com.blissless.tensei.viewmodel.setAutoPlayNextEpisode
 import com.blissless.tensei.viewmodel.setSupportsPiP
@@ -182,6 +183,7 @@ fun PlayerHost(
             isLatestEpisode = released in 1..state.currentEpisode,
             onPlaybackError = { controller.onPlaybackError() },
             onInvalidateStreamCache = { controller.invalidateCurrentStreamCache() },
+            onPlaybackEnded = { viewModel.onPlaybackEnded() },
             onRefreshStream = {
                 if (!state.isAutoRefreshing) {
                     state.isAutoRefreshing = true

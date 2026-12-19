@@ -58,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
@@ -75,6 +74,7 @@ import com.blissless.tensei.ui.components.LoadingSkeleton
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SectionHeader
 import com.blissless.tensei.ui.components.TenseiErrorBanner
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.appIconDrawable
 import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
 import com.blissless.tensei.ui.dialogs.OfflineFavoritesDialog
@@ -376,7 +376,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         if (isLoggedIn && userAvatar != null) {
-                            AsyncImage(
+                            TenseiImage(
                                 model = ImageRequest.Builder(LocalContext.current).data(userAvatar).build(),
                                 contentDescription = stringResource(R.string.profile_sheet_avatar_content_description),
                                 contentScale = ContentScale.Crop,
@@ -957,7 +957,7 @@ fun HomeScreen(
                 ) {
                     if (isLoggedIn) {
                         if (userAvatar != null) {
-                            AsyncImage(
+                            TenseiImage(
                                 model = ImageRequest.Builder(LocalContext.current).data(userAvatar).build(),
                                 contentDescription = stringResource(R.string.profile_sheet_avatar_content_description),
                                 contentScale = ContentScale.Crop,
@@ -976,7 +976,7 @@ fun HomeScreen(
                             modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
-                            AsyncImage(
+                            TenseiImage(
                                 model = appIconDrawable(appIcon),
                                 contentDescription = stringResource(R.string.profile_sheet_app_content_description),
                                 modifier = Modifier.size(44.dp).clip(CircleShape)

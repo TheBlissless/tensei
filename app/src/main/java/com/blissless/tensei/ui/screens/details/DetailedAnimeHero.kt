@@ -41,12 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.ui.components.BannerOverlayText
 import com.blissless.tensei.ui.components.SkeletonPill
 import com.blissless.tensei.ui.components.SkeletonTextLine
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.statusAccentFor
@@ -126,7 +126,7 @@ internal fun AnimeDetailHeaderItem(
                     shadowElevation = 12.dp,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 ) {
-                    AsyncImage(
+                    TenseiImage(
                         model = displayData.cover,
                         contentDescription = displayData.title,
                         contentScale = ContentScale.Crop,

@@ -57,9 +57,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.TmdbEpisode
+import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.highlightAccentColor
@@ -429,7 +429,7 @@ internal fun RichTmdbEpisodeCard(
                         .alpha(if (isWatched) 0.45f else 1f)
                 ) {
                         if (!image.isNullOrEmpty()) {
-                            AsyncImage(model = image,                             contentDescription = stringResource(R.string.lists_episode, episodeNumber), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            TenseiImage(model = image,                             contentDescription = stringResource(R.string.lists_episode, episodeNumber), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         } else {
                             // Gradient placeholder with a faint episode number watermark —
                             // theme-aware so it doesn't render as a black block in light mode.
