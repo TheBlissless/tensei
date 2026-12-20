@@ -67,6 +67,7 @@ import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SkeletonBlock
 import com.blissless.tensei.ui.components.TenseiImage
+import com.blissless.tensei.ui.components.exploreTopBarTopPadding
 import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -248,39 +249,18 @@ fun FeaturedCarousel(
             contentAlignment = Alignment.Center
         ) {
             // Top header with app logo and search icon
+            // Page dots stay with the carousel; app/search actions are rendered as a
+            // screen-level floating header so they remain accessible while scrolling.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.7f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-                    .align(Alignment.TopCenter)
+                    .padding(top = exploreTopBarTopPadding())
+                    .align(Alignment.TopCenter),
+                contentAlignment = Alignment.TopCenter
             ) {
-                ExploreTopBarRow(
-                    leading = {
-                        AppIconCircle(
-                            appIcon = appIcon,
-                            containerColor = Color.White.copy(alpha = 0.12f)
-                        )
-                    },
-                    center = {
-                        CarouselPageDots(
-                            count = actualCount,
-                            currentIndex = pagerState.currentPage % actualCount
-                        )
-                    },
-                    trailing = {
-                        SearchCircleAction(
-                            onClick = onSearchClick,
-                            containerColor = Color.White.copy(alpha = 0.12f),
-                            contentColor = Color.White
-                        )
-                    }
+                CarouselPageDots(
+                    count = actualCount,
+                    currentIndex = pagerState.currentPage % actualCount
                 )
             }
 

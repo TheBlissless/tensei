@@ -7,12 +7,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,9 +52,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
@@ -56,10 +66,14 @@ import com.blissless.tensei.data.models.LocalAnimeEntry
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.components.AnimeCardBounds
+import com.blissless.tensei.ui.components.SettingsCircleAction
 import com.blissless.tensei.ui.components.ExploreAnimeHorizontalList
+import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.LoadingPlaceholder
+import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SectionTitle
 import com.blissless.tensei.ui.components.TenseiErrorBanner
+import com.blissless.tensei.ui.components.exploreTopBarTopPadding
 import com.blissless.tensei.ui.components.kitsuGenreIcon
 import com.blissless.tensei.ui.components.kitsuGenreLabel
 import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
@@ -105,6 +119,7 @@ fun AnimeScreen(
     onViewAllRelations: (Int, String, String?) -> Unit = { _, _, _ -> },
     onViewAllRecommendations: (Int, String, String?) -> Unit = { _, _, _ -> },
     onSearchClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     onNoExtension: () -> Unit = {},
     settingsReturnVersion: Int = 0,
     onAnimeDetailMangaClick: (MangaMedia) -> Unit = {}
@@ -133,7 +148,6 @@ fun AnimeScreen(
     val defaultStreamExt by viewModel.defaultStreamExtension.collectAsState()
     val streamMethod by viewModel.streamMethod.collectAsState()
     val defaultExtPkg by viewModel.defaultExtensionPackage.collectAsState()
-    val appIcon by viewModel.appIcon.collectAsState()
     val localAnimeStatus by viewModel.localAnimeStatus.collectAsState()
     
     val filteredFeaturedAnime = featuredAnime
@@ -641,7 +655,6 @@ fun AnimeScreen(
                     onSearchClick = onSearchClick,
                     animeStatusMap = animeStatusMap,
                     preferEnglishTitles = preferEnglishTitles,
-                    appIcon = appIcon,
                     isDialogOpen = showDialog || showStatusDialog || showEpisodeSelection || showNoExtensionDialog,
                     autoScrollEnabled = isVisible && !showDialog
                 )
@@ -654,7 +667,7 @@ fun AnimeScreen(
             // This Season
             if (filteredSeasonalAnime.isNotEmpty() || showLoadingUi) {
                 val thisSeasonTitle = stringResource(R.string.explore_this_season)
-                SectionTitle(thisSeasonTitle, filteredSeasonalAnime.size, isOled, onClick = {
+                SectionTitle(thisSeasonTitle, filteredSeasonalAnime.size, isOled, accent = highlightAccentColor(), onClick = {
                     openAnimeCategory(thisSeasonTitle, Icons.Default.DateRange, filteredSeasonalAnime)
                 })
             }
@@ -679,7 +692,7 @@ fun AnimeScreen(
             // Top Rated Series
             if (filteredTopSeries.isNotEmpty() || showLoadingUi) {
                 val topRatedSeriesTitle = stringResource(R.string.explore_top_rated_series)
-                SectionTitle(topRatedSeriesTitle, filteredTopSeries.size, isOled, onClick = {
+                SectionTitle(topRatedSeriesTitle, filteredTopSeries.size, isOled, accent = highlightAccentColor(), onClick = {
                     openAnimeCategory(topRatedSeriesTitle, Icons.Default.Star, filteredTopSeries)
                 })
             }
@@ -704,7 +717,7 @@ fun AnimeScreen(
             // Top Rated Movies
             if (filteredTopMovies.isNotEmpty() || showLoadingUi) {
                 val topRatedMoviesTitle = stringResource(R.string.explore_top_rated_movies)
-                SectionTitle(topRatedMoviesTitle, filteredTopMovies.size, isOled, onClick = {
+                SectionTitle(topRatedMoviesTitle, filteredTopMovies.size, isOled, accent = highlightAccentColor(), onClick = {
                     openAnimeCategory(topRatedMoviesTitle, Icons.Default.PlayCircle, filteredTopMovies)
                 })
             }
@@ -760,6 +773,7 @@ fun AnimeScreen(
                     localAnimeStatus = localAnimeStatus,
                     listIndex = 3 + index,
                     isVisible = isVisible,
+                    onSectionClick = { openAnimeCategory(genreTitle, genreIcon, genreList) },
                     viewModel = viewModel
                 )
             }
@@ -772,6 +786,35 @@ fun AnimeScreen(
         }
         }
 
+        if (!showCategoryList) {
+            val headerScrolled = scrollState.value > 24
+            val headerBg by animateColorAsState(
+                targetValue = if (headerScrolled) Color.Black.copy(alpha = 0.28f) else Color.Transparent,
+                label = "exploreHeaderBg"
+            )
+            val headerBorder by animateColorAsState(
+                targetValue = if (headerScrolled) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                label = "exploreHeaderBorder"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(headerBg)
+            ) {
+                ExploreTopBarRow(
+                    leading = {
+                        SettingsCircleAction(
+                            onClick = onSettingsClick,
+                            contentDescription = stringResource(R.string.settings_title)
+                        )
+                    },
+                    trailing = {
+                        SearchCircleAction(onClick = onSearchClick)
+                    }
+                )
+            }
+        }
         // Full-screen category list overlay (mirrors home's status list screen)
         AnimatedVisibility(
             visible = showCategoryList,

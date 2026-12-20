@@ -87,7 +87,7 @@ fun ExploreCategoryListScreen(
     onBackClick: () -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
-    val iconTint = MaterialTheme.colorScheme.primary
+    val iconTint = com.blissless.tensei.ui.theme.highlightAccentColor()
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
 

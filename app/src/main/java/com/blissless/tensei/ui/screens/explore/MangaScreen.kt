@@ -7,8 +7,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -51,8 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaExploreMedia
+import com.blissless.tensei.ui.components.SettingsCircleAction
+import com.blissless.tensei.ui.components.ExploreTopBarRow
+import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SectionTitle
 import com.blissless.tensei.ui.components.TenseiErrorBanner
+import com.blissless.tensei.ui.components.exploreTopBarTopPadding
 import com.blissless.tensei.ui.components.kitsuGenreIcon
 import com.blissless.tensei.ui.components.kitsuGenreLabel
 import com.blissless.tensei.ui.screens.manga.MangaStatusDialog
@@ -87,6 +98,7 @@ fun MangaScreen(
     preferEnglishTitles: Boolean = true,
     isVisible: Boolean = true,
     onSearchClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     onMangaClick: (MangaExploreMedia) -> Unit = {},
     onMangaReadClick: (MangaExploreMedia) -> Unit = {},
     onMangaNoExtension: () -> Unit = {},
@@ -104,7 +116,6 @@ fun MangaScreen(
         (mangaSourceMethod == "external" && !defaultExternalMangaExtension.isNullOrBlank())
     val apiError by viewModel.apiError.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
-    val appIcon by viewModel.appIcon.collectAsState()
 
     // Create a map of mangaId -> status for quick lookup
     val mangaStatusMap = remember(mangaCurrentlyReading, mangaPlanningToRead, mangaCompleted) {
@@ -333,7 +344,6 @@ fun MangaScreen(
                         onInfoClick = onMangaClick,
                         mangaStatusMap = mangaStatusMap,
                         preferEnglishTitles = preferEnglishTitles,
-                        appIcon = appIcon,
                         onSearchClick = onSearchClick,
                         autoScrollEnabled = isVisible,
                         isVisible = isVisible,
@@ -365,14 +375,12 @@ fun MangaScreen(
                             "sliceOfLife" -> kitsuGenreIcon("slice-of-life")
                             else -> kitsuGenreIcon(key)
                         }
-                        // Genre rows carry the player-scrubber blue accent in semi-monochrome;
-                        // the four base rows (trending/popular/top-rated/favourites) keep the
-                        // Material primary like the anime screen's seasonal headers.
+                        // Blue accent for all explore rows (base + genre).
                         SectionTitle(
                             label,
                             list.size,
                             isOled,
-                            accent = if (key !in baseKeys) highlightAccentColor() else MaterialTheme.colorScheme.primary,
+                            accent = highlightAccentColor(),
                             onClick = {
                                 openMangaCategory(
                                     label,
@@ -444,6 +452,35 @@ fun MangaScreen(
         }
         }
 
+        if (!showCategoryList) {
+            val headerScrolled = scrollState.value > 24
+            val headerBg by animateColorAsState(
+                targetValue = if (headerScrolled) Color.Black.copy(alpha = 0.28f) else Color.Transparent,
+                label = "mangaExploreHeaderBg"
+            )
+            val headerBorder by animateColorAsState(
+                targetValue = if (headerScrolled) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                label = "mangaExploreHeaderBorder"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(headerBg)
+            ) {
+                ExploreTopBarRow(
+                    leading = {
+                        SettingsCircleAction(
+                            onClick = onSettingsClick,
+                            contentDescription = stringResource(R.string.settings_title)
+                        )
+                    },
+                    trailing = {
+                        SearchCircleAction(onClick = onSearchClick)
+                    }
+                )
+            }
+        }
         // Full-screen category list overlay (mirrors home's status list screen)
         AnimatedVisibility(
             visible = showCategoryList,

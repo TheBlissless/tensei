@@ -77,12 +77,12 @@ internal fun HistoryContent(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
+                        .background(com.blissless.tensei.ui.theme.highlightAccentColor().copy(alpha = 0.10f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.History, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        tint = com.blissless.tensei.ui.theme.highlightAccentColor().copy(alpha = 0.7f),
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -202,7 +202,7 @@ private fun HistoryItem(
                     displayTitle,
                     style = TenseiType.cardTitle,
                     color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(

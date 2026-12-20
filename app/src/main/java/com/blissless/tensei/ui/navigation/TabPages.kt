@@ -91,7 +91,8 @@ fun TabPages(
             onNoExtension = onNoExtension,
             settingsReturnVersion = settingsReturnVersion,
             onAnimeDetailMangaClick = openMangaDetail,
-            onSearchClick = onSearchClick
+            onSearchClick = onSearchClick,
+            onSettingsClick = onNavigateToSettings
         )
         1 -> HomeScreen(
             viewModel = viewModel,
@@ -148,6 +149,7 @@ fun TabPages(
             onViewAllRelations = openAllRelations,
             onViewAllRecommendations = openAllRecommendations,
             onSearchClick = onSearchClick,
+            onSettingsClick = onNavigateToSettings,
             onNoExtension = onNoExtension,
             settingsReturnVersion = settingsReturnVersion,
             onAnimeDetailMangaClick = openMangaDetail
@@ -159,6 +161,7 @@ fun TabPages(
             preferEnglishTitles = preferEnglishTitles,
             isVisible = true,
             onSearchClick = onSearchClick,
+            onSettingsClick = onNavigateToSettings,
             onMangaClick = { manga ->
                 openMangaDetail(
                     MangaMedia(

@@ -849,7 +849,6 @@ fun SearchScreen(
                                         year = animeYear(a),
                                         coverMeta = animeCoverMeta(a),
                                         statusTint = resolvedStatusTint(trackStatus, showAnimeStatusColors),
-                                        typeMarker = true,
                                         onClick = {
                                             commitRecent(filters.query)
                                             keyboardController?.hide()
@@ -873,7 +872,6 @@ fun SearchScreen(
                                         year = mangaYear(m),
                                         coverMeta = mangaCoverMeta(m),
                                         statusTint = resolvedStatusTint(trackStatus, showMangaStatusColors),
-                                        typeMarker = false,
                                         onClick = { commitRecent(filters.query); onMangaClick(m) },
                                         intro = resultsIntro.value,
                                         introIndex = index,

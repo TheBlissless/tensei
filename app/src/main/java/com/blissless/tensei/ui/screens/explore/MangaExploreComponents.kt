@@ -78,6 +78,7 @@ import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.RailCardTitle
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.TenseiImage
+import com.blissless.tensei.ui.components.exploreTopBarTopPadding
 import com.blissless.tensei.ui.components.easeOutCubic
 import com.blissless.tensei.ui.components.rememberCinematicAnimation
 import com.blissless.tensei.ui.theme.Radius
@@ -401,42 +402,20 @@ internal fun MangaFeaturedCarousel(
             }
         }
 
-        // Top header with app logo and search icon
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.7f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .align(Alignment.TopCenter)
-        ) {
-            ExploreTopBarRow(
-                leading = {
-                    AppIconCircle(
-                        appIcon = appIcon,
-                        containerColor = Color.White.copy(alpha = 0.12f)
-                    )
-                },
-                center = {
+                        // Page dots stay with the carousel; app/search actions are rendered as a
+                // screen-level floating header so they remain accessible while scrolling.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = exploreTopBarTopPadding())
+                        .align(Alignment.TopCenter),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     CarouselPageDots(
                         count = actualCount,
                         currentIndex = pagerState.currentPage % actualCount
                     )
-                },
-                trailing = {
-                    SearchCircleAction(
-                        onClick = onSearchClick,
-                        containerColor = Color.White.copy(alpha = 0.12f),
-                        contentColor = Color.White
-                    )
                 }
-            )
-        }
 
         Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).align(Alignment.BottomCenter),

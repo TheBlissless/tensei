@@ -154,7 +154,7 @@ internal fun SearchDiscovery(
                     }
                 }
             }
-            item { Spacer(Modifier.height(Spacing.section)) }
+            item { Spacer(Modifier.height(Spacing.lg)) }
         }
 
         if (showAnimeTrending) {
@@ -200,7 +200,7 @@ internal fun SearchDiscovery(
                     }
                 }
             }
-            item { Spacer(Modifier.height(Spacing.section)) }
+            item { Spacer(Modifier.height(Spacing.lg)) }
         }
 
         if (showMangaTrending) {
@@ -247,7 +247,7 @@ internal fun SearchDiscovery(
                     }
                 }
             }
-            item { Spacer(Modifier.height(Spacing.section)) }
+            item { Spacer(Modifier.height(Spacing.lg)) }
         }
     }
 }

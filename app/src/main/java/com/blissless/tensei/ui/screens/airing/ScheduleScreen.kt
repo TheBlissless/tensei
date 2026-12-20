@@ -58,7 +58,7 @@ import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.toDetailedAnimeData
-import com.blissless.tensei.ui.components.AppIconCircle
+import com.blissless.tensei.ui.components.SettingsCircleAction
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.TenseiErrorBanner
@@ -135,7 +135,8 @@ fun ScheduleScreen(
     onNoExtension: () -> Unit = {},
     settingsReturnVersion: Int = 0,
     onAnimeDetailMangaClick: (MangaMedia) -> Unit = {},
-    onSearchClick: () -> Unit = {}
+    onSearchClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {}
 ) {
     val airingList by viewModel.airingAnimeList.collectAsState()
     val scheduleByDay by viewModel.airingSchedule.collectAsState()
@@ -143,7 +144,6 @@ fun ScheduleScreen(
     val localAnimeStatus by viewModel.localAnimeStatus.collectAsState()
     val apiError by viewModel.apiError.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
-    val appIcon by viewModel.appIcon.collectAsState()
 
     LaunchedEffect(airingList, scheduleByDay, isLoading) {
         val scheduleHasData = scheduleByDay.values.any { it.isNotEmpty() }
@@ -376,7 +376,7 @@ fun ScheduleScreen(
         }
 
         ExploreTopBarRow(
-            leading = { AppIconCircle(appIcon) },
+            leading = { SettingsCircleAction(onClick = onSettingsClick) },
             center = {
                 Column(
                     modifier = Modifier

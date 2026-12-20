@@ -177,6 +177,7 @@ internal fun ProfileSectionHeader(
         icon = icon,
         count = count,
         expanded = expanded,
+        accent = com.blissless.tensei.ui.theme.highlightAccentColor(),
         onClick = onClick,
     )
 }

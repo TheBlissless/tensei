@@ -153,27 +153,37 @@ class KitsuExploreRepository(
     private fun fetchSection(mediaType: String, filters: Map<String, String>, mapping: Map<String, Int>): List<KitsuItem> {
         return try {
             val countField = if (mediaType == "anime") "episodeCount" else "chapterCount"
-            val params = linkedMapOf(
-                "page[limit]" to "20",
-                "include" to "mappings",
-                "fields[$mediaType]" to "canonicalTitle,titles,averageRating,posterImage,$countField,startDate,status,subtype,mappings",
-                "fields[mappings]" to "externalSite,externalId"
-            )
-            params.putAll(filters)
-            val query = params.entries.joinToString("&") { (k, v) -> "${urlEncode(k)}=${urlEncode(v)}" }
-            val req = Request.Builder()
-                .url("${Endpoints.Kitsu.API_BASE}/$mediaType?$query")
-                .header("Accept", "application/vnd.api+json")
-                .header("User-Agent", "Tensei/1.0")
-                .build()
-            okHttpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    Log.w(TAG, "Kitsu $mediaType $filters failed: HTTP ${resp.code}")
-                    return emptyList()
+            fun fetchPage(offset: Int): List<KitsuItem> {
+                val params = linkedMapOf(
+                    "page[limit]" to "20",
+                    "page[offset]" to offset.toString(),
+                    "include" to "mappings",
+                    "fields[$mediaType]" to "canonicalTitle,titles,averageRating,posterImage,$countField,startDate,status,subtype,mappings",
+                    "fields[mappings]" to "externalSite,externalId"
+                )
+                params.putAll(filters)
+                val query = params.entries.joinToString("&") { (k, v) -> "${urlEncode(k)}=${urlEncode(v)}" }
+                val req = Request.Builder()
+                    .url("${Endpoints.Kitsu.API_BASE}/$mediaType?$query")
+                    .header("Accept", "application/vnd.api+json")
+                    .header("User-Agent", "Tensei/1.0")
+                    .build()
+                okHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        Log.w(TAG, "Kitsu $mediaType $filters offset=$offset failed: HTTP ${resp.code}")
+                        return emptyList()
+                    }
+                    val body = resp.body?.string() ?: return emptyList()
+                    return parseItems(body, mediaType, mapping)
                 }
-                val body = resp.body?.string() ?: return emptyList()
-                parseItems(body, mediaType, mapping)
             }
+
+            val first = fetchPage(0)
+            if (first.size < 20) return first
+            // Pull a second page so genre/category rows have more to scroll and
+            // the "View all" screen isn't artificially sparse.
+            val second = fetchPage(20)
+            (first + second).distinctBy { it.id }
         } catch (e: Exception) {
             Log.w(TAG, "Kitsu $mediaType fetch failed: ${e.message}")
             emptyList()

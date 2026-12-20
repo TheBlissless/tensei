@@ -32,12 +32,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,7 +63,7 @@ import com.blissless.tensei.data.models.ContinueWatchingEntry
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.toDetailedAnimeData
-import com.blissless.tensei.ui.components.AppIconCircle
+import com.blissless.tensei.ui.components.SettingsCircleAction
 import com.blissless.tensei.ui.components.ContinueWatchingEpisodeRow
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
@@ -161,10 +159,9 @@ fun HomeScreen(
 
     val userName by viewModel.userName.collectAsState()
     val userAvatar by viewModel.userAvatar.collectAsState()
-
     val appIcon by viewModel.appIcon.collectAsState()
 
-    // â”€â”€â”€ Manga state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Manga state Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
     val mangaContinueReading by viewModel.mangaContinueReading.collectAsState()
     val trackingPercentage by viewModel.trackingPercentage.collectAsState(initial = 85)
     val mangaSyncThreshold by viewModel.mangaSyncThreshold.collectAsState(initial = 90)
@@ -184,7 +181,6 @@ fun HomeScreen(
     var showMangaStatusDialog by remember { mutableStateOf(false) }
     var statusListMangaForDialog by remember { mutableStateOf<MangaMedia?>(null) }
     var showOfflineFavoritesDialog by remember { mutableStateOf(false) }
-    var showProfileSheet by remember { mutableStateOf(false) }
     var showDetailedAnimeScreen by remember { mutableStateOf(false) }
     var showNoExtensionDialog by remember { mutableStateOf(false) }
     val defaultPkg by viewModel.defaultExtensionPackage.collectAsState()
@@ -257,7 +253,7 @@ fun HomeScreen(
     val continueWatchingEpisodes = remember(allAnime, playbackPositions, playbackDurations, startedAt, trackingPercentage, hideContinueAfterSync) {
         val seen = mutableSetOf<String>()
         // Don't show a Continue Watching card unless the user has actually
-        // started watching — playback position must be at least 10 seconds
+        // started watching â€” playback position must be at least 10 seconds
         // in. This mirrors CacheManager.PLAYBACK_FINISHED_TAIL_MS (the tail
         // that marks an episode as finished) and prevents cards created by
         // accidental taps or instant exits from cluttering the home screen.
@@ -364,13 +360,13 @@ fun HomeScreen(
             }
 
             ExploreTopBarRow(
-                leading = { AppIconCircle(appIcon) },
+                leading = { SettingsCircleAction(onClick = { onNavigateToSettings?.invoke() }) },
                 center = {
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(PillShape)
-                            .clickable { showProfileSheet = true }
+                            .clickable { onProfileClick() }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
@@ -497,9 +493,9 @@ fun HomeScreen(
                                 )
                             }
 
-                            // Manga "Continue Reading" â€” direct resume cards, same style as anime's
+                            // Manga "Continue Reading" Ã¢â‚¬â€ direct resume cards, same style as anime's
                             // Continue Watching, placed at the top alongside it.
-                            // Only show cards for a chapter that is actively in progress â€” hide
+                            // Only show cards for a chapter that is actively in progress Ã¢â‚¬â€ hide
                             // entries whose current chapter hasn't been opened (no page count) or
                             // was scrolled to the end (finished, e.g. 25/25).
                             if (activeMangaContinueReading.isNotEmpty()) {
@@ -549,7 +545,7 @@ fun HomeScreen(
                                 },
                             )
 
-                            // ─── Manga sections ─────────────────────────────
+                            // â”€â”€â”€ Manga sections â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                             HomeMangaStatusSections(
                                 mangaCurrentlyReading = effectiveMangaCurrentlyReading,
                                 mangaPlanningToRead = effectiveMangaPlanningToRead,
@@ -600,7 +596,7 @@ fun HomeScreen(
         }
     }
 
-        // Status list overlay — see HomeStatusSections.kt
+        // Status list overlay â€” see HomeStatusSections.kt
         HomeStatusListOverlay(
             visible = showStatusListScreen,
             statusListTitle = statusListTitle,
@@ -937,102 +933,6 @@ fun HomeScreen(
         )
     }
 
-    if (showProfileSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showProfileSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isLoggedIn) {
-                        if (userAvatar != null) {
-                            TenseiImage(
-                                model = ImageRequest.Builder(LocalContext.current).data(userAvatar).build(),
-                                contentDescription = stringResource(R.string.profile_sheet_avatar_content_description),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(52.dp).clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.AccountCircle, contentDescription = stringResource(R.string.profile_sheet_user_content_description), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
-                            }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            TenseiImage(
-                                model = appIconDrawable(appIcon),
-                                contentDescription = stringResource(R.string.profile_sheet_app_content_description),
-                                modifier = Modifier.size(44.dp).clip(CircleShape)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            if (isLoggedIn) (userName ?: stringResource(R.string.profile_sheet_default_username)) else "Tensei",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            if (isLoggedIn) stringResource(R.string.profile_sheet_subtitle_logged_in) else stringResource(R.string.profile_sheet_subtitle_guest),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                if (isLoggedIn) {
-                    ProfileSheetItem(
-                        icon = Icons.Default.AccountCircle,
-                        label = stringResource(R.string.profile_sheet_my_profile),
-                        onClick = {
-                            showProfileSheet = false
-                            onProfileClick()
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                } else {
-                    ProfileSheetItem(
-                        icon = Icons.Default.Favorite,
-                        label = stringResource(R.string.profile_favorites),
-                        onClick = {
-                            showProfileSheet = false
-                            showOfflineFavoritesDialog = true
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-                ProfileSheetItem(
-                    icon = Icons.Default.Settings,
-                    label = stringResource(R.string.settings_title),
-                    onClick = {
-                        showProfileSheet = false
-                        onNavigateToSettings?.invoke()
-                    }
-                )
-                Spacer(modifier = Modifier.height(28.dp))
-            }
-        }
-    }
-
     // Stop refreshing when loading completes or after timeout
     LaunchedEffect(isLoading, isRefreshing) {
         if (isRefreshing) {
@@ -1043,56 +943,6 @@ fun HomeScreen(
                 delay(15000.milliseconds)
                 isRefreshing = false
             }
-        }
-    }
-}
-
-
-@Composable
-private fun ProfileSheetItem(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Icon tile
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp)
-            )
         }
     }
 }

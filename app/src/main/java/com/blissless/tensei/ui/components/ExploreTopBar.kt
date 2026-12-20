@@ -1,5 +1,7 @@
 package com.blissless.tensei.ui.components
 
+import androidx.compose.foundation.BorderStroke
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,7 +60,7 @@ fun ExploreTopBarRow(
     modifier: Modifier = Modifier,
     topPadding: Dp = exploreTopBarTopPadding(),
     leading: @Composable () -> Unit,
-    center: @Composable RowScope.() -> Unit,
+    center: @Composable RowScope.() -> Unit = {},
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -99,11 +102,13 @@ fun AppIconCircle(
     modifier: Modifier = Modifier,
     size: Dp = Sizes.iconButton,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    borderColor: Color = Color.Transparent,
 ) {
     Surface(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = containerColor,
+        border = if (borderColor.alpha > 0f) BorderStroke(1.dp, borderColor) else null,
     ) {
         Box(contentAlignment = Alignment.Center) {
             TenseiImage(
@@ -126,11 +131,13 @@ fun SearchCircleAction(
     size: Dp = Sizes.iconButton,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    borderColor: Color = Color.Transparent,
 ) {
     Surface(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = containerColor,
+        border = if (borderColor.alpha > 0f) BorderStroke(1.dp, borderColor) else null,
         onClick = onClick,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -144,6 +151,34 @@ fun SearchCircleAction(
     }
 }
 
+/** Circular settings action used in tab headers. */
+@Composable
+fun SettingsCircleAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String = stringResource(R.string.settings_title),
+    size: Dp = Sizes.iconButton,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    borderColor: Color = Color.Transparent,
+) {
+    Surface(
+        modifier = modifier.size(size),
+        shape = CircleShape,
+        color = containerColor,
+        border = if (borderColor.alpha > 0f) BorderStroke(1.dp, borderColor) else null,
+        onClick = onClick,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(size * 0.55f),
+            )
+        }
+    }
+}
 /** Pill-shaped page dots used by the featured carousels. */
 @Composable
 fun CarouselPageDots(
