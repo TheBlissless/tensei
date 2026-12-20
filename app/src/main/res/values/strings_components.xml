@@ -73,6 +73,7 @@
     <string name="comp_update_size_line">≈ %1$s · %2$s APK</string>
     <string name="comp_update">Update</string>
     <string name="comp_nav_schedule">Schedule</string>
+    <string name="comp_nav_games">Games</string>
     <string name="comp_nav_home">Home</string>
     <string name="comp_nav_anime">Anime</string>
     <string name="comp_nav_manga">Manga</string>

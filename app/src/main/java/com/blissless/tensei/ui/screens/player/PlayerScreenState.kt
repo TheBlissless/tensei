@@ -104,6 +104,14 @@ class PlayerScreenState(
     var isDragging by mutableStateOf(false)
     var wasPlayingBeforeScrub by mutableStateOf(false)
 
+    /**
+     * The YouTube-style notification that pops up during playback ("Opening
+     * skipped", "Autoplay is on", …). Set to show, auto-cleared by
+     * [PlayerNotificationOverlay]; setting a new notification while one shows
+     * replaces it immediately (each carries a fresh id).
+     */
+    var playbackNotification by mutableStateOf<PlaybackNotification?>(null)
+
     /** YouTube-style timestamp: the left indicator flips between elapsed/total and time left. */
     var showTimeLeft by showTimeLeftState
 

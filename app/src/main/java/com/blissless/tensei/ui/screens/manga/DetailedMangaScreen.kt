@@ -276,7 +276,21 @@ fun DetailedMangaScreen(
         }
     }
 
-    // Handle system back button — dismiss the detail screen
+    // Swiping the sheet down closes the WHOLE chain of open manga details (the
+    // same semantics as the anime detail overlay's swipe-to-close), while the
+    // back button / back arrow below pops a single level.
+    fun closeAllWithAnimation() {
+        scope.launch {
+            dismissSlideOffset.snapTo(0f)
+            dismissSlideOffset.animateTo(targetValue = 1000f, animationSpec = tween(150, easing = LinearEasing))
+            onSwipeToClose()
+        }
+    }
+
+    // Handle system back button — dismiss the detail screen. Back navigation is
+    // owned HERE: leaving the dialog's own dismissOnBackPress enabled as well made
+    // both handlers fire for a single press, popping two manga levels at once
+    // (see the reader dialog for the same fix).
     BackHandler { dismissWithAnimation() }
 
     val alpha by animateFloatAsState(
@@ -365,12 +379,12 @@ fun DetailedMangaScreen(
         offsetY = offsetY,
         isAtTop = { isAtTop },
         dismissThreshold = dismissThreshold,
-        onDismiss = { dismissWithAnimation() },
+        onDismiss = { closeAllWithAnimation() },
     )
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false, dismissOnClickOutside = false)
         ) {
             val pageBackground = if (isOled) Color.Black else MaterialTheme.colorScheme.background
             Box(
@@ -403,7 +417,7 @@ fun DetailedMangaScreen(
                                 if (dismissSlideOffset.value > 0f || offsetY.value > dismissThreshold) {
                                     // A fling dismissal started but stalled, or the sheet is past the
                                     // dismiss threshold — close it so it never stays stuck half-open.
-                                    dismissWithAnimation()
+                                    closeAllWithAnimation()
                                 } else if (offsetY.value > 0f) {
                                     offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                                 }
@@ -630,6 +644,7 @@ item {
                     onViewAllCharacters = onViewAllCharacters,
                     characters = characters,
                     intro = railIntro,
+                    totalCount = displayData.characters?.pageInfo?.total,
                 )
             }
                 } else if (isLoading) {
@@ -648,6 +663,7 @@ item {
                     onViewAllStaff = onViewAllStaff,
                     staff = staff,
                     intro = railIntro,
+                    totalCount = displayData.staff?.pageInfo?.total,
                 )
             }
                 } else if (isLoading) {

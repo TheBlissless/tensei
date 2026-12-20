@@ -70,6 +70,7 @@ import com.blissless.tensei.ui.navigation.CharacterOverlay
 import com.blissless.tensei.ui.navigation.ExploreAnimeDetailOverlay
 import com.blissless.tensei.ui.navigation.MangaNavHost
 import com.blissless.tensei.ui.navigation.MangaNavState
+import com.blissless.tensei.ui.navigation.MangaOverlay
 import com.blissless.tensei.ui.navigation.OverlayState
 import com.blissless.tensei.ui.navigation.SelectedAnimeDetailOverlay
 import com.blissless.tensei.ui.navigation.StaffOverlay
@@ -258,8 +259,37 @@ fun MainScreen(
     val mangaNav = remember { MangaNavState() }
 
     val openMangaDetail: (MangaMedia) -> Unit = { m ->
-        viewModel.clearMangaDetail()
-        mangaNav.openDetail(m)
+        // Re-opening the manga that is already on top of the stack must keep its
+        // loaded detail: clearing it left an empty screen, because the detail's
+        // fetch effect is keyed on the manga id and never re-ran for the same id.
+        if (!mangaNav.isTopDetail(m)) {
+            viewModel.clearMangaDetail()
+            mangaNav.openDetail(m)
+        }
+    }
+    /**
+     * Opens a manga detail from a person/relation overlay (character page,
+     * staff page, "All relations/recommendations" grid). Person overlays render
+     * ABOVE the manga dialog, so they must be hidden while the manga shows —
+     * but instead of being dropped, the overlay is suspended in [MangaNavState]
+     * so a back press from the manga returns to it (see
+     * [MangaNavState.backFromDetail]). A manga "All characters/staff" grid
+     * that the overlay was opened above is suspended the same way, via the
+     * grid's own restore stack.
+     */
+    val openMangaDetailSuspended: (MangaMedia) -> Unit = { m ->
+        val currentOverlay = overlayState
+        if (currentOverlay != OverlayState.None) {
+            mangaNav.suspendPersonOverlay(currentOverlay)
+            overlayState = OverlayState.None
+        }
+        val grid = mangaNav.overlay
+        if (grid != MangaOverlay.None) {
+            mangaNav.overlayRestoreStack = mangaNav.overlayRestoreStack + grid
+            mangaNav.overlay = MangaOverlay.None
+        }
+        mangaNav.autoShowChapters = false
+        openMangaDetail(m)
     }
     val popMangaDetail: () -> Unit = {
         mangaNav.popDetail()
@@ -502,8 +532,7 @@ fun MainScreen(
             viewModel = viewModel,
             setOverlayState = { overlayState = it },
             onNavigateBack = onClearAnimeStack,
-            openMangaDetail = openMangaDetail,
-            setMangaAutoShowChapters = { mangaNav.autoShowChapters = it },
+            openMangaSuspended = openMangaDetailSuspended,
         )
     }
 
@@ -514,8 +543,7 @@ fun MainScreen(
             viewModel = viewModel,
             setOverlayState = { overlayState = it },
             onNavigateBack = onClearAnimeStack,
-            openMangaDetail = openMangaDetail,
-            setMangaAutoShowChapters = { mangaNav.autoShowChapters = it },
+            openMangaSuspended = openMangaDetailSuspended,
         )
     }
 
@@ -549,8 +577,7 @@ fun MainScreen(
             preferEnglishTitles = preferEnglishTitles,
             setOverlayState = { overlayState = it },
             onNavigateBack = onClearAnimeStack,
-            openMangaDetail = openMangaDetail,
-            setMangaAutoShowChapters = { mangaNav.autoShowChapters = it },
+            openMangaSuspended = openMangaDetailSuspended,
         )
     }
 
@@ -562,8 +589,7 @@ fun MainScreen(
             preferEnglishTitles = preferEnglishTitles,
             setOverlayState = { overlayState = it },
             onNavigateBack = onClearAnimeStack,
-            openMangaDetail = openMangaDetail,
-            setMangaAutoShowChapters = { mangaNav.autoShowChapters = it },
+            openMangaSuspended = openMangaDetailSuspended,
         )
     }
 

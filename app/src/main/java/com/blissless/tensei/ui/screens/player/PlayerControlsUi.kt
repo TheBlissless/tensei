@@ -947,7 +947,17 @@ fun BoxScope.PlayerControlsUi(
                             // in the top bar, right of the settings icon).
                             AutoplayRow(
                                 autoPlayNextEpisode = autoPlayNextEpisode,
-                                onAutoPlayChange = { onAutoPlayNextEpisodeChanged?.invoke(it) },
+                                onAutoPlayChange = { enabled ->
+                                    // YouTube-style in-player notice for the toggle —
+                                    // "Autoplay is on/off" pops up over the video.
+                                    s.playbackNotification = PlaybackNotification(
+                                        message = context.getString(
+                                            if (enabled) R.string.player_notification_autoplay_on
+                                            else R.string.player_notification_autoplay_off
+                                        ),
+                                    )
+                                    onAutoPlayNextEpisodeChanged?.invoke(enabled)
+                                },
                                 isOled = isOled,
                             )
                         }
@@ -1006,6 +1016,18 @@ fun BoxScope.PlayerControlsUi(
         disableMaterialColors = disableMaterialColors,
         modifier = Modifier.align(if (swipeSwap) Alignment.CenterStart else Alignment.CenterEnd),
     )
+
+    // YouTube-style notification that pops up during playback ("Opening skipped",
+    // "Autoplay is on", …), floating just above the bottom bars. Hidden in PiP —
+    // the pip window only renders the video surface.
+    if (!isInPiPMode) {
+        PlayerNotificationOverlay(
+            s = s,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (isCompact) 48.dp else 96.dp),
+        )
+    }
 
     // Subtitle Settings full-screen overlay
     if (s.showSubtitleSettings) {

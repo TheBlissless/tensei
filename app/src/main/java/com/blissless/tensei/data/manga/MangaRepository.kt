@@ -273,8 +273,8 @@ class MangaRepository(
                     genres tags { name rank isMediaSpoiler description isAdult }
                     seasonYear startDate { year month day } endDate { year month day } format source isAdult
                     relations { edges { relationType node { id title { romaji english } coverImage { extraLarge } chapters episodes averageScore format } } }
-                    characters { nodes { id name { full native } image { large } } }
-                    staff { edges { node { id name { full native } image { large } } role } }
+                    characters(perPage: 25) { pageInfo { total } nodes { id name { full native } image { large } } }
+                    staff(perPage: 25) { pageInfo { total } edges { node { id name { full native } image { large } } role } }
                     recommendations { nodes { mediaRecommendation { id idMal title { romaji english } coverImage { extraLarge } chapters volumes averageScore format } } }
                     rankings { id rank type context allTime season year }
                     synonyms externalLinks { url site }
@@ -333,12 +333,15 @@ class MangaRepository(
             format = media.format,
             source = media.source,
             isAdult = media.isAdult,
-            staff = media.staff?.let { MangaStaff(it.edges.map { e ->
-                MangaStaffEdge(
-                    node = e.node?.let { n -> com.blissless.tensei.data.models.MangaStaffNode(n.id, n.name?.let { MangaCharacterName(it.full, it.native) }, n.image) },
-                    role = e.role
-                )
-            })},
+            staff = media.staff?.let { MangaStaff(
+                it.edges.map { e ->
+                    MangaStaffEdge(
+                        node = e.node?.let { n -> com.blissless.tensei.data.models.MangaStaffNode(n.id, n.name?.let { MangaCharacterName(it.full, it.native) }, n.image) },
+                        role = e.role
+                    )
+                },
+                pageInfo = it.pageInfo
+            )},
             recommendations = media.recommendations?.nodes?.mapNotNull { r ->
                 r.mediaRecommendation?.let { m ->
                     MangaMedia(
@@ -348,9 +351,10 @@ class MangaRepository(
                     )
                 }
             } ?: emptyList(),
-            characters = media.characters?.let { MangaCharacters(it.nodes.map { n ->
-                MangaCharacterNode(n.id, n.name?.let { MangaCharacterName(it.full, it.native) }, n.image)
-            })},
+            characters = media.characters?.let { MangaCharacters(
+                it.nodes.map { n -> MangaCharacterNode(n.id, n.name?.let { MangaCharacterName(it.full, it.native) }, n.image) },
+                pageInfo = it.pageInfo
+            )},
             relations = media.relations?.edges?.mapNotNull { e ->
                 e.node?.let { node ->
                     MangaRelation(

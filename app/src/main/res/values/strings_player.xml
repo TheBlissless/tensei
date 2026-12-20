@@ -50,4 +50,10 @@
     <string name="player_activity_subtitles">Subtitles</string>
     <string name="player_activity_off">Off</string>
     <string name="player_activity_default">Default</string>
+    <!-- YouTube-style in-player notification that pops up during playback -->
+    <string name="player_notification_intro_skipped">Opening skipped</string>
+    <string name="player_notification_ending_skipped">Ending skipped</string>
+    <string name="player_notification_next_episode">Next episode starting</string>
+    <string name="player_notification_autoplay_on">Autoplay is on</string>
+    <string name="player_notification_autoplay_off">Autoplay is off</string>
 </resources>

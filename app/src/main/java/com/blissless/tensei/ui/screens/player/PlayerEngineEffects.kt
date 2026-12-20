@@ -539,6 +539,11 @@ internal fun PlayerEngineEffects(
                 if (autoSkipOpening && !s.hasSkippedIntro && !s.isManuallySeeking) {
                     engine.seekTo(ts.introEnd * 1000L)
                     s.hasSkippedIntro = true
+                    // YouTube-style in-player notice for the auto-skip, instead of a
+                    // system toast that covers the video.
+                    s.playbackNotification = PlaybackNotification(
+                        message = context.getString(R.string.player_notification_intro_skipped),
+                    )
                 }
                 if (!autoSkipOpening) {
                     if (s.introEnteredTime == 0L) {
@@ -563,9 +568,14 @@ internal fun PlayerEngineEffects(
             if (isInCredits) {
                 if (autoSkipEnding && !s.hasSkippedOutro && !s.isManuallySeeking) {
                     if (isLatestEpisode) {
-                        context.toast(context.getString(R.string.player_latest_episode_watched))
+                        s.playbackNotification = PlaybackNotification(
+                            message = context.getString(R.string.player_latest_episode_watched),
+                        )
                     } else {
                         onNextEpisode.invoke()
+                        s.playbackNotification = PlaybackNotification(
+                            message = context.getString(R.string.player_notification_next_episode),
+                        )
                     }
                     s.hasSkippedOutro = true
                 }

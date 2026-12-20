@@ -143,9 +143,12 @@ fun StatusListScreen(
     var selectedSort by remember { mutableStateOf(SortOption.LAST_UPDATED) }
     var showSortSheet by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    // Which rating the cards show: the user's own list rating (default, hidden
-    // while unrated) or the AniList/MAL average. Toggled from the app bar.
-    var showUserRating by remember { mutableStateOf(true) }
+    // Which rating the cards show: the AniList/MAL average (the default) or
+    // the user's own list rating (hidden while unrated). Toggled from the app
+    // bar. Completed lists start on the user's own rating — a finished library
+    // is the one place personal scores matter most; every other list starts
+    // on the public average.
+    var showUserRating by remember { mutableStateOf(listType == "COMPLETED") }
 
     val displayAnimeList = remember(animeList, searchQuery, selectedSort, showUserRating) {
         val filtered = if (searchQuery.isBlank()) animeList

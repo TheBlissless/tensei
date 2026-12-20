@@ -60,6 +60,7 @@ class UserPreferences(context: Context) {
         internal const val KEY_DEFAULT_EXTENSION = "default_extension_package"
         internal const val KEY_STREAM_PROVIDER = "stream_provider"
         internal const val KEY_STARTUP_SCREEN = "startup_screen"
+        internal const val KEY_STARTUP_SCREEN_MIGRATED = "startup_screen_migrated_v2"
         internal const val KEY_APP_LANGUAGE = "app_language"
         internal const val KEY_BUFFER_AHEAD_SECONDS = "buffer_ahead_seconds"
         internal const val KEY_BUFFER_SIZE_MB = "buffer_size_mb"
@@ -402,7 +403,7 @@ class UserPreferences(context: Context) {
         _mangaSourceMethod.value = sharedPreferences.getString(KEY_MANGA_SOURCE_METHOD, "tensei") ?: "tensei"
         _defaultExternalMangaExtension.value = sharedPreferences.getString(KEY_DEFAULT_EXTERNAL_MANGA_EXTENSION, null)
         _mangaExtensionLanguages.value = loadMangaExtensionLanguages()
-        _startupScreen.value = sharedPreferences.getInt(KEY_STARTUP_SCREEN, 2)
+        _startupScreen.value = migrateStartupScreenIndex(sharedPreferences)
         _appLanguage.value = sharedPreferences.getString(KEY_APP_LANGUAGE, "system") ?: "system"
         _bufferAheadSeconds.value = sharedPreferences.getInt(KEY_BUFFER_AHEAD_SECONDS, 30)
         _bufferSizeMb.value = sharedPreferences.getInt(KEY_BUFFER_SIZE_MB, 200)
@@ -995,6 +996,28 @@ class UserPreferences(context: Context) {
         if (authority.endsWith(".stream")) return authority.removeSuffix(".stream") + ".provider"
         if (authority.endsWith(".torrent")) return authority.removeSuffix(".torrent") + ".provider"
         return authority
+    }
+
+    /**
+     * Maps a stored startup-screen index onto the current tab order.
+     *
+     * The tab bar gained the minigames hub between the schedule and home, so
+     * the legacy four-tab indices (0 schedule, 1 home, 2 anime, 3 manga) shift
+     * to the five-tab order (0 schedule, 1 games, 2 home, 3 anime, 4 manga).
+     * The remap runs exactly once, guarded by [KEY_STARTUP_SCREEN_MIGRATED] —
+     * the legacy and new index ranges overlap, so re-running it would keep
+     * shifting freshly saved values.
+     */
+    private fun migrateStartupScreenIndex(prefs: android.content.SharedPreferences): Int {
+        val saved = prefs.getInt(KEY_STARTUP_SCREEN, 2)
+        if (prefs.getBoolean(KEY_STARTUP_SCREEN_MIGRATED, false)) return saved
+        val legacyOrder = intArrayOf(0, 2, 3, 4)
+        val migrated = if (saved in 0..3) legacyOrder[saved] else saved
+        prefs.edit {
+            putInt(KEY_STARTUP_SCREEN, migrated)
+            putBoolean(KEY_STARTUP_SCREEN_MIGRATED, true)
+        }
+        return migrated
     }
 }
 

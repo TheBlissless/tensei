@@ -50,4 +50,10 @@
     <string name="player_activity_subtitles">Untertitel</string>
     <string name="player_activity_off">Aus</string>
     <string name="player_activity_default">Standard</string>
+    <!-- YouTube-artige In-Player-Benachrichtigung, die während der Wiedergabe erscheint -->
+    <string name="player_notification_intro_skipped">Opening übersprungen</string>
+    <string name="player_notification_ending_skipped">Ending übersprungen</string>
+    <string name="player_notification_next_episode">Nächste Folge startet</string>
+    <string name="player_notification_autoplay_on">Autoplay ist aktiviert</string>
+    <string name="player_notification_autoplay_off">Autoplay ist deaktiviert</string>
 </resources>

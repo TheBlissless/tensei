@@ -61,6 +61,22 @@ fun MangaNavHost(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    // Back from the top manga detail. A plain back pops one level; when a
+    // person overlay (character/staff/relations page) was hidden while this
+    // manga was opened from it, the pop instead — or additionally — restores
+    // that overlay, so back returns to the page the user navigated from.
+    val popDetailWithOverlayRestore: () -> Unit = {
+        state.autoShowChapters = false
+        val result = state.backFromDetail()
+        // Only clear the loaded detail when a level was actually popped — the
+        // restore-without-pop branch keeps the visible detail (and its data)
+        // alive underneath the restored overlay.
+        if (result.popped) {
+            viewModel.clearMangaDetail()
+        }
+        result.restoreOverlay?.let { setOverlayState(it) }
+    }
+
     // ─── Manga Detail Screen ─────────────────────────────────────────
     val currentManga = state.currentManga
     if (currentManga != null && state.showDetailScreen) {
@@ -151,32 +167,28 @@ fun MangaNavHost(
             onDismiss = {
                 if (state.showReader) {
                 } else {
-                    state.autoShowChapters = false
-                    state.popDetail()
-                    viewModel.clearMangaDetail()
+                    popDetailWithOverlayRestore()
                 }
             },
             onNavigateBack = {
                 if (state.showReader) {
                 } else {
-                    state.autoShowChapters = false
-                    state.popDetail()
-                    viewModel.clearMangaDetail()
+                    popDetailWithOverlayRestore()
                 }
             },
             onCloseAll = {
                 if (!state.showReader) {
-                    state.detailStack = emptyList()
-                    state.showDetailScreen = false
                     state.autoShowChapters = false
+                    state.closeAll()
                     viewModel.clearMangaDetail()
                 }
             },
             onSwipeToClose = {
-                if (state.showReader) {
-                } else {
+                // Swiping the sheet down is the one gesture that closes the whole
+                // chain of open manga details — a plain back only pops one level.
+                if (!state.showReader) {
                     state.autoShowChapters = false
-                    state.popDetail()
+                    state.closeAll()
                     viewModel.clearMangaDetail()
                 }
             },
@@ -190,9 +202,10 @@ fun MangaNavHost(
             },
             onRemove = {
                 viewModel.removeMangaTracking(manga.id)
-                state.autoShowChapters = false
-                state.popDetail()
-                viewModel.clearMangaDetail()
+                if (!state.showReader) {
+                    state.autoShowChapters = false
+                    popDetailWithOverlayRestore()
+                }
             },
             onStartReader = { chapterIndex ->
                 state.readerChapterIndex = chapterIndex

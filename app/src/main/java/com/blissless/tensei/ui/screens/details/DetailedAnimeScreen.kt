@@ -769,12 +769,13 @@ item {
                     cinematicProgress = cinematicProgress,
                     onCharacterClick = onCharacterClick,
                     onViewAllCast = onViewAllCast,
+                    totalCount = displayData.characters?.pageInfo?.total,
                 )
             }
                 } else if (isLoadingDetails) {
                     item {
                         Spacer(modifier = Modifier.height(Spacing.section))
-                        DetailRailSkeleton(itemCount = 6, itemWidth = 88.dp, posterAspectRatio = 1f)
+                        DetailRailSkeleton(itemCount = 5, itemWidth = 116.dp)
                     }
                 }
 
@@ -787,6 +788,7 @@ item {
                     cinematicProgress = cinematicProgress,
                     onStaffClick = onStaffClick,
                     onViewAllStaff = onViewAllStaff,
+                    totalCount = displayData.staff?.pageInfo?.total,
                 )
             }
                 } else if (isLoadingDetails) {

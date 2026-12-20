@@ -291,6 +291,8 @@ internal fun AnimeDetailCharactersItem(
     cinematicProgress: Float,
     onCharacterClick: (Int) -> Unit,
     onViewAllCast: () -> Unit,
+    // AniList's total cast size (pageInfo.total); null falls back to the page size.
+    totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
     DetailRail(
@@ -301,6 +303,7 @@ internal fun AnimeDetailCharactersItem(
         itemWidth = 88.dp,
         keyOf = { _, character -> character.id },
         onViewAll = onViewAllCast,
+        count = totalCount,
     ) { _, character ->
         RailAvatarCard(
             imageUrl = character.image?.large,
@@ -317,6 +320,8 @@ internal fun AnimeDetailStaffItem(
     cinematicProgress: Float,
     onStaffClick: (Int) -> Unit,
     onViewAllStaff: () -> Unit,
+    // AniList's total staff size (pageInfo.total); null falls back to the page size.
+    totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
     DetailRail(
@@ -327,6 +332,7 @@ internal fun AnimeDetailStaffItem(
         itemWidth = 88.dp,
         keyOf = { index, _ -> "staff_$index" },
         onViewAll = onViewAllStaff,
+        count = totalCount,
     ) { _, staffEdge ->
         staffEdge.node?.let { staff ->
             RailAvatarCard(

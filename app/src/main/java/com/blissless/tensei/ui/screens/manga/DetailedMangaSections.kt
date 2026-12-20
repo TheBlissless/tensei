@@ -552,6 +552,8 @@ internal fun MangaDetailCharactersItem(
     onViewAllCharacters: () -> Unit,
     characters: List<MangaCharacterNode>,
     intro: Float,
+    // AniList's total character count (pageInfo.total); null falls back to the page size.
+    totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
     DetailRail(
@@ -562,6 +564,7 @@ internal fun MangaDetailCharactersItem(
         itemWidth = 88.dp,
         keyOf = { _, c -> c.id },
         onViewAll = onViewAllCharacters,
+        count = totalCount,
     ) { _, character ->
         RailAvatarCard(
             imageUrl = character.image?.large,
@@ -578,6 +581,8 @@ internal fun MangaDetailStaffItem(
     onViewAllStaff: () -> Unit,
     staff: List<MangaStaffEdge>,
     intro: Float,
+    // AniList's total staff count (pageInfo.total); null falls back to the page size.
+    totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
     DetailRail(
@@ -588,6 +593,7 @@ internal fun MangaDetailStaffItem(
         itemWidth = 88.dp,
         keyOf = { index, _ -> "staff_$index" },
         onViewAll = onViewAllStaff,
+        count = totalCount,
     ) { _, staffEdge ->
         staffEdge.node?.let { staffNode ->
             RailAvatarCard(

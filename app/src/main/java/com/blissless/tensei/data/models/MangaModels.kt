@@ -115,7 +115,10 @@ data class MangaRelation(
 
 @Serializable
 data class MangaStaff(
-    val edges: List<MangaStaffEdge> = emptyList()
+    val edges: List<MangaStaffEdge> = emptyList(),
+    // Total entries in the connection — the detail screen's count pill shows
+    // this total instead of the fetched page's edge count.
+    val pageInfo: ConnectionPageInfo? = null
 )
 
 
@@ -136,7 +139,9 @@ data class MangaStaffNode(
 
 @Serializable
 data class MangaCharacters(
-    val nodes: List<MangaCharacterNode> = emptyList()
+    val nodes: List<MangaCharacterNode> = emptyList(),
+    // Total entries in the connection — see MangaStaff.pageInfo.
+    val pageInfo: ConnectionPageInfo? = null
 )
 
 
@@ -330,7 +335,8 @@ data class MangaDetailRelationNode(
 
 @Serializable
 data class MangaDetailCharacters(
-    val nodes: List<MangaDetailCharacterNode> = emptyList()
+    val nodes: List<MangaDetailCharacterNode> = emptyList(),
+    val pageInfo: ConnectionPageInfo? = null
 )
 
 
@@ -344,7 +350,8 @@ data class MangaDetailCharacterNode(
 
 @Serializable
 data class MangaDetailStaffWrapper(
-    val edges: List<MangaStaffEdge> = emptyList()
+    val edges: List<MangaStaffEdge> = emptyList(),
+    val pageInfo: ConnectionPageInfo? = null
 )
 
 

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -103,6 +104,18 @@ internal fun GeneralSettingsPage(
             SettingsRadioItem(
                 selected = startupScreenState == 1,
                 onClick = { viewModel.setStartupScreen(1) },
+                icon = Icons.Default.SportsEsports,
+                title = stringResource(R.string.settings_startup_games),
+                description = stringResource(R.string.settings_startup_games_desc)
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 54.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f),
+                thickness = 0.5.dp
+            )
+            SettingsRadioItem(
+                selected = startupScreenState == 2,
+                onClick = { viewModel.setStartupScreen(2) },
                 icon = Icons.Default.Home,
                 title = stringResource(R.string.settings_startup_home),
                 description = stringResource(R.string.settings_startup_home_desc)
@@ -113,8 +126,8 @@ internal fun GeneralSettingsPage(
                 thickness = 0.5.dp
             )
             SettingsRadioItem(
-                selected = startupScreenState == 2,
-                onClick = { viewModel.setStartupScreen(2) },
+                selected = startupScreenState == 3,
+                onClick = { viewModel.setStartupScreen(3) },
                 icon = Icons.Default.Explore,
                 title = stringResource(R.string.settings_startup_anime),
                 description = stringResource(R.string.settings_startup_anime_desc)
@@ -125,8 +138,8 @@ internal fun GeneralSettingsPage(
                 thickness = 0.5.dp
             )
             SettingsRadioItem(
-                selected = startupScreenState == 3,
-                onClick = { viewModel.setStartupScreen(3) },
+                selected = startupScreenState == 4,
+                onClick = { viewModel.setStartupScreen(4) },
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 title = stringResource(R.string.settings_startup_manga),
                 description = stringResource(R.string.settings_startup_manga_desc)

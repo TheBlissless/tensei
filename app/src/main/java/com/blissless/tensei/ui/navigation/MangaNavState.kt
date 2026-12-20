@@ -49,6 +49,23 @@ class MangaNavState {
      */
     var overlayRestoreStack by mutableStateOf<List<MangaOverlay>>(emptyList())
 
+    /**
+     * A person or relation overlay ([OverlayState.CharacterDialog],
+     * [OverlayState.StaffDialog], …) that was hidden while a manga opened from
+     * it was pushed onto [detailStack]. Person overlays render above the manga
+     * dialog, so opening a manga from them hides the overlay — this field
+     * keeps it in the back stack. [backFromDetail] restores it when back
+     * returns below the depth it was opened at.
+     */
+    var suspendedPersonOverlay by mutableStateOf<OverlayState?>(null)
+
+    /**
+     * The [detailStack] depth the [suspendedPersonOverlay] was hidden at; the
+     * manga opened from the overlay sits at `depth + 1`. Back is only meant to
+     * return to the overlay while that entry is being popped.
+     */
+    var suspendedPersonOverlayDepth by mutableIntStateOf(0)
+
     /** True when no manga source/extension is configured (drives the redirect dialog). */
     var showNoExtensionDialog by mutableStateOf(false)
 
@@ -61,14 +78,38 @@ class MangaNavState {
     /** The visible (top-of-stack) manga, or null when no detail is open. */
     val currentManga: MangaMedia? get() = detailStack.lastOrNull()
 
-    /** Pushes a manga detail onto the stack and makes it visible. */
+    /**
+     * True when [manga] is already the visible detail and no reader is on top,
+     * i.e. re-opening it would show the exact same screen.
+     */
+    fun isTopDetail(manga: MangaMedia): Boolean =
+        showDetailScreen && !showReader && currentManga?.id == manga.id
+
+    /**
+     * Pushes a manga detail onto the stack and makes it visible.
+     *
+     * Re-opening the manga that is already the top of the stack REPLACES the
+     * entry instead of stacking a duplicate: a duplicate id made back pop an
+     * invisible extra level, and with the detail's fetch effect keyed on the
+     * id (which never re-ran) the re-shown screen stayed blank. The caller
+     * keeps the loaded detail when the top detail is already visible (see
+     * `MainScreen.openMangaDetail`); replacing matters when the detail screen
+     * was hidden (suspended behind an anime detail), where it recomposes and
+     * refetches anyway.
+     */
     fun openDetail(manga: MangaMedia) {
-        detailStack = detailStack + manga
+        val top = detailStack.lastOrNull()
+        if (top != null && top.id == manga.id) {
+            detailStack = detailStack.dropLast(1) + manga
+        } else {
+            detailStack = detailStack + manga
+        }
         showDetailScreen = true
     }
 
-    /** Pops the top manga detail, restoring a suspended "All *" grid if it belongs to the now-top manga. */
-    fun popDetail() {
+    /** Pops the top manga detail, restoring a suspended "All *" grid if it belongs to the now-top manga. Returns false when the stack was already empty. */
+    fun popDetail(): Boolean {
+        if (detailStack.isEmpty()) return false
         val remaining = detailStack.dropLast(1)
         detailStack = remaining
         if (remaining.isEmpty()) {
@@ -76,6 +117,46 @@ class MangaNavState {
             overlayRestoreStack = emptyList()
         } else {
             restoreOverlayIfPending()
+        }
+        return true
+    }
+
+    /** Suspends [overlay] while a manga opened from it is pushed onto the stack. */
+    fun suspendPersonOverlay(overlay: OverlayState) {
+        suspendedPersonOverlay = overlay
+        suspendedPersonOverlayDepth = detailStack.size
+    }
+
+    /**
+     * Handles a back press on the top manga detail, honouring a suspended
+     * person overlay (see [suspendedPersonOverlay]):
+     *
+     *  - the overlay's own manga is still the visible detail (the user
+     *    re-opened it from the overlay) — restore the overlay WITHOUT
+     *    popping, keeping the detail and its loaded data underneath;
+     *  - back returns to the depth the overlay was opened above — pop the
+     *    manga opened from the overlay and reveal the overlay with it;
+     *  - a deeper manga is on top — plain pop; the overlay stays suspended
+     *    until back reaches its depth;
+     *  - no suspension — a plain one-level pop.
+     */
+    fun backFromDetail(): DetailBackResult {
+        val overlay = suspendedPersonOverlay
+            ?: return DetailBackResult(popped = popDetail(), restoreOverlay = null)
+        return when (detailStack.size) {
+            suspendedPersonOverlayDepth -> {
+                suspendedPersonOverlay = null
+                // Nothing was pushed when this overlay opened, so the "All *" grid
+                // suspended alongside it never gets its pop-triggered restore —
+                // bring it back here, together with the person overlay.
+                restoreOverlayIfPending()
+                DetailBackResult(popped = false, restoreOverlay = overlay)
+            }
+            suspendedPersonOverlayDepth + 1 -> {
+                suspendedPersonOverlay = null
+                DetailBackResult(popped = popDetail(), restoreOverlay = overlay)
+            }
+            else -> DetailBackResult(popped = popDetail(), restoreOverlay = null)
         }
     }
 
@@ -86,6 +167,7 @@ class MangaNavState {
         showReader = false
         overlay = MangaOverlay.None
         overlayRestoreStack = emptyList()
+        suspendedPersonOverlay = null
     }
 
     /** Restores the top suspended "All *" grid when back returns to its owning manga. */
@@ -98,3 +180,9 @@ class MangaNavState {
         }
     }
 }
+
+/** Outcome of a back press on the top manga detail: whether a level was popped and which person overlay to restore. */
+data class DetailBackResult(
+    val popped: Boolean,
+    val restoreOverlay: OverlayState?,
+)

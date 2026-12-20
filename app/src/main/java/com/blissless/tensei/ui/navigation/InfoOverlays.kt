@@ -30,12 +30,13 @@ import kotlinx.coroutines.launch
  * Shared handler for the media ("Anime roles" / "Manga roles") entries on the
  * character and staff screens: opens an anime detail overlay for anime
  * formats, or a manga detail for manga formats.
+ *
+ * Manga opens go through [openMangaSuspended], which hides the current
+ * overlay but keeps it in the back stack — back from the manga detail returns
+ * to the character/staff page instead of skipping it.
  */
 private fun openMedia(
-    viewModel: MainViewModel,
-    setOverlayState: (OverlayState) -> Unit,
-    openMangaDetail: (MangaMedia) -> Unit,
-    setMangaAutoShowChapters: (Boolean) -> Unit,
+    openMangaSuspended: (MangaMedia) -> Unit,
     openAsAnime: (mediaId: Int) -> Unit,
     mediaId: Int,
     format: String?,
@@ -43,9 +44,7 @@ private fun openMedia(
     if (format != null && !isMangaFormat(format)) {
         openAsAnime(mediaId)
     } else {
-        setOverlayState(OverlayState.None)
-        openMangaDetail(MangaMedia(id = mediaId, title = "", cover = ""))
-        setMangaAutoShowChapters(false)
+        openMangaSuspended(MangaMedia(id = mediaId, title = "", cover = ""))
     }
 }
 
@@ -56,8 +55,7 @@ fun CharacterOverlay(
     viewModel: MainViewModel,
     setOverlayState: (OverlayState) -> Unit,
     onNavigateBack: () -> Unit,
-    openMangaDetail: (MangaMedia) -> Unit,
-    setMangaAutoShowChapters: (Boolean) -> Unit,
+    openMangaSuspended: (MangaMedia) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,7 +70,7 @@ fun CharacterOverlay(
         onNavigateBack = onNavigateBack,
         onMediaClick = { mediaId, format ->
             openMedia(
-                viewModel, setOverlayState, openMangaDetail, setMangaAutoShowChapters,
+                openMangaSuspended,
                 openAsAnime = { id ->
                     scope.launch {
                         val newAnime = fetchAnimeForOverlay(viewModel, id)
@@ -120,8 +118,7 @@ fun StaffOverlay(
     viewModel: MainViewModel,
     setOverlayState: (OverlayState) -> Unit,
     onNavigateBack: () -> Unit,
-    openMangaDetail: (MangaMedia) -> Unit,
-    setMangaAutoShowChapters: (Boolean) -> Unit,
+    openMangaSuspended: (MangaMedia) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -136,7 +133,7 @@ fun StaffOverlay(
         onNavigateBack = onNavigateBack,
         onMediaClick = { mediaId, format ->
             openMedia(
-                viewModel, setOverlayState, openMangaDetail, setMangaAutoShowChapters,
+                openMangaSuspended,
                 openAsAnime = { id ->
                     scope.launch {
                         val newAnime = fetchAnimeForOverlay(viewModel, id)
@@ -247,8 +244,7 @@ fun AllRelationsOverlay(
     preferEnglishTitles: Boolean,
     setOverlayState: (OverlayState) -> Unit,
     onNavigateBack: () -> Unit,
-    openMangaDetail: (MangaMedia) -> Unit,
-    setMangaAutoShowChapters: (Boolean) -> Unit,
+    openMangaSuspended: (MangaMedia) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -281,8 +277,8 @@ fun AllRelationsOverlay(
                     }
                 }
             } else {
-                setOverlayState(OverlayState.None)
-                openMangaDetail(
+                // Suspends the grid so back from the manga detail returns to it.
+                openMangaSuspended(
                     MangaMedia(
                         id = relation.id,
                         title = relation.title,
@@ -291,7 +287,6 @@ fun AllRelationsOverlay(
                         format = relation.format
                     )
                 )
-                setMangaAutoShowChapters(false)
             }
         }
     )
@@ -305,8 +300,7 @@ fun AllRecommendationsOverlay(
     preferEnglishTitles: Boolean,
     setOverlayState: (OverlayState) -> Unit,
     onNavigateBack: () -> Unit,
-    openMangaDetail: (MangaMedia) -> Unit,
-    setMangaAutoShowChapters: (Boolean) -> Unit,
+    openMangaSuspended: (MangaMedia) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -323,8 +317,8 @@ fun AllRecommendationsOverlay(
         onNavigateBack = onNavigateBack,
         onRecommendationClick = { rec ->
             if (isMangaFormat(rec.format)) {
-                setOverlayState(OverlayState.None)
-                openMangaDetail(
+                // Suspends the grid so back from the manga detail returns to it.
+                openMangaSuspended(
                     MangaMedia(
                         id = rec.id,
                         title = rec.title,
@@ -334,7 +328,6 @@ fun AllRecommendationsOverlay(
                         format = rec.format
                     )
                 )
-                setMangaAutoShowChapters(false)
             } else {
                 scope.launch {
                     val newAnime = fetchAnimeForOverlay(viewModel, rec.id)

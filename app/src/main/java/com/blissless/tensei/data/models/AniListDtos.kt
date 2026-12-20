@@ -521,7 +521,10 @@ data class AnimeRecommendationNode(
 
 @Serializable
 data class DetailedAnimeCharacters(
-    val nodes: List<DetailedAnimeCharacterNode> = emptyList()
+    val nodes: List<DetailedAnimeCharacterNode> = emptyList(),
+    // Total entries in the connection (AniList caps the returned page; the
+    // count pill on the detail screen shows this total, not nodes.size).
+    val pageInfo: ConnectionPageInfo? = null
 )
 
 
@@ -542,7 +545,9 @@ data class DetailedCharacterName(
 
 @Serializable
 data class DetailedAnimeStaff(
-    val edges: List<DetailedAnimeStaffEdge> = emptyList()
+    val edges: List<DetailedAnimeStaffEdge> = emptyList(),
+    // Total entries in the connection — see DetailedAnimeCharacters.pageInfo.
+    val pageInfo: ConnectionPageInfo? = null
 )
 
 
@@ -558,6 +563,17 @@ data class DetailedAnimeStaffNode(
     val id: Int,
     val name: DetailedCharacterName? = null,
     val image: MediaCoverImage? = null
+)
+
+
+/**
+ * `pageInfo` of an AniList connection. Only [total] is requested — the number
+ * of all cast / staff entries a media has, which can far exceed the
+ * connection page the detail query fetches.
+ */
+@Serializable
+data class ConnectionPageInfo(
+    val total: Int? = null
 )
 
 

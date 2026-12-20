@@ -426,13 +426,17 @@ internal fun <T> DetailRail(
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
     onViewAll: (() -> Unit)? = null,
+    // Overrides the header's count pill. Cast/staff rails pass AniList's
+    // pageInfo.total here — the fetched page is capped, so items.size (max 25)
+    // understated the real number.
+    count: Int? = null,
     itemContent: @Composable (Int, T) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         TenseiSectionHeader(
             title = title,
             subtitle = subtitle,
-            count = items.size,
+            count = count ?: items.size,
             accent = accent,
             onClick = onViewAll,
         )

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Minigames hub tab (floating pill navbar) -->
+    <string name="games_title">Games</string>
+    <string name="games_subtitle">Anime minigames</string>
+    <string name="games_section_play">Play</string>
+    <string name="games_section_play_hint">Quick anime &amp; manga minigames — pick one to start</string>
+    <string name="games_higher_lower">Anime Higher or Lower</string>
+    <string name="games_higher_lower_desc">Guess which anime is rated higher and build your streak.</string>
+    <string name="games_guess_opening">Guess the Anime Opening</string>
+    <string name="games_guess_opening_desc">Listen to an opening song and pick the anime it belongs to.</string>
+    <string name="games_quiz">Anime Quiz</string>
+    <string name="games_quiz_desc">Multiple-choice questions about anime, manga and characters.</string>
+    <!-- *_title / *_hero variants referenced by the GamesScreen hub layout -->
+    <string name="games_higher_lower_title">Anime Higher or Lower</string>
+    <string name="games_guess_opening_title">Guess the Anime Opening</string>
+    <string name="games_quiz_title">Anime Quiz</string>
+    <string name="games_hero_title">Anime minigames</string>
+    <string name="games_hero_body">Quick anime &amp; manga minigames — pick one to start</string>
+    <string name="games_coming_soon">Coming soon</string>
+    <string name="games_coming_soon_body">This minigame is still being worked on and will arrive in a future update of Tensei.</string>
+    <string name="games_close">Close</string>
+    <string name="games_back">Back</string>
+    <string name="games_more_coming">More games are on the way</string>
+    <string name="games_more_coming_desc">New minigames arrive with future updates.</string>
+</resources>

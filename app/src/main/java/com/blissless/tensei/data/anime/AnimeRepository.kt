@@ -804,7 +804,11 @@ class AnimeRepository(
                     endDate { year month day }
                     nextAiringEpisode { episode airingAt }
                     isAdult
-                    characters(perPage: 10) {
+                    // perPage caps the fetched page; pageInfo.total carries the real
+                    // cast/staff size so the detail screen's count pill is not limited
+                    // to the fetched page.
+                    characters(perPage: 25) {
+                        pageInfo { total }
                         nodes {
                             id
                             name { full }
@@ -815,7 +819,8 @@ class AnimeRepository(
                         id
                         site
                     }
-                    staff(perPage: 10) {
+                    staff(perPage: 25) {
+                        pageInfo { total }
                         edges {
                             node {
                                 id
