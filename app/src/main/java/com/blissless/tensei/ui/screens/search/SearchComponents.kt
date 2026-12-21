@@ -127,7 +127,7 @@ internal fun SearchHeader(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(end = Spacing.gutter, bottom = Spacing.sm),
+            .padding(start = Spacing.gutter, end = Spacing.gutter, bottom = Spacing.sm),
         // Top alignment: the search bar and randomizer are aligned as a pair.
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
