@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.BackButtonSize
+import com.blissless.tensei.ui.components.BackButtonTopOffset
 import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.components.backButtonPosition
 import com.blissless.tensei.ui.components.rememberSwipeToClose
@@ -265,15 +266,14 @@ fun StatusListScreen(
             // Header row: the list's status colour gets its own tinted icon tile,
             // mirroring the icon-tile language of the Home status chips. The
             // rating toggle + sort stay on the right, unchanged in behaviour.
-            // The row starts after the back button, which floats at the
-            // app-wide position.
+            // The row starts after the back button and uses the same top offset.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         start = Spacing.lg + BackButtonSize + Spacing.md,
                         end = Spacing.xs,
-                        top = Spacing.md,
+                        top = BackButtonTopOffset,
                         bottom = Spacing.sm
                     ),
                 verticalAlignment = Alignment.CenterVertically

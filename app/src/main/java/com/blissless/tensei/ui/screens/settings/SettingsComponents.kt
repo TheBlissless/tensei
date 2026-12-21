@@ -84,7 +84,6 @@ internal data class SettingsGroup(
 @Composable
 internal fun SettingsLandingPage(
     groups: List<SettingsGroup>,
-    appIcon: String = "default",
     onBack: () -> Unit,
     onGroupClick: (String) -> Unit
 ) {
@@ -100,13 +99,6 @@ internal fun SettingsLandingPage(
         SettingsHeaderBar(
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             onBack = onBack,
-            leading = {
-                TenseiImage(
-                    model = appIconDrawable(appIcon),
-                    contentDescription = stringResource(R.string.settings_a11y_app),
-                    modifier = Modifier.size(40.dp).clip(CircleShape)
-                )
-            },
             title = {
                 Column {
                     Text(

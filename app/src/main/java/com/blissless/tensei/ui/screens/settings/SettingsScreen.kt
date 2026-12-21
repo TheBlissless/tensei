@@ -83,7 +83,6 @@ fun SettingsScreen(
         if (targetGroup == null) {
             SettingsLandingPage(
                 groups = groups,
-                appIcon = appIcon,
                 onBack = onBack,
                 onGroupClick = { selectedGroup = it }
             )

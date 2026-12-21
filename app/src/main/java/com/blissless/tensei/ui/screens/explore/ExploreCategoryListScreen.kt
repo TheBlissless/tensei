@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.blissless.tensei.R
 import com.blissless.tensei.ui.components.BackButtonSize
+import com.blissless.tensei.ui.components.BackButtonTopOffset
 import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.components.backButtonPosition
 import com.blissless.tensei.ui.components.rememberSwipeToClose
@@ -183,14 +184,14 @@ fun ExploreCategoryListScreen(
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             // Header row: tinted icon tile + title/count, mirroring the status
             // list header so every pushed list screen reads the same. It starts
-            // after the back button, which floats at the app-wide position.
+            // after the back button and uses the same top offset.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
                         start = Spacing.lg + BackButtonSize + Spacing.md,
                         end = Spacing.xs,
-                        top = Spacing.md,
+                        top = BackButtonTopOffset,
                         bottom = Spacing.sm
                     ),
                 verticalAlignment = Alignment.CenterVertically

@@ -96,10 +96,7 @@ internal fun detailBackdropScrim(pageBackground: Color): Brush = Brush.verticalG
 )
 
 /**
- * A frosted-glass circular icon button used on the detail top bar.
- *
- * Same language as the player's and reader's floating chrome (dark scrim +
- * light rim), so the detail screens match the rest of the app's overlay style.
+ * A plain top-bar icon button used on detail screens (no background/rim).
  */
 @Composable
 internal fun DetailGlassIconButton(
@@ -111,14 +108,7 @@ internal fun DetailGlassIconButton(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(GlassScrim, CircleShape)
-            .border(
-                border = BorderStroke(1.dp, GlassRim),
-                shape = CircleShape,
-            ),
+        modifier = modifier.size(size),
     ) {
         Icon(
             imageVector = icon,

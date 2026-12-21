@@ -178,7 +178,6 @@ fun CharacterScreen(
                                     .padding(top = statusBarsPadding.calculateTopPadding() + 8.dp, end = 16.dp)
                                     .align(Alignment.TopEnd)
                                     .size(40.dp)
-                                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                                     .zIndex(10f)
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = stringResource(R.string.lists_share), tint = Color.White, modifier = Modifier.size(24.dp))

@@ -30,20 +30,19 @@ import com.blissless.tensei.ui.theme.Spacing
 /**
  * Distance between the top of the status bar and the top edge of every back button.
  */
-private val BackButtonTopOffset: Dp = 8.dp
+internal val BackButtonTopOffset: Dp = 8.dp
 
 /** Side and corner radius of every back button. */
 val BackButtonSize: Dp = 40.dp
 
 /**
  * The one back button of the app. Every screen that can be left draws this button,
- * at the same place and in the same size: 40dp round, its top edge [BackButtonTopOffset]
+ * at the same place and in the same size: 40dp, its top edge [BackButtonTopOffset]
  * below the status bar and its start edge [Spacing.lg] from the screen's start side
  * (see [backButtonPosition] / [backButtonInset]).
  *
- * @param onDark true when the button floats over imagery or video: the dark glass
- *   look with a white arrow. False on themed surfaces: a tonal circle instead, so
- *   the arrow keeps its contrast on a light background.
+ * @param onDark true when the button floats over imagery or video: white icon.
+ *   False on themed surfaces: theme on-surface color.
  */
 @Composable
 fun TenseiBackButton(
@@ -53,25 +52,10 @@ fun TenseiBackButton(
     contentDescription: String = stringResource(R.string.common_back),
     onDark: Boolean = true,
 ) {
-    val containerColor: Color
-    val contentColor: Color
-    val rim: BorderStroke?
-    if (onDark) {
-        containerColor = GlassScrim
-        contentColor = Color.White
-        rim = BorderStroke(1.dp, GlassRim)
-    } else {
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        rim = null
-    }
+    val contentColor = if (onDark) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     IconButton(
         onClick = onClick,
-        modifier = modifier
-            .size(BackButtonSize)
-            .clip(CircleShape)
-            .background(containerColor, CircleShape)
-            .then(if (rim != null) Modifier.border(rim, CircleShape) else Modifier),
+        modifier = modifier.size(BackButtonSize),
     ) {
         Icon(
             imageVector = icon,
