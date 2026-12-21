@@ -1,7 +1,6 @@
 package com.blissless.tensei.ui.screens.player
 
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -120,7 +119,6 @@ fun SubtitleSettingsDialog(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onDismiss)
     Box(
         modifier = modifier.fillMaxSize().background(Color.Black)
     ) {

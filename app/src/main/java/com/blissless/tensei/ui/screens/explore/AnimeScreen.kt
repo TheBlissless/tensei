@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -280,7 +281,7 @@ fun AnimeScreen(
             currentProgress = animeProgress,
             isFavorite = isAnimeFavorite,
             initialCardBounds = currentCardBounds,
-            onDismiss = {
+            onNavigateBack = {
                 currentCardBounds = null
                 if (firstAnime != null && selectedAnime?.id != firstAnime?.id) {
                     selectedAnime = firstAnime
@@ -290,7 +291,7 @@ fun AnimeScreen(
                     onClearAnimeStack()
                 }
             },
-            onSwipeToClose = {
+            onDismiss = {
                 currentCardBounds = null
                 showDialog = false
                 onClearAnimeStack()
@@ -577,7 +578,7 @@ fun AnimeScreen(
 
     // Refresh data when screen becomes visible. Mirrors the manga explore backoff: a
     // failed fetch sets exploreTimedOut, so repeated tab visits can't hammer a down API.
-    var exploreTimedOut by remember { mutableStateOf(false) }
+    var exploreTimedOut by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isVisible, exploreTimedOut) {
         if (isVisible && !hasAnyExploreData && !isLoading && !exploreTimedOut) {
             viewModel.forceRefreshExplore()

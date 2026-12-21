@@ -134,29 +134,22 @@ internal fun DetailGlassIconButton(
 internal fun DetailLoadingPill(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = Radius.chipShape,
+        shape = CircleShape,
         color = Color.Black.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, GlassRim),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.padding(10.dp),
+            contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
                 color = Color.White,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "···",
-                style = TenseiType.badge,
-                color = Color.White.copy(alpha = 0.9f),
             )
         }
     }
 }
-
 /** One cell of the flat stat strip: big value over a small uppercase label. */
 internal data class DetailStat(
     val value: String,

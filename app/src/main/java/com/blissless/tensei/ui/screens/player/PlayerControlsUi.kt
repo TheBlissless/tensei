@@ -81,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.data.models.EpisodeTimestamps
 import com.blissless.tensei.data.models.ServerInfo
 import com.blissless.tensei.data.models.SubtitleProfileData
@@ -208,7 +209,15 @@ fun BoxScope.PlayerControlsUi(
                         .fillMaxWidth()
                         .background(Brush.verticalGradient(colors = listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)))
                         .pointerInput(Unit) { observeControlsPress(s) }
-                        .padding(if (isCompact) 4.dp else 16.dp)
+                        // Fullscreen: 16dp from the sides and 8dp from the top, so the back
+                        // button sits at the app-wide position. The minimized player keeps
+                        // its tighter 4dp inset.
+                        .padding(
+                            start = if (isCompact) 4.dp else 16.dp,
+                            end = if (isCompact) 4.dp else 16.dp,
+                            top = if (isCompact) 4.dp else 8.dp,
+                            bottom = if (isCompact) 4.dp else 16.dp,
+                        )
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -219,20 +228,22 @@ fun BoxScope.PlayerControlsUi(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = if (isCompact) Modifier else Modifier.weight(1f)
                         ) {
-                            IconButton(
-                                onClick = {
-                                    // Back is fully owned by the host: in fullscreen it
-                                    // leaves fullscreen (returning to the episode list),
-                                    // in the minimized player it closes the player.
-                                    onBackClick?.invoke()
-                                },
-                                modifier = Modifier.size(if (isCompact) 32.dp else 40.dp)
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                            if (isCompact) {
+                                IconButton(onClick = { onBackClick?.invoke() }, modifier = Modifier.size(32.dp)) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.player_back),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            } else {
+                                // Back is fully owned by the host (see PlayerHost.backFromPlayer):
+                                // in fullscreen it leaves fullscreen (returning to the episode
+                                // list), in the minimized player it closes the player.
+                                TenseiBackButton(
+                                    onClick = { onBackClick?.invoke() },
                                     contentDescription = stringResource(R.string.player_back),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(if (isCompact) 20.dp else 24.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(4.dp))

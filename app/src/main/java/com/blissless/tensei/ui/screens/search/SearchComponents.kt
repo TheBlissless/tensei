@@ -127,22 +127,20 @@ internal fun SearchHeader(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(end = Spacing.gutter, bottom = Spacing.sm),
+        // Top alignment: the search bar and randomizer are aligned as a pair.
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        // Search field keeps navigation, text, clear and speech-to-text inside it.
-        // The randomizer lives as a separate button to the right of the bar.
+        // Back button + search field are combined into one bar (YouTube-style).
         Surface(
-            modifier = Modifier.weight(1f).height(52.dp),
-            // YouTube Music uses a fully rounded search field, not the app's
-            // standard 12dp control radius.
+            modifier = Modifier.weight(1f).padding(top = 2.dp).height(52.dp),
             shape = RoundedCornerShape(percent = 50),
             color = searchContainerColor(isOled),
             border = BorderStroke(1.dp, rimColor),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(start = 2.dp, end = 4.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
@@ -156,7 +154,6 @@ internal fun SearchHeader(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.width(2.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -212,7 +209,7 @@ internal fun SearchHeader(
         // Separate randomizer action to the right of the search bar.
         // Same 52dp height as the search bar so the two controls align as a pair.
         Surface(
-            modifier = Modifier.size(52.dp),
+            modifier = Modifier.padding(top = 2.dp).size(52.dp),
             shape = CircleShape,
             color = searchContainerColor(isOled),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),

@@ -9,7 +9,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +31,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
@@ -51,7 +49,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,7 +69,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.BackButtonSize
+import com.blissless.tensei.ui.components.TenseiBackButton
+import com.blissless.tensei.ui.components.backButtonPosition
+import com.blissless.tensei.ui.components.rememberSwipeToClose
+import com.blissless.tensei.ui.components.swipeToClose
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
@@ -131,14 +134,10 @@ fun StatusListScreen(
     val iconTint = HomeStatusColors.getColor(listType)
     val focusManager = LocalFocusManager.current
 
-    BackHandler(onBack = onBackClick)
-
-    var offsetY by remember { mutableFloatStateOf(0f) }
-    val animatedOffset by animateFloatAsState(
-        targetValue = offsetY,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
-        label = "offsetY"
-    )
+    // Swipe down to close (the shared implementation, ui/components/SwipeToClose.kt).
+    // Android back and the toolbar button run the same close animation.
+    val swipeToClose = rememberSwipeToClose(onClose = onDismiss)
+    BackHandler(onBack = { swipeToClose.close(onBackClick) })
 
     var selectedSort by remember { mutableStateOf(SortOption.LAST_UPDATED) }
     var showSortSheet by remember { mutableStateOf(false) }
@@ -233,51 +232,52 @@ fun StatusListScreen(
         LazyGridState()
     }
     val scope = rememberCoroutineScope()
+    val isGridAtTop by remember(gridState) {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+        }
+    }
     val scrollToTop = {
         scope.launch { gridState.animateScrollToItem(0) }
     }
 
     Box(
         modifier = Modifier
+            .swipeToClose(swipeToClose, isContentAtTop = { isGridAtTop })
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .graphicsLayer {
-                translationY = animatedOffset
-            }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        if (offsetY > 150f) {
-                            onDismiss()
-                        }
-                        offsetY = 0f
-                    },
-                    onVerticalDrag = { _, dragAmount ->
-                        offsetY = (offsetY + dragAmount).coerceAtLeast(0f)
-                    }
-                )
-            }
             .pointerInput(Unit) {
                 detectTapGestures { focusManager.clearFocus() }
             }
     ) {
+        // The shared back button, at the same place as on every other screen.
+        TenseiBackButton(
+            onClick = { swipeToClose.close(onBackClick) },
+            onDark = false,
+            contentDescription = stringResource(R.string.lists_back),
+            modifier = Modifier
+                .backButtonPosition()
+                .align(Alignment.TopStart)
+                .zIndex(1f),
+        )
+
         Column(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
             // Header row: the list's status colour gets its own tinted icon tile,
             // mirroring the icon-tile language of the Home status chips. The
             // rating toggle + sort stay on the right, unchanged in behaviour.
+            // The row starts after the back button, which floats at the
+            // app-wide position.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+                    .padding(
+                        start = Spacing.lg + BackButtonSize + Spacing.md,
+                        end = Spacing.xs,
+                        top = Spacing.md,
+                        bottom = Spacing.sm
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.lists_back),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
                 Box(
                     modifier = Modifier
                         .size(38.dp)

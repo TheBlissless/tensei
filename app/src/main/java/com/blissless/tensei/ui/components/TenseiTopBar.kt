@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,11 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.blissless.tensei.R
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
@@ -50,8 +47,10 @@ import com.blissless.tensei.ui.theme.TenseiType
  *
  * @param title primary line
  * @param subtitle optional second line (count, breadcrumb, status)
- * @param leadingIcon 24dp icon rendered inside a 40dp touch target
- * @param onLeadingClick back/close behaviour; omit to hide the affordance
+ * @param leadingIcon icon of the leading button — the app-wide [TenseiBackButton],
+ *   drawn at the standard back-button position (16dp from the start, vertically
+ *   centred in the 56dp bar, i.e. 8dp below the status bar)
+ * @param onLeadingClick back behaviour; omit to hide the affordance
  * @param actions trailing icon buttons
  * @param scrim when true, fades artwork into a translucent bar (used over carousels)
  */
@@ -93,24 +92,18 @@ fun TenseiTopBar(
                 .fillMaxWidth()
                 .padding(top = topInset)
                 .height(Sizes.topBarHeight)
-                .padding(horizontal = Spacing.sm),
+                .padding(start = Spacing.lg, end = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leadingIcon != null && onLeadingClick != null) {
-                IconButton(
+                TenseiBackButton(
                     onClick = onLeadingClick,
-                    modifier = Modifier.size(Sizes.iconButton),
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = contentColor,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Spacer(Modifier.width(Spacing.xs))
-            } else {
+                    icon = leadingIcon,
+                    onDark = scrim,
+                )
                 Spacer(Modifier.width(Spacing.sm))
+            } else {
+                Spacer(Modifier.width(0.dp))
             }
 
             Column(modifier = Modifier.weight(1f)) {

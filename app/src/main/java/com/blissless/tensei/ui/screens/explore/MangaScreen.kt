@@ -47,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -232,7 +233,7 @@ fun MangaScreen(
     val hasAnyMangaData = mangaExploreSections.values.any { it.isNotEmpty() }
 
     // Manga explore load cycle: show a loading screen until data arrives or the fetch concludes.
-    var mangaTimedOut by remember { mutableStateOf(false) }
+    var mangaTimedOut by rememberSaveable { mutableStateOf(false) }
 
     // Whole-screen skeleton: show it immediately on first open (before any fetch has
     // started) and keep it until the fetch returns anything or the fetch cycle concludes.

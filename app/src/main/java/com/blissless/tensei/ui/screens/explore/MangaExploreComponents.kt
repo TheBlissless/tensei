@@ -301,9 +301,14 @@ internal fun MangaFeaturedCarousel(
     if (mangaList.isEmpty()) return
 
     val actualCount = mangaList.size
+    // Endless pager: the page index is unbounded and every page maps onto an item with
+    // `page % actualCount`, so there is no last page to stop at (the old `count * 200`
+    // range ran out after a long auto-scroll session). The start page is a multiple of
+    // the item count near the middle of the range, so the first page shows item 0 and
+    // there are about a billion pages in either direction.
     val pagerState = rememberPagerState(
-        initialPage = actualCount * 100,
-        pageCount = { actualCount * 200 }
+        initialPage = (Int.MAX_VALUE / 2 / actualCount) * actualCount,
+        pageCount = { Int.MAX_VALUE }
     )
 
     val context = LocalContext.current

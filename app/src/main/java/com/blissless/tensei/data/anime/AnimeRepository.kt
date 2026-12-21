@@ -84,6 +84,15 @@ internal val authCacheDuration get() = graphQLClient.getConfig().userDataCacheDu
  */
 internal const val PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS = 2_500L
 
+/**
+ * Same limit for the requests behind a detail page the user just opened. These are
+ * "priority" requests: they may use the reserve that bulk queries leave unused, and
+ * when even that is spent (right after a real 429) they wait a little longer than a
+ * background query before handing the screen to the MAL fallback — a detail page that
+ * silently switches source is far more noticeable than a short spinner.
+ */
+internal const val DETAIL_QUERY_MAX_RATE_LIMIT_WAIT_MS = 20_000L
+
 class AnimeRepository(
     internal val userPreferences: UserPreferences,
     internal val cacheManager: CacheManager
@@ -130,7 +139,18 @@ class AnimeRepository(
         return result.data
     }
 
-    suspend fun publicGraphqlRequest(query: String, variables: Map<String, Any?>): String? {
+    /**
+     * @param priority true for a request the user is waiting in front of (a detail page):
+     *   it may spend the limiter's reserve budget and waits longer before giving up.
+     * @param maxRateLimitWaitMs longest rate-limit wait before the request gives up and
+     *   the caller's fallback takes over.
+     */
+    suspend fun publicGraphqlRequest(
+        query: String,
+        variables: Map<String, Any?>,
+        priority: Boolean = false,
+        maxRateLimitWaitMs: Long? = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS
+    ): String? {
         val result = graphQLClient.execute(
             query = query,
             variables = variables,
@@ -141,7 +161,8 @@ class AnimeRepository(
             // Fail fast when rate limited: the search/detail/explore/schedule callers
             // all have MAL fallbacks - hand over to them instead of waiting out the
             // block window with a spinner.
-            maxRateLimitWaitMs = PUBLIC_QUERY_MAX_RATE_LIMIT_WAIT_MS,
+            maxRateLimitWaitMs = maxRateLimitWaitMs,
+            priority = priority,
             parser = { it }
         )
 
@@ -702,7 +723,12 @@ class AnimeRepository(
             }
         """.trimIndent()
 
-        return publicGraphqlRequest(query, mapOf("malId" to malId))?.let {
+        return publicGraphqlRequest(
+            query,
+            mapOf("malId" to malId),
+            priority = true,
+            maxRateLimitWaitMs = DETAIL_QUERY_MAX_RATE_LIMIT_WAIT_MS
+        )?.let {
             try {
                 val data = json.decodeFromString<ExploreResponse>(it)
                 data.data.Page.media.firstOrNull()
@@ -804,9 +830,9 @@ class AnimeRepository(
                     endDate { year month day }
                     nextAiringEpisode { episode airingAt }
                     isAdult
-                    // perPage caps the fetched page; pageInfo.total carries the real
-                    // cast/staff size so the detail screen's count pill is not limited
-                    // to the fetched page.
+                    # perPage caps the fetched page; pageInfo.total carries the real
+                    # cast/staff size so the detail screen's count pill is not limited
+                    # to the fetched page.
                     characters(perPage: 25) {
                         pageInfo { total }
                         nodes {
@@ -865,11 +891,17 @@ class AnimeRepository(
             }
         """.trimIndent()
 
-        // A rate limit hands over to the MAL fallback quickly (see publicGraphqlRequest);
-        // a slow answer is waited for.
-        val response = publicGraphqlRequest(query, mapOf("id" to animeId))
+        // The user is waiting in front of this page: send it as a priority request so a
+        // burst of background queries cannot push it onto the MAL fallback, and only hand
+        // over to MAL when AniList really cannot answer (see publicGraphqlRequest).
+        val response = publicGraphqlRequest(
+            query,
+            mapOf("id" to animeId),
+            priority = true,
+            maxRateLimitWaitMs = DETAIL_QUERY_MAX_RATE_LIMIT_WAIT_MS
+        )
         if (response == null) {
-            Log.w("AnimeDetailDebug", "fetchDetailedAnime failed for id=$animeId (fast-fail to MAL fallback)")
+            Log.w("AnimeDetailDebug", "fetchDetailedAnime failed for id=$animeId (handing over to MAL fallback)")
             return null
         }
         return response.let { body ->
@@ -909,7 +941,12 @@ class AnimeRepository(
             }
         """.trimIndent()
 
-        return publicGraphqlRequest(query, mapOf("id" to animeId))?.let {
+        return publicGraphqlRequest(
+            query,
+            mapOf("id" to animeId),
+            priority = true,
+            maxRateLimitWaitMs = DETAIL_QUERY_MAX_RATE_LIMIT_WAIT_MS
+        )?.let {
             try {
                 json.decodeFromString<AnimeRelationsResponse>(it).data.Media
             } catch (e: Exception) { ErrorHandler.report("AnimeRepository", "operation failed, returning null", e); null }

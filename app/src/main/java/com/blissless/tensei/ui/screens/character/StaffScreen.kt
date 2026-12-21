@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +61,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiBackButton
+import com.blissless.tensei.ui.components.backButtonPosition
 import com.blissless.tensei.data.models.StaffData
 import com.blissless.tensei.ui.components.CountPill
 import com.blissless.tensei.ui.components.TenseiImage
@@ -159,22 +159,14 @@ fun StaffScreen(
                                         )
                                     )
                             )
-                            IconButton(
-                                onClick = { if (stackDepth > 2) onDismiss() else onNavigateBack() },
+                            TenseiBackButton(
+                                // Same action as Android back (the dialog's onNavigateBack).
+                                onClick = onNavigateBack,
                                 modifier = Modifier
-                                    .padding(top = statusBarsPadding.calculateTopPadding() + 8.dp, start = 16.dp)
+                                    .backButtonPosition()
                                     .align(Alignment.TopStart)
-                                    .size(40.dp)
-                                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                                    .zIndex(10f)
-                            ) {
-                                Icon(
-                                    if (stackDepth > 2) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = if (stackDepth > 2) "Close" else "Back",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                                    .zIndex(10f),
+                            )
                             IconButton(
                                 onClick = {
                                     val shareText = buildString {

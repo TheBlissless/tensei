@@ -1,13 +1,9 @@
 package com.blissless.tensei.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.MangaMedia
@@ -28,12 +24,14 @@ import com.blissless.tensei.viewmodel.MainViewModel
  *  - page 3 — [AnimeScreen] (explore)
  *  - page 4 — [MangaScreen] (explore)
  *
- * Every page is kept in the composition while another tab is selected (hidden
- * via [TabPageSlot]) so each screen stays in navigation — its scroll
- * position, selections and loaded sections survive switching tabs, instead of
- * being rebuilt from scratch like the previous `when (currentPage)` switch
- * did. Inactive pages receive `isVisible = false`, which the screens already
- * use to pause refresh loops and carousel auto-scroll.
+ * Only the selected page is composed. The previous implementation kept all five
+ * screens in the composition (laid out at zero size) so their state survived a tab
+ * switch; that cost the memory and the running effects of four hidden screens.
+ * Each page is now wrapped in a [androidx.compose.runtime.saveable.SaveableStateProvider]
+ * instead: the scroll positions and `rememberSaveable` state of a page are stored when
+ * the tab is left and restored when it returns, while the screen itself is disposed.
+ * Everything that must outlive that (loaded data, sources, selections owned by the
+ * screen) already lives in [MainViewModel].
  */
 @Composable
 fun TabPages(
@@ -82,10 +80,11 @@ fun TabPages(
     onSetScheduleDialogOpen: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val pageStates = rememberSaveableStateHolder()
     val favoriteIds = if (viewModel.loginProvider.collectAsState().value == LoginProvider.MAL) malFavoriteIds else aniListFavoriteIds
 
     // ─── Page 0: airing schedule ─────────────────────────────────────────
-    TabPageSlot(visible = currentPage == 0) {
+    if (currentPage == 0) pageStates.SaveableStateProvider(key = "tab_schedule") {
         ScheduleScreen(
             viewModel = viewModel,
             isOled = isOled,
@@ -109,7 +108,7 @@ fun TabPages(
     }
 
     // ─── Page 1: minigames hub ───────────────────────────────────────────
-    TabPageSlot(visible = currentPage == 1) {
+    if (currentPage == 1) pageStates.SaveableStateProvider(key = "tab_minigames") {
         MiniGamesScreen(
             onSearchClick = onSearchClick,
             onSettingsClick = onNavigateToSettings,
@@ -118,7 +117,7 @@ fun TabPages(
     }
 
     // ─── Page 2: home ─────────────────────────────────────────────────────
-    TabPageSlot(visible = currentPage == 2) {
+    if (currentPage == 2) pageStates.SaveableStateProvider(key = "tab_home") {
         HomeScreen(
             viewModel = viewModel,
             isLoggedIn = isLoggedIn,
@@ -155,7 +154,7 @@ fun TabPages(
     }
 
     // ─── Page 3: anime explore ────────────────────────────────────────────
-    TabPageSlot(visible = currentPage == 3) {
+    if (currentPage == 3) pageStates.SaveableStateProvider(key = "tab_anime_explore") {
         AnimeScreen(
             viewModel = viewModel,
             isLoggedIn = isLoggedIn,
@@ -186,7 +185,7 @@ fun TabPages(
     }
 
     // ─── Page 4: manga explore ────────────────────────────────────────────
-    TabPageSlot(visible = currentPage == 4) {
+    if (currentPage == 4) pageStates.SaveableStateProvider(key = "tab_manga_explore") {
         MangaScreen(
             viewModel = viewModel,
             isOled = isOled,
@@ -227,28 +226,3 @@ fun TabPages(
     }
 }
 
-/**
- * Keeps a tab page in the composition while it is not the selected tab.
- *
- * The page is laid out at zero size instead of being removed, so every
- * `remember`-based state inside it — scroll positions, selected days, search
- * fields — survives a tab switch, and returning to the tab restores the
- * screen exactly as the user left it. The zero-size box also removes the
- * page from hit-testing, so an inactive page can never consume touches.
- *
- * Only ONE of the two size modifiers may ever be in the chain:
- * `fillMaxSize().size(0.dp)` does NOT collapse (fillMaxSize measures its
- * child with forced min=max constraints, which override the preferred 0
- * size), so both branches must be alternatives.
- */
-@Composable
-private fun TabPageSlot(
-    visible: Boolean,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier = if (visible) Modifier.fillMaxSize() else Modifier.size(0.dp),
-    ) {
-        content()
-    }
-}

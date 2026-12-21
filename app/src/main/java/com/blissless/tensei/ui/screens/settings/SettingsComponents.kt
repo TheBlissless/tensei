@@ -30,7 +30,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -53,8 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.appIconDrawable
+import com.blissless.tensei.ui.components.backButtonInset
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.SectionStripeShape
 import com.blissless.tensei.ui.theme.Spacing
@@ -228,6 +229,11 @@ internal fun SettingsListItem(
  * stacked under it, which keeps the row a single 48dp line on every page: the
  * optional [leading] slot is capped at 40dp and the title column at 44dp, so
  * neither can grow the row past the 48dp touch target and shift the arrow.
+ *
+ * The arrow is the app-wide [TenseiBackButton] at its standard position: the
+ * row itself has no top or start padding, the button carries its 8dp top and
+ * 16dp start inset ([backButtonInset]), so it lines up with the back button of
+ * every other screen.
  */
 @Composable
 internal fun SettingsHeaderBar(
@@ -245,16 +251,15 @@ internal fun SettingsHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = Spacing.sm, top = Spacing.md, bottom = Spacing.xs)
+                .padding(bottom = Spacing.lg)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = navigationIcon,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = scheme.onSurface
-                )
-            }
-            Spacer(modifier = Modifier.width(Spacing.xs))
+            TenseiBackButton(
+                onClick = onBack,
+                modifier = Modifier.backButtonInset(),
+                icon = navigationIcon,
+                onDark = false,
+            )
+            Spacer(modifier = Modifier.width(Spacing.sm))
             if (leading != null) {
                 leading()
                 Spacer(modifier = Modifier.width(Spacing.md))

@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
@@ -71,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.data.models.MangaChapter
 import com.blissless.tensei.data.models.countDistinctChapters
 import com.blissless.tensei.ui.theme.Radius
@@ -301,7 +301,8 @@ fun MangaChapterListWithGroups(
                 modifier = Modifier.padding(
                     start = 16.dp,
                     end = 16.dp,
-                    top = statusBarPadding.calculateTopPadding() + 12.dp,
+                    // 8dp below the status bar: the app-wide back-button position.
+                    top = statusBarPadding.calculateTopPadding() + 8.dp,
                     bottom = 8.dp
                 )
             )
@@ -391,13 +392,7 @@ private fun MangaChapterTopBar(
             modifier = Modifier.weight(1f, fill = false)
         ) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+                TenseiBackButton(onClick = onBack, onDark = false)
             }
             Column {
                 Text(

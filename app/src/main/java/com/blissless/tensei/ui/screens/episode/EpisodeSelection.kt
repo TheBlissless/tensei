@@ -4,13 +4,10 @@ package com.blissless.tensei.ui.screens.episode
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +30,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
@@ -43,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -64,11 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +73,10 @@ import androidx.compose.ui.zIndex
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.TmdbEpisode
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.components.TenseiImage
+import com.blissless.tensei.ui.components.backButtonPosition
+import com.blissless.tensei.ui.components.swipeToClose
 import com.blissless.tensei.ui.components.TenseiScrimChip
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
@@ -247,7 +242,6 @@ fun RichEpisodeScreen(
     // Animation states for entry
     var isVisible by remember { mutableStateOf(false) }
     val slideOffset = remember { Animatable(1000f) }
-    val dismissSlideOffset = remember { Animatable(0f) }
     
     LaunchedEffect(Unit) {
         slideOffset.animateTo(
@@ -256,19 +250,8 @@ fun RichEpisodeScreen(
         )
     }
     
-    fun dismissWithAnimation() {
-        scope.launch {
-            dismissSlideOffset.snapTo(0f)
-            dismissSlideOffset.animateTo(
-                targetValue = 1000f,
-                animationSpec = tween(150, easing = LinearEasing)
-            )
-            onDismiss()
-        }
-    }
-
     val alpha by animateFloatAsState(
-        targetValue = if (slideOffset.value > 0 || dismissSlideOffset.value > 0) 0f else 1f,
+        targetValue = if (slideOffset.value > 0) 0f else 1f,
         animationSpec = tween(durationMillis = 200, easing = LinearEasing),
         label = "alpha"
     )
@@ -364,13 +347,6 @@ fun RichEpisodeScreen(
         }
     }
 
-    val windowInfo = LocalWindowInfo.current
-    val containerSize = windowInfo.containerSize
-    val screenHeightPx = containerSize.height.toFloat()
-    val dismissThreshold = screenHeightPx / 2f
-
-    val offsetY = remember { Animatable(0f) }
-
     val isAtTop by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex == 0 &&
@@ -378,25 +354,9 @@ fun RichEpisodeScreen(
         }
     }
 
-    // Shared drag-to-dismiss behavior — see ui/components/SheetDismissGestures.kt
-    val nestedScrollConnection = com.blissless.tensei.ui.components.rememberSheetDismissScrollConnection(
-        offsetY = offsetY,
-        isAtTop = { isAtTop },
-        dismissThreshold = dismissThreshold,
-        onDismiss = { dismissWithAnimation() },
-    )
-
-    suspend fun handleDragEnd() {
-        val currentOffset = offsetY.value
-        if (currentOffset == 0f) return
-
-        val shouldDismiss = currentOffset > dismissThreshold
-        if (shouldDismiss) {
-            dismissWithAnimation()
-        } else {
-            offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-        }
-    }
+    // Swipe down to close (the shared implementation, ui/components/SwipeToClose.kt);
+    // Android back and the toolbar button run the same close animation.
+    val swipeToClose = com.blissless.tensei.ui.components.rememberSwipeToClose(onClose = onDismiss)
 
     // TMDB episode fetch + extension prefetch run in PARALLEL: the extension prefetch
     // starts as soon as selectedExtensionPkg syncs (its own effect below) while this
@@ -508,17 +468,19 @@ fun RichEpisodeScreen(
     val statusBarsPadding = WindowInsets.statusBars.asPaddingValues()
     val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues()
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = true, dismissOnClickOutside = false)) {
+    Dialog(
+        onDismissRequest = { swipeToClose.close() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = true, dismissOnClickOutside = false)
+    ) {
         Box(
             modifier = Modifier
+                .swipeToClose(swipeToClose, isContentAtTop = { isAtTop })
                 .fillMaxSize()
-                .offset { IntOffset(0, (slideOffset.value + dismissSlideOffset.value).roundToInt()) }
+                .offset { IntOffset(0, slideOffset.value.roundToInt()) }
                 .graphicsLayer {
                     this.alpha = alpha
                 }
-                .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .background(if (isOled) Color.Black else MaterialTheme.colorScheme.background)
-                .nestedScroll(nestedScrollConnection)
         ) {
             // Netflix-style hero with anime info — banner rendered exactly like the
             // detailed anime screen (no blur, 0.4 alpha dim, 200dp, plain Crop) so both
@@ -529,17 +491,6 @@ fun RichEpisodeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(200.dp)
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragEnd = { scope.launch { handleDragEnd() } },
-                                onVerticalDrag = { _, dragAmount ->
-                                    scope.launch {
-                                        val multiplier = 3.0f
-                                        offsetY.snapTo((offsetY.value + (dragAmount * multiplier)).coerceAtLeast(0f))
-                                    }
-                                }
-                            )
-                        }
                 ) {
                     TenseiImage(
                         model = anime.banner.takeIf { !it.isNullOrEmpty() } ?: anime.cover,
@@ -629,17 +580,13 @@ fun RichEpisodeScreen(
                 }
             }
 
-            IconButton(
-                onClick = onDismiss,
+            TenseiBackButton(
+                onClick = { swipeToClose.close() },
                 modifier = Modifier
+                    .backButtonPosition()
                     .align(Alignment.TopStart)
-                    .padding(top = statusBarsPadding.calculateTopPadding() + 12.dp, start = 16.dp)
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .zIndex(10f)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.lists_back), tint = Color.White, modifier = Modifier.size(24.dp))
-            }
+                    .zIndex(10f),
+            )
 
             Box(modifier = Modifier
                 .align(Alignment.TopCenter)

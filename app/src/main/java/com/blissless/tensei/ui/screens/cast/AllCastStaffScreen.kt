@@ -102,7 +102,8 @@ fun AllCastScreen(
                     title = stringResource(R.string.lists_cast),
                     subtitle = displayTitle,
                     leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    onLeadingClick = onDismiss,
+                    // Same action as Android back (the dialog's onNavigateBack).
+                    onLeadingClick = onNavigateBack,
                     containerColor = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     bottomDivider = true
@@ -228,7 +229,8 @@ var staff by remember { mutableStateOf<List<DetailedAnimeStaffEdge>>(emptyList()
                     title = stringResource(R.string.lists_staff),
                     subtitle = displayTitle,
                     leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    onLeadingClick = onDismiss,
+                    // Same action as Android back (the dialog's onNavigateBack).
+                    onLeadingClick = onNavigateBack,
                     containerColor = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     bottomDivider = true

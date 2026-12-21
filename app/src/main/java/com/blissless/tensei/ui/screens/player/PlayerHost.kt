@@ -72,6 +72,22 @@ fun PlayerHost(
     onSetScheduleDialogOpen: (Boolean) -> Unit,
     onClearAnimeStack: () -> Unit,
 ) {
+    // The one back path of the player, shared by the on-screen back button and the
+    // Android back handler so both always do the same thing: in fullscreen it
+    // returns to the episode list (the minimized player with the list below the
+    // video); from there it closes the player entirely.
+    fun backFromPlayer() {
+        if (state.playerFullscreen) {
+            state.playerFullscreen = false
+        } else {
+            state.playerFullscreen = true
+            state.showPlayer = false
+            state.currentVideoUrl = null
+            state.pendingSeekPosition = null
+            state.clearExtensionPlayback()
+        }
+    }
+
     val anime = state.currentAnime
     if (anime != null) {
         val released = anime.latestEpisode ?: anime.totalEpisodes
@@ -209,20 +225,7 @@ fun PlayerHost(
             onGetCacheDataSourceFactory = { referer ->
                 viewModel.getCacheDataSourceFactory(referer, state.extensionOkHttpClient, state.extensionVideoHeaders)
             },
-            onBackClick = {
-                // Back from the fullscreen player first returns to the episode list
-                // (the minimized player with the list below the video); a second back
-                // from there closes the player entirely.
-                if (state.playerFullscreen) {
-                    state.playerFullscreen = false
-                } else {
-                    state.playerFullscreen = true
-                    state.showPlayer = false
-                    state.currentVideoUrl = null
-                    state.pendingSeekPosition = null
-                    state.clearExtensionPlayback()
-                }
-            },
+            onBackClick = { backFromPlayer() },
             isFullscreen = state.playerFullscreen,
             onFullscreenChanged = { state.playerFullscreen = it },
             extensionOkHttpClient = state.extensionOkHttpClient,
@@ -301,7 +304,7 @@ fun PlayerHost(
         }
     }
 
-    BackHandler {
+        BackHandler {
         when {
             scheduleDialogOpen -> {
                 onSetScheduleDialogOpen(false)
@@ -311,17 +314,7 @@ fun PlayerHost(
             }
             else -> {
                 if (state.showPlayer && state.currentVideoUrl != null) {
-                    // Mirror the on-screen back button: system back in fullscreen first
-                    // returns to the episode list (minimized player); from there it
-                    // closes the player.
-                    if (state.playerFullscreen) {
-                        state.playerFullscreen = false
-                    } else {
-                        state.playerFullscreen = true
-                        state.showPlayer = false
-                        state.currentVideoUrl = null
-                        state.clearExtensionPlayback()
-                    }
+                    backFromPlayer()
                 }
             }
         }

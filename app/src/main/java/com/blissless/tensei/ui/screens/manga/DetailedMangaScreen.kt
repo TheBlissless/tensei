@@ -4,14 +4,10 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
@@ -57,18 +51,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -85,7 +76,10 @@ import com.blissless.tensei.ui.components.DetailRailSkeleton
 import com.blissless.tensei.ui.components.DetailSpecGridSkeleton
 import com.blissless.tensei.ui.components.DetailStatStripSkeleton
 import com.blissless.tensei.ui.components.DetailTextCardSkeleton
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.components.TenseiImage
+import com.blissless.tensei.ui.components.backButtonPosition
+import com.blissless.tensei.ui.components.swipeToClose
 import com.blissless.tensei.ui.components.TenseiSectionHeader
 import com.blissless.tensei.ui.components.anilistAnnotated
 import com.blissless.tensei.ui.screens.details.DetailBackdropHeight
@@ -126,7 +120,6 @@ import com.blissless.tensei.viewmodel.toggleOfflineFavorite
 import com.blissless.tensei.viewmodel.updateMangaProgress
 import com.blissless.tensei.viewmodel.updateMangaScore
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -141,11 +134,11 @@ fun DetailedMangaScreen(
     isFavorite: Boolean = false,
     preferEnglishTitles: Boolean = true,
     autoShowChapters: Boolean = false,
+    // Two ways to leave the screen, both through the same slide-down animation:
+    // back (toolbar button or Android back) runs onNavigateBack and pops one manga
+    // from the stack; a swipe down runs onDismiss and closes the whole chain.
     onDismiss: () -> Unit,
     onNavigateBack: () -> Unit = onDismiss,
-    onCloseAll: () -> Unit = onDismiss,
-    onSwipeToClose: () -> Unit = {},
-    stackDepth: Int = 1,
     onUpdateStatus: (String?, Int?) -> Unit = { _, _ -> },
     onUpdateProgress: (Int) -> Unit = {},
     onRemove: () -> Unit = {},
@@ -230,8 +223,6 @@ fun DetailedMangaScreen(
     }
 
     val slideOffset = remember { Animatable(1000f) }
-    val dismissSlideOffset = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(manga.id) {
         // Only the detail metadata is fetched here. The chapter list is deliberately
@@ -266,35 +257,8 @@ fun DetailedMangaScreen(
         slideOffset.animateTo(targetValue = 0f, animationSpec = tween(200, easing = LinearEasing))
     }
 
-    fun dismissWithAnimation() {
-        scope.launch {
-            dismissSlideOffset.snapTo(0f)
-            dismissSlideOffset.animateTo(targetValue = 1000f, animationSpec = tween(150, easing = LinearEasing))
-            // Both callbacks pop the same nav entry in MangaNavHost — calling both here
-            // popped two mangas at once and left stale state behind.
-            onDismiss()
-        }
-    }
-
-    // Swiping the sheet down closes the WHOLE chain of open manga details (the
-    // same semantics as the anime detail overlay's swipe-to-close), while the
-    // back button / back arrow below pops a single level.
-    fun closeAllWithAnimation() {
-        scope.launch {
-            dismissSlideOffset.snapTo(0f)
-            dismissSlideOffset.animateTo(targetValue = 1000f, animationSpec = tween(150, easing = LinearEasing))
-            onSwipeToClose()
-        }
-    }
-
-    // Handle system back button — dismiss the detail screen. Back navigation is
-    // owned HERE: leaving the dialog's own dismissOnBackPress enabled as well made
-    // both handlers fire for a single press, popping two manga levels at once
-    // (see the reader dialog for the same fix).
-    BackHandler { dismissWithAnimation() }
-
     val alpha by animateFloatAsState(
-        targetValue = if (slideOffset.value > 0 || dismissSlideOffset.value > 0) 0f else 1f,
+        targetValue = if (slideOffset.value > 0) 0f else 1f,
         animationSpec = tween(durationMillis = 200, easing = LinearEasing), label = "alpha"
     )
 
@@ -355,11 +319,6 @@ fun DetailedMangaScreen(
         else -> displayData.format ?: stringResource(R.string.manga_detail_unknown)
     }
 
-    val windowInfo = LocalWindowInfo.current
-    val screenHeightPx = windowInfo.containerSize.height.toFloat()
-    val dismissThreshold = screenHeightPx / 3f
-    val offsetY = remember { Animatable(0f) }
-
     val lazyListState = rememberLazyListState(
         initialFirstVisibleItemIndex = 0,
         initialFirstVisibleItemScrollOffset = 0
@@ -374,56 +333,28 @@ fun DetailedMangaScreen(
             }
     }
 
-    // Shared drag-to-dismiss behavior — see ui/components/SheetDismissGestures.kt
-    val nestedScrollConnection = com.blissless.tensei.ui.components.rememberSheetDismissScrollConnection(
-        offsetY = offsetY,
-        isAtTop = { isAtTop },
-        dismissThreshold = dismissThreshold,
-        onDismiss = { closeAllWithAnimation() },
+    // Swipe down to close — see ui/components/SwipeToClose.kt. A new state per
+    // stack entry, because popping the stack reuses this composable for the manga below.
+    val swipeToClose = com.blissless.tensei.ui.components.rememberSwipeToClose(
+        onClose = onDismiss,
+        key = manga.id,
     )
 
+
+    // Android back closes via the dialog dismiss request (single path), which runs
+    // the same animated close as the toolbar button.
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = false, dismissOnClickOutside = false)
+        onDismissRequest = { swipeToClose.close(onNavigateBack) },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = true, dismissOnClickOutside = false)
         ) {
             val pageBackground = if (isOled) Color.Black else MaterialTheme.colorScheme.background
             Box(
                 modifier = Modifier
+                    .swipeToClose(swipeToClose, isContentAtTop = { isAtTop })
                     .fillMaxSize()
-                    .offset { IntOffset(0, (slideOffset.value + dismissSlideOffset.value).roundToInt()) }
+                    .offset { IntOffset(0, slideOffset.value.roundToInt()) }
                     .graphicsLayer { this.alpha = alpha }
-                    .offset { IntOffset(0, offsetY.value.roundToInt()) }
                     .background(pageBackground)
-                    .nestedScroll(nestedScrollConnection)
-                    // Release-settle: a low-velocity release never produces a fling, so onPreFling
-                    // is never invoked and the sheet would stay stuck half-translated; and a fling
-                    // dismissal can be interrupted mid-animation, leaving the sheet faded but open.
-                    // On pointer-up, wait for any fling handling to start, then settle the sheet:
-                    // finish a stalled dismissal, dismiss past the threshold, or spring back.
-                    .pointerInput(dismissThreshold) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            var anyPressed = true
-                            while (anyPressed) {
-                                val event = awaitPointerEvent()
-                                anyPressed = event.changes.any { it.pressed }
-                            }
-                            // Defer the settle check to the composition scope: the gesture scope is
-                            // a restricted coroutine scope (can't delay() from inside it), and this
-                            // gives any fling-handling a moment to win first.
-                            scope.launch {
-                                delay(120)
-                                if (offsetY.isRunning || dismissSlideOffset.isRunning) return@launch
-                                if (dismissSlideOffset.value > 0f || offsetY.value > dismissThreshold) {
-                                    // A fling dismissal started but stalled, or the sheet is past the
-                                    // dismiss threshold — close it so it never stays stuck half-open.
-                                    closeAllWithAnimation()
-                                } else if (offsetY.value > 0f) {
-                                    offsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                }
-                            }
-                        }
-                    }
             ) {
                 // Full-bleed cinematic backdrop — the banner (or cover) at full colour with a
                 // scrim that melts into the page background. Tapping it still opens the
@@ -472,12 +403,10 @@ fun DetailedMangaScreen(
                     .zIndex(10f),
             )
 
-            DetailGlassIconButton(
-                icon = if (stackDepth > 2) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = if (stackDepth > 2) stringResource(R.string.manga_detail_close) else stringResource(R.string.common_back),
-                onClick = { if (stackDepth > 2) onCloseAll() else dismissWithAnimation() },
+            TenseiBackButton(
+                onClick = { swipeToClose.close(onNavigateBack) },
                 modifier = Modifier
-                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, start = Spacing.lg)
+                    .backButtonPosition()
                     .align(Alignment.TopStart)
                     .zIndex(10f),
             )

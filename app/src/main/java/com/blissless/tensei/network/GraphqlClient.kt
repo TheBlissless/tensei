@@ -113,6 +113,14 @@ class GraphQLClient(
          */
         private const val HEADER_RESERVE = 3
 
+        /**
+         * Same reserve for "priority" requests (the ones the user is waiting in front of,
+         * like an anime detail page). They may dip into the safety margin that background
+         * bulk queries (explore rows, schedule) leave unused, so a burst of those never
+         * pushes a foreground screen onto the MAL fallback while AniList is healthy.
+         */
+        private const val PRIORITY_RESERVE = 2
+
         /** Fallback 429 block when the response carries neither Reset nor Retry-After. */
         private const val DEFAULT_429_BLOCK_MS = 60_000L
 
@@ -292,7 +300,7 @@ class GraphQLClient(
             // Pacing: waits here cover the 429 hard block, the header-reported window
             // budget and the local sliding window. maxRateLimitWaitMs lets callers that
             // have a MAL fallback fail fast instead of sitting out the whole block.
-            if (!awaitSendSlot(request.maxRateLimitWaitMs)) {
+            if (!awaitSendSlot(request.maxRateLimitWaitMs, request.priority)) {
                 request.onRawResponse(null, true)
                 return GraphQLResult(
                     data = null,
@@ -529,8 +537,12 @@ class GraphQLClient(
      * @param maxRateLimitWaitMs when set, a rate-limit wait LONGER than this gives up
      *   immediately (returns false) so callers with a MAL fallback can take over fast
      *   instead of showing a spinner for the whole block window.
+     * @param priority true for a request the user is actively waiting for (a detail page,
+     *   a search they just typed). It keeps a smaller reserve than background bulk
+     *   queries ([PRIORITY_RESERVE] instead of [WINDOW_SAFETY] / [HEADER_RESERVE]), so
+     *   the budget those queries leave unused is spent on the foreground first.
      */
-    private suspend fun awaitSendSlot(maxRateLimitWaitMs: Long?): Boolean {
+    private suspend fun awaitSendSlot(maxRateLimitWaitMs: Long?, priority: Boolean = false): Boolean {
         while (true) {
             val now = System.currentTimeMillis()
             var rateWait = 0L
@@ -546,15 +558,17 @@ class GraphQLClient(
                 }
 
                 // 2. Server-reported budget nearly exhausted → wait for the reset.
+                val reserve = if (priority) PRIORITY_RESERVE else HEADER_RESERVE
                 val remaining = rateLimitState.serverRemaining
-                if (remaining != null && remaining <= HEADER_RESERVE &&
+                if (remaining != null && remaining <= reserve &&
                     rateLimitState.serverResetAtMs > now
                 ) {
                     rateWait = maxOf(rateWait, rateLimitState.serverResetAtMs - now)
                 }
 
                 // 3. Local sliding window (header-less backstop).
-                val budget = maxOf((rateLimitState.serverLimit ?: DEFAULT_RATE_LIMIT) - WINDOW_SAFETY, 1)
+                val safety = if (priority) PRIORITY_RESERVE else WINDOW_SAFETY
+                val budget = maxOf((rateLimitState.serverLimit ?: DEFAULT_RATE_LIMIT) - safety, 1)
                 if (rateLimitState.windowStartsMs.size >= budget) {
                     val oldest = rateLimitState.windowStartsMs.first()
                     rateWait = maxOf(rateWait, oldest + WINDOW_MS + 1 - now)
@@ -815,6 +829,8 @@ class GraphQLClient(
      * @param maxRateLimitWaitMs when set and the current rate-limit wait exceeds this,
      *   the request fails fast with a rate-limit error so the caller can fall back to
      *   another source (e.g. MAL) instead of spinning for the whole block window.
+     * @param priority foreground request (the user is waiting in front of it): it may
+     *   spend the reserve budget that background bulk queries leave unused.
      */
     suspend fun <T> execute(
         query: String,
@@ -826,6 +842,7 @@ class GraphQLClient(
         cacheDurationMs: Long? = null, // Override cache duration
         fallbackAuthToken: String? = null,
         maxRateLimitWaitMs: Long? = null,
+        priority: Boolean = false,
         parser: (String) -> T?
     ): GraphQLResult<T> {
         val cacheKey = generateCacheKey(query, variables)
@@ -860,8 +877,9 @@ class GraphQLClient(
             }
             // The attempt this caller joined has failed or was superseded — when it failed
             // because of rate limiting, don't re-queue a doomed duplicate: fail fast so
-            // the caller's fallback (e.g. MAL) takes over.
-            if (existingPending.rateLimited) {
+            // the caller's fallback (e.g. MAL) takes over. A priority caller gets its own
+            // attempt — it is willing to wait for a slot the background query gave up on.
+            if (existingPending.rateLimited && !priority) {
                 return withStaleFallback(
                     cacheKey, useCache, parser,
                     GraphQLResult(
@@ -880,7 +898,7 @@ class GraphQLClient(
         return suspendCancellableCoroutine { continuation ->
             queueRequest(
                 query, variables, requiresAuth, authToken, clientIds, parser,
-                cacheKey, useCache, fallbackAuthToken, maxRateLimitWaitMs, continuation
+                cacheKey, useCache, fallbackAuthToken, maxRateLimitWaitMs, priority, continuation
             )
         }
     }
@@ -904,6 +922,7 @@ class GraphQLClient(
         allowStale: Boolean,
         fallbackAuthToken: String?,
         maxRateLimitWaitMs: Long?,
+        priority: Boolean,
         continuation: CancellableContinuation<GraphQLResult<T>>
     ) {
         val handle = DeferredHandle()
@@ -920,6 +939,7 @@ class GraphQLClient(
             },
             clientIds = clientIds,
             clientIdIndex = clientIdCounter,
+            priority = priority,
             maxRateLimitWaitMs = maxRateLimitWaitMs,
             cacheKey = cacheKey,
             allowStale = allowStale,
@@ -1037,6 +1057,8 @@ private class QueuedRequest<T>(
     val clientIds: List<String>,
     val clientIdIndex: AtomicInteger,
     val maxRateLimitWaitMs: Long?,
+    /** Foreground request — may use the reserve budget (see awaitSendSlot). */
+    val priority: Boolean = false,
     val cacheKey: String,
     /** Whether an expired cached response may be returned when the request fails. */
     val allowStale: Boolean,

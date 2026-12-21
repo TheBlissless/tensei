@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -156,12 +157,14 @@ fun ScheduleScreen(
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var lastKnownDay by remember { mutableIntStateOf(currentDayOfWeek) }
     val orderedDays = remember(currentDayOfWeek) { getDaysFromCurrentDay(currentDayOfWeek) }
-    var viewMode by remember { mutableIntStateOf(0) }
+    var viewMode by rememberSaveable { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
     var visibleDayByScroll by remember { mutableIntStateOf(currentDayOfWeek) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     var isInputLocked by remember { mutableStateOf(false) }
-    var selectedDay by remember { mutableIntStateOf(currentDayOfWeek) }
+    // Saveable: the schedule tab is disposed while another tab is open, and the
+    // chosen day must come back with it (the day list keeps its scroll position).
+    var selectedDay by rememberSaveable { mutableIntStateOf(currentDayOfWeek) }
     var selectedAnime by remember { mutableStateOf<ExploreAnime?>(null) }
     var showAnimeDialog by remember { mutableStateOf(false) }
     var firstOpenedAnime by remember { mutableStateOf<ExploreAnime?>(null) }
@@ -313,7 +316,7 @@ fun ScheduleScreen(
         if (isProgrammaticScroll) { delay(550.milliseconds); isProgrammaticScroll = false; isInputLocked = false }
     }
 
-    var hasScrolledToCurrentTime by remember { mutableStateOf(false) }
+    var hasScrolledToCurrentTime by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(isVisible) {
         if (isVisible) {
@@ -591,8 +594,8 @@ fun ScheduleScreen(
             anime = selectedAnime!!.toDetailedAnimeData(), viewModel = viewModel, isOled = isOled,
             settingsReturnVersion = settingsReturnVersion,
             currentStatus = currentStatus, currentProgress = currentProgress, isFavorite = isFavorite, isLoggedIn = isLoggedIn,
-            onDismiss = { if (firstOpenedAnime != null && selectedAnime!!.id != firstOpenedAnime!!.id) selectedAnime = firstOpenedAnime else { showAnimeDialog = false; selectedAnime = null; firstOpenedAnime = null; onAnimeDialogOpen(false) } },
-            onSwipeToClose = { showAnimeDialog = false; selectedAnime = null; firstOpenedAnime = null; onAnimeDialogOpen(false) },
+            onNavigateBack = { if (firstOpenedAnime != null && selectedAnime!!.id != firstOpenedAnime!!.id) selectedAnime = firstOpenedAnime else { showAnimeDialog = false; selectedAnime = null; firstOpenedAnime = null; onAnimeDialogOpen(false) } },
+            onDismiss = { showAnimeDialog = false; selectedAnime = null; firstOpenedAnime = null; onAnimeDialogOpen(false) },
             onPlayEpisode = { episode, _ ->
                 val am = AnimeMedia(id = selectedAnime!!.id, title = selectedAnime!!.title, titleEnglish = selectedAnime!!.titleEnglish, cover = selectedAnime!!.cover, banner = selectedAnime!!.banner, progress = 0, totalEpisodes = selectedAnime!!.episodes, latestEpisode = selectedAnime!!.latestEpisode, status = "", averageScore = selectedAnime!!.averageScore, genres = selectedAnime!!.genres, listStatus = "", listEntryId = 0, year = selectedAnime!!.year, malId = selectedAnime!!.malId)
                 onPlayEpisode(am, episode, null); showAnimeDialog = false; selectedAnime = null; firstOpenedAnime = null; onAnimeDialogOpen(false)

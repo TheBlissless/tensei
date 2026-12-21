@@ -2,6 +2,7 @@ package com.blissless.tensei.ui.screens.player
 
 import android.app.Activity
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -115,6 +116,20 @@ internal fun SubtitleSettingsContent(
     var hasChanges by remember { mutableStateOf(false) }
     var showSaved by remember { mutableStateOf(false) }
     var activePanel by remember { mutableStateOf<Panel?>(null) }
+
+    // The system back press follows the toolbar's close button: it dismisses an
+    // open overlay or panel first, and with unsaved changes it asks before
+    // discarding instead of dropping them silently.
+    BackHandler {
+        when {
+            showCloseConfirm -> showCloseConfirm = false
+            showResetConfirm -> showResetConfirm = false
+            showRenameDialog -> showRenameDialog = false
+            activePanel != null -> activePanel = null
+            hasChanges -> showCloseConfirm = true
+            else -> onDismiss()
+        }
+    }
 
     LaunchedEffect(showSaved) { if (showSaved) { kotlinx.coroutines.delay(2000); showSaved = false } }
 

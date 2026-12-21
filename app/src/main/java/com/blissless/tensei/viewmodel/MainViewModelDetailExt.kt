@@ -37,16 +37,16 @@ suspend fun MainViewModel.fetchDetailedAnimeData(animeId: Int, malId: Int? = nul
     val effectiveMalId = malId?.takeIf { it > 0 }
         ?: animeId.takeIf { title.isNullOrBlank() }
     var media = repository.fetchDetailedAnime(animeId)
-    // If not found and have MAL ID, try finding by MAL ID
-    if (media == null && malId != null && malId > 0) {
-        val foundMedia = repository.findAnimeByMalId(malId)
+    // If not found and we have a MAL ID, resolve MAL -> AniList first so we keep
+    // AniList as the primary source (and only fall back to MAL detail data if that fails).
+    if (media == null && effectiveMalId != null && effectiveMalId > 0) {
+        val foundMedia = repository.findAnimeByMalId(effectiveMalId)
         if (foundMedia != null) {
             media = repository.fetchDetailedAnime(foundMedia.id)
         }
     }
     if (media == null) {
-        // AniList unavailable (or forced for testing): fall back to the official MAL
-        // anime detail API.
+        // AniList unavailable/unresolved: fall back to official MAL detail API.
         if (effectiveMalId != null && effectiveMalId > 0) {
             Log.w("AnimeDetailDebug", "fetchDetailedAnimeData AniList failed — trying MAL detail fallback for malId=$effectiveMalId")
             val malData = repository.fetchDetailedAnimeFromMal(effectiveMalId)
@@ -56,50 +56,10 @@ suspend fun MainViewModel.fetchDetailedAnimeData(animeId: Int, malId: Int? = nul
                 return malData
             }
         }
-        // IDs unusable (e.g. AnimeSchedule fallback items carry a fabricated id and no MAL
-        // id): resolve the anime by title search as a last resort before giving up.
-        if (!title.isNullOrBlank()) {
-            Log.w("AnimeDetailDebug", "fetchDetailedAnimeData IDs failed — trying title search '$title'")
-            try {
-                val hits = repository.searchAnime(title)
-                var hitIndex = 0
-                while (media == null && hitIndex < hits.size) {
-                    val hit = hits[hitIndex]
-                    hitIndex++
-                    media = repository.fetchDetailedAnime(hit.id)
-                    if (media != null) {
-                        _animeDetailSource.value = "anilist"
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w("AnimeDetailDebug", "fetchDetailedAnimeData title search failed: ${e.message}")
-            }
-        }
-        if (media == null) {
-            // AniList title search failed too — fall back to the official MAL title search,
-            // mirroring the usual AniList-first / MAL-fallback order used elsewhere.
-            if (!title.isNullOrBlank()) {
-                Log.w("AnimeDetailDebug", "fetchDetailedAnimeData AniList title search failed — trying MAL title search '$title'")
-                try {
-                    val malIdByTitle = malApiService.searchAnimeByTitle(title)
-                    if (malIdByTitle != null && malIdByTitle > 0) {
-                        val malData = repository.fetchDetailedAnimeFromMal(malIdByTitle)
-                        if (malData != null) {
-                            _animeDetailSource.value = "mal"
-                            cacheManager.cacheDetailedAnime(animeId, malData)
-                            return malData
-                        }
-                    } else {
-                        Log.w("AnimeDetailDebug", "fetchDetailedAnimeData MAL title search returned no malId for '$title'")
-                    }
-                } catch (e: Exception) {
-                    Log.w("AnimeDetailDebug", "fetchDetailedAnimeData MAL title search failed: ${e.message}")
-                }
-            }
-            _animeDetailSource.value = null
-            Log.e("AnimeDetailDebug", "fetchDetailedAnimeData RESULT=null (fallback used) id=$animeId malId=$malId")
-            return null
-        }
+
+        _animeDetailSource.value = null
+        Log.e("AnimeDetailDebug", "fetchDetailedAnimeData RESULT=null (fallback used) id=$animeId malId=$malId")
+        return null
     }
     val relationsList = media.relations?.edges?.mapNotNull { edge ->
         edge.node?.let { node ->

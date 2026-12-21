@@ -771,7 +771,7 @@ fun HomeScreen(
             isLoggedIn = isLoggedIn,
             isFavorite = favoriteIds.contains(selectedAnime!!.id),
             initialCardBounds = currentCardBounds,
-            onDismiss = {
+            onNavigateBack = {
                 currentCardBounds = null
                 // Go back to first anime if navigated, otherwise close
                 if (firstAnime != null && selectedAnime?.id != firstAnime?.id) {
@@ -781,7 +781,7 @@ fun HomeScreen(
                     firstAnime = null
                 }
             },
-            onSwipeToClose = {
+            onDismiss = {
                 currentCardBounds = null
                 showDetailedAnimeScreen = false
                 firstAnime = null

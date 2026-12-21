@@ -91,7 +91,6 @@ fun MangaNavHost(
             currentProgress = manga.progress,
             isLoggedIn = isLoggedIn,
             isFavorite = viewModel.isMangaFavorited(manga.id),
-            stackDepth = state.detailStack.size,
             onRelationClick = { relation ->
                 // If the relation is an anime format, open the anime detail screen
                 if (relation.format != null && !isMangaFormat(relation.format)) {
@@ -164,26 +163,13 @@ fun MangaNavHost(
                 )
                 state.autoShowChapters = false
             },
-            onDismiss = {
-                if (state.showReader) {
-                } else {
-                    popDetailWithOverlayRestore()
-                }
-            },
             onNavigateBack = {
-                if (state.showReader) {
-                } else {
+                // Back (toolbar button or Android back) pops one manga from the stack.
+                if (!state.showReader) {
                     popDetailWithOverlayRestore()
                 }
             },
-            onCloseAll = {
-                if (!state.showReader) {
-                    state.autoShowChapters = false
-                    state.closeAll()
-                    viewModel.clearMangaDetail()
-                }
-            },
-            onSwipeToClose = {
+            onDismiss = {
                 // Swiping the sheet down is the one gesture that closes the whole
                 // chain of open manga details — a plain back only pops one level.
                 if (!state.showReader) {

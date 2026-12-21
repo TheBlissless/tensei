@@ -172,6 +172,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource)
     implementation(libs.androidx.media3.datasource.okhttp)
+    implementation(libs.androidx.media3.session)
     // Retrofit, Gson, RxJava and the Okio extension of kotlinx.serialization are
     // not imported by the app itself. Extensions that do not bundle these
     // libraries load them from the app, so they stay in the build and are kept

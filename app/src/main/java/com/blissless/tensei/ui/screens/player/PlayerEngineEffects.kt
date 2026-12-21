@@ -100,6 +100,7 @@ internal fun PlayerEngineEffects(
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
     val animeSkipService = remember { AnimeSkipService(context) }
+    val mediaNotification = remember(context) { PlayerMediaNotification(context.applicationContext) }
 
     LaunchedEffect(engine) {
         engine.setListener(object : PlayerEngine.Listener {
@@ -267,6 +268,7 @@ internal fun PlayerEngineEffects(
             com.blissless.tensei.player.stream.PlayerData.exoPlayer = engine.getExoPlayer()
         }
         onDispose {
+            mediaNotification.hide()
             engine.stop()
             engine.release()
             com.blissless.tensei.player.stream.PlayerData.exoPlayer = null
@@ -277,6 +279,7 @@ internal fun PlayerEngineEffects(
 
     DisposableEffect(Unit) {
         onDispose {
+            mediaNotification.hide()
             (activity as? com.blissless.tensei.MainActivity)?.releasePiPMediaSession()
             onSavePosition?.invoke(s.currentPosition, s.duration)
             activity?.window?.let { window ->
@@ -431,6 +434,20 @@ internal fun PlayerEngineEffects(
             context.longToast(message)
         }
     }
+
+    // Real Android media playback notification (progress/scrub + play/pause).
+    LaunchedEffect(engine, videoUrl, animeName, currentEpisode, episodeTitle, s.hasPlaybackStarted) {
+        if (videoUrl.isBlank() || !s.hasPlaybackStarted) return@LaunchedEffect
+        val exo = (engine as? ExoPlayerEngine)?.getExoPlayer() ?: return@LaunchedEffect
+        mediaNotification.show(
+            player = exo,
+            title = animeName.ifBlank { context.getString(R.string.app_name) },
+            episode = currentEpisode,
+            episodeTitle = episodeTitle,
+        )
+    }
+
+
 
     // Prefetch next extension episode on first playback
     LaunchedEffect(s.hasPlaybackStarted) {

@@ -70,12 +70,10 @@ fun ExploreAnimeDetailOverlay(
         currentProgress = animeProgressMap[dialog.anime.id],
         isFavorite = favoriteIds.contains(dialog.anime.id),
         initialCardBounds = viewModel.exploreAnimeCardBounds.collectAsState().value,
-        stackDepth = dialog.previousStates.size + 1,
         onDismiss = {
             setOverlayState(OverlayState.None)
         },
         onNavigateBack = onNavigateBack,
-        onSwipeToClose = { setOverlayState(OverlayState.None) },
         onPlayEpisode = { episode, _ ->
             val animeMedia = AnimeMedia(
                 id = dialog.anime.id,
@@ -303,7 +301,6 @@ fun SelectedAnimeDetailOverlay(
         initialCardBounds = initialCardBounds,
         onDismiss = onDismiss,
         onNavigateBack = onDismiss,
-        onSwipeToClose = onDismiss,
         onPlayEpisode = { episode, _ ->
             onPlayEpisode(anime, episode, null)
             onDismiss()

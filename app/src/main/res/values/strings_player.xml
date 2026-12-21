@@ -56,4 +56,9 @@
     <string name="player_notification_next_episode">Next episode starting</string>
     <string name="player_notification_autoplay_on">Autoplay is on</string>
     <string name="player_notification_autoplay_off">Autoplay is off</string>
+    <string name="player_now_playing_episode">Now playing · Episode %1$d</string>
+    <string name="player_now_playing">Now playing</string>
+    <string name="player_notification_channel_name">Playback</string>
+    <string name="player_notification_channel_description">Shows playback controls while watching</string>
 </resources>
+

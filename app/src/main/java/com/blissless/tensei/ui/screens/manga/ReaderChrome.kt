@@ -9,7 +9,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,10 +34,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -74,8 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.theme.GlassBorder
-import com.blissless.tensei.ui.theme.GlassRim
 
 /** Which reader bottom sheet is open (or none). */
 enum class ReaderSheet { READING, DISPLAY }
@@ -135,11 +132,9 @@ internal fun ReaderChrome(
                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                         )
                     )
-                    // Matches the chapter list's back button exactly: the list
-                    // starts its header row at 16dp from the edge and 12dp below
-                    // the status bar, so the reader's back arrow sits at the
-                    // same spot in both screens.
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    // 16dp from the edge and 8dp below the inset: the app-wide
+                    // back-button position, the same spot as in the chapter list.
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -147,28 +142,7 @@ internal fun ReaderChrome(
                         .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f),
-                        shape = CircleShape,
-                        color = ReaderChromeScrimStrong,
-                        border = BorderStroke(1.dp, GlassRim),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable(onClick = onClose),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.common_back),
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
+                    TenseiBackButton(onClick = onClose)
                     // Frosted-glass pill behind the titles so the manga name
                     // stays legible in vertical mode (and everywhere else)
                     // even over a busy page behind the gradient.

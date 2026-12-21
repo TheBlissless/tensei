@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CompareArrows
@@ -46,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.components.backButtonPosition
+import com.blissless.tensei.ui.components.TenseiBackButton
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SettingsCircleAction
@@ -333,21 +333,14 @@ internal fun MiniGameDetailScreen(
             Box(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                androidx.compose.material3.IconButton(
+                TenseiBackButton(
                     onClick = onDismiss,
+                    onDark = false,
+                    contentDescription = stringResource(R.string.games_back),
                     modifier = Modifier
-                        .padding(
-                            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                            start = Spacing.lg,
-                        )
+                        .backButtonPosition()
                         .align(Alignment.TopStart),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.games_back),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
+                )
             }
 
             Column(
