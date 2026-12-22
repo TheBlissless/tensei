@@ -61,6 +61,15 @@ class MangaRepository(
     companion object {
         private val CLIENT_IDS = listOf(BuildConfig.CLIENT_ID_ANILIST)
         private const val TAG = "MangaRepository"
+
+        /** Seasonal carousel: raw page size before the popularity/score filter. */
+        internal const val SEASONAL_FETCH_PER_PAGE = 25
+
+        /** Seasonal carousel: minimum popularity for a score to be considered meaningful. */
+        internal const val SEASONAL_MIN_POPULARITY = 100
+
+        /** Seasonal carousel: final carousel size. */
+        internal const val SEASONAL_CAROUSEL_SIZE = 10
     }
 
     private suspend fun executeQuery(query: String, variables: Map<String, Any?> = emptyMap(), token: String? = null, useCache: Boolean = true): String? {
@@ -118,6 +127,91 @@ class MangaRepository(
             json.decodeFromString<MangaExploreResponse>(raw).data.Page.media
         } catch (e: Exception) {
             ErrorHandler.ignore(TAG, "search parse failed", e); emptyList()
+        }
+    }
+
+    /**
+     * Seasonal Best-Rated Top 10 manga — data source for the explore screen's featured
+     * carousel. Queries AniList for MANGA-format titles that started within the ACTIVE
+     * season (date bounds computed per call, so the carousel always reflects the
+     * current season), sorted by SCORE_DESC.
+     *
+     * SCORE_DESC surfaces brand-new entries with a high score from only a handful of
+     * ratings, so the query fetches a larger page (25) and the caller-side filter drops
+     * entries with no averageScore or popularity under [SEASONAL_MIN_POPULARITY] before
+     * cutting the list down to 10. Returns an empty list on any network/parse failure —
+     * the carousel is then simply hidden while the rest of the explore screen renders.
+     */
+    suspend fun fetchSeasonalTopManga(): List<MangaExploreMedia> {
+        val query = """
+            query (${'$'}perPage: Int, ${'$'}startMin: FuzzyDateInt, ${'$'}startMax: FuzzyDateInt) {
+                Page(perPage: ${'$'}perPage) {
+                    media(
+                        type: MANGA
+                        format: MANGA
+                        startDate_greater: ${'$'}startMin
+                        startDate_lesser: ${'$'}startMax
+                        sort: SCORE_DESC
+                    ) {
+                        id
+                        title {
+                            romaji
+                            english
+                        }
+                        coverImage {
+                            extraLarge
+                            large
+                        }
+                        startDate {
+                            year
+                            month
+                            day
+                        }
+                        averageScore
+                        popularity
+                        status
+                    }
+                }
+            }
+        """.trimIndent()
+        val (startMin, startMax) = seasonalDateBounds()
+        val vars = mapOf(
+            "perPage" to SEASONAL_FETCH_PER_PAGE,
+            "startMin" to startMin,
+            "startMax" to startMax
+        )
+        val raw = executeQuery(query, vars) ?: return emptyList()
+        if (raw.contains("\"errors\"")) {
+            android.util.Log.w(TAG, "fetchSeasonalTopManga: GraphQL errors in response")
+            return emptyList()
+        }
+        return try {
+            json.decodeFromString<MangaExploreResponse>(raw).data.Page.media
+                .filter { !it.isAdult }
+                .filter { (it.averageScore != null) && ((it.popularity ?: 0) >= SEASONAL_MIN_POPULARITY) }
+                .take(SEASONAL_CAROUSEL_SIZE)
+        } catch (e: Exception) {
+            ErrorHandler.ignore(TAG, "seasonal top manga parse failed", e); emptyList()
+        }
+    }
+
+    /**
+     * Exclusive FuzzyDateInt bounds (YYYYMMDD) of the season the given date falls in:
+     * Winter (Jan–Mar) wraps into the previous December, Fall (Oct–Dec) into the next
+     * January. AniList's startDate_greater / startDate_lesser are both exclusive, so
+     * the bounds are the day before the season starts and the day after it ends.
+     */
+    internal fun seasonalDateBounds(today: java.time.LocalDate = java.time.LocalDate.now()): Pair<Int, Int> {
+        val year = today.year
+        return when (today.monthValue) {
+            // Winter: > (year-1)12-31 and < year04-01
+            1, 2, 3 -> (year - 1) * 10_000 + 1231 to year * 10_000 + 401
+            // Spring: > year03-31 and < year07-01
+            4, 5, 6 -> year * 10_000 + 331 to year * 10_000 + 701
+            // Summer: > year06-30 and < year10-01
+            7, 8, 9 -> year * 10_000 + 630 to year * 10_000 + 1001
+            // Fall: > year09-30 and < (year+1)01-01
+            else -> year * 10_000 + 930 to (year + 1) * 10_000 + 101
         }
     }
 
@@ -378,41 +472,64 @@ class MangaRepository(
 
     suspend fun fetchMangaAllCharacters(mangaId: Int): List<MangaCharacterNode> {
         val query = """
-            query (${'$'}id: Int) {
+            query (${'$'}id: Int, ${'$'}page: Int) {
                 Media(id: ${'$'}id, type: MANGA) {
                     id
-                    characters(perPage: 100, sort: ROLE) {
+                    characters(page: ${'$'}page, perPage: 25, sort: ROLE) {
+                        pageInfo { hasNextPage currentPage }
                         nodes { id name { full native } image { large } }
                     }
                 }
             }
         """.trimIndent()
-        val raw = executeWithRetry(query, mapOf("id" to mangaId)) ?: return emptyList()
-        return try {
-            json.decodeFromString<MangaDetailResponse>(raw).data.Media.characters?.nodes
-                ?.map { MangaCharacterNode(it.id, it.name, it.image) } ?: emptyList()
-        } catch (e: Exception) {
-            ErrorHandler.ignore(TAG, "all characters parse failed", e); emptyList()
+
+        val all = ArrayList<MangaCharacterNode>()
+        var page = 1
+        val maxPages = 10 // 250 chars max
+        while (page <= maxPages) {
+            val raw = executeWithRetry(query, mapOf("id" to mangaId, "page" to page)) ?: return all
+            val connection = try {
+                json.decodeFromString<MangaDetailResponse>(raw).data.Media.characters
+            } catch (e: Exception) {
+                ErrorHandler.ignore(TAG, "all characters parse failed", e); return all
+            } ?: return all
+            val nodes = connection.nodes.map { MangaCharacterNode(it.id, it.name, it.image) }
+            all.addAll(nodes)
+            if (connection.pageInfo?.hasNextPage != true || nodes.isEmpty()) return all.distinctBy { it.id }
+            page++
         }
+        return all.distinctBy { it.id }
     }
 
     suspend fun fetchMangaAllStaff(mangaId: Int): List<MangaStaffEdge> {
         val query = """
-            query (${'$'}id: Int) {
+            query (${'$'}id: Int, ${'$'}page: Int) {
                 Media(id: ${'$'}id, type: MANGA) {
                     id
-                    staff(perPage: 100) {
+                    staff(page: ${'$'}page, perPage: 25) {
+                        pageInfo { hasNextPage currentPage }
                         edges { node { id name { full native } image { large } } role }
                     }
                 }
             }
         """.trimIndent()
-        val raw = executeWithRetry(query, mapOf("id" to mangaId)) ?: return emptyList()
-        return try {
-            json.decodeFromString<MangaDetailResponse>(raw).data.Media.staff?.edges ?: emptyList()
-        } catch (e: Exception) {
-            ErrorHandler.ignore(TAG, "all staff parse failed", e); emptyList()
+
+        val all = ArrayList<MangaStaffEdge>()
+        var page = 1
+        val maxPages = 10 // 250 edges max
+        while (page <= maxPages) {
+            val raw = executeWithRetry(query, mapOf("id" to mangaId, "page" to page)) ?: return all
+            val connection = try {
+                json.decodeFromString<MangaDetailResponse>(raw).data.Media.staff
+            } catch (e: Exception) {
+                ErrorHandler.ignore(TAG, "all staff parse failed", e); return all
+            } ?: return all
+            val edges = connection.edges
+            all.addAll(edges)
+            if (connection.pageInfo?.hasNextPage != true || edges.isEmpty()) return all
+            page++
         }
+        return all
     }
 
     suspend fun fetchMangaAllRelations(mangaId: Int): List<MangaRelation> {

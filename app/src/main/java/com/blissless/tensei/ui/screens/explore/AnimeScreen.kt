@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,7 +69,7 @@ import com.blissless.tensei.data.models.LocalAnimeEntry
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.components.AnimeCardBounds
-import com.blissless.tensei.ui.components.SettingsCircleAction
+import com.blissless.tensei.ui.components.AppIconCircle
 import com.blissless.tensei.ui.components.ExploreAnimeHorizontalList
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.LoadingPlaceholder
@@ -83,6 +85,7 @@ import com.blissless.tensei.ui.screens.details.NoDefaultExtensionDialog
 import com.blissless.tensei.ui.screens.episode.RichEpisodeScreen
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.MainViewModel
@@ -150,6 +153,7 @@ fun AnimeScreen(
     val streamMethod by viewModel.streamMethod.collectAsState()
     val defaultExtPkg by viewModel.defaultExtensionPackage.collectAsState()
     val localAnimeStatus by viewModel.localAnimeStatus.collectAsState()
+    val appIcon by viewModel.appIcon.collectAsState()
     
     val filteredFeaturedAnime = featuredAnime
     val filteredSeasonalAnime = seasonalAnime
@@ -789,12 +793,13 @@ fun AnimeScreen(
 
         if (!showCategoryList) {
             val headerScrolled = scrollState.value > 24
+            val scrolledSurface = if (isOled) Color.Black.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
             val headerBg by animateColorAsState(
-                targetValue = if (headerScrolled) Color.Black.copy(alpha = 0.28f) else Color.Transparent,
+                targetValue = if (headerScrolled) scrolledSurface else Color.Transparent,
                 label = "exploreHeaderBg"
             )
             val headerBorder by animateColorAsState(
-                targetValue = if (headerScrolled) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                targetValue = if (headerScrolled) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f) else Color.Transparent,
                 label = "exploreHeaderBorder"
             )
             Box(
@@ -803,16 +808,55 @@ fun AnimeScreen(
                     .align(Alignment.TopCenter)
                     .background(headerBg)
             ) {
+                val appIconBg by animateColorAsState(
+                    targetValue = if (!headerScrolled) Color.Black.copy(alpha = 0.42f) else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "exploreAppIconBg",
+                )
+                val appIconBorder by animateColorAsState(
+                    targetValue = if (!headerScrolled) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "exploreAppIconBorder",
+                )
                 ExploreTopBarRow(
+                    modifier = Modifier.padding(bottom = Spacing.xs),
                     leading = {
-                        SettingsCircleAction(
-                            onClick = onSettingsClick,
-                            contentDescription = stringResource(R.string.settings_title)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            AppIconCircle(
+                                appIcon = appIcon,
+                                containerColor = appIconBg,
+                                borderColor = appIconBorder,
+                            )
+                            AnimatedVisibility(
+                                visible = headerScrolled,
+                                enter = fadeIn(tween(180)),
+                                exit = fadeOut(tween(140)),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.comp_nav_anime),
+                                    style = TenseiType.screenTitle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     },
                     trailing = {
-                        SearchCircleAction(onClick = onSearchClick)
+                        SearchCircleAction(
+                            onClick = onSearchClick,
+                            overArtwork = !headerScrolled,
+                        )
                     }
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(headerBorder)
                 )
             }
         }

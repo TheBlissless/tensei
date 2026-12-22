@@ -60,7 +60,8 @@ class UserPreferences(context: Context) {
         internal const val KEY_DEFAULT_EXTENSION = "default_extension_package"
         internal const val KEY_STREAM_PROVIDER = "stream_provider"
         internal const val KEY_STARTUP_SCREEN = "startup_screen"
-        internal const val KEY_STARTUP_SCREEN_MIGRATED = "startup_screen_migrated_v2"
+        internal const val KEY_STARTUP_SCREEN_MIGRATED_V2 = "startup_screen_migrated_v2"
+        internal const val KEY_STARTUP_SCREEN_MIGRATED = "startup_screen_migrated_v3"
         internal const val KEY_APP_LANGUAGE = "app_language"
         internal const val KEY_BUFFER_AHEAD_SECONDS = "buffer_ahead_seconds"
         internal const val KEY_BUFFER_SIZE_MB = "buffer_size_mb"
@@ -299,7 +300,7 @@ class UserPreferences(context: Context) {
     val mangaAutoAdvance: StateFlow<Boolean> = _mangaAutoAdvance.asStateFlow()
 
     // Startup Screen
-    private val _startupScreen = MutableStateFlow(2)
+    private val _startupScreen = MutableStateFlow(1)
     val startupScreen: StateFlow<Int> = _startupScreen.asStateFlow()
 
     // Interface language: "system" (device language), "en" or "de".
@@ -1001,18 +1002,30 @@ class UserPreferences(context: Context) {
     /**
      * Maps a stored startup-screen index onto the current tab order.
      *
-     * The tab bar gained the minigames hub between the schedule and home, so
-     * the legacy four-tab indices (0 schedule, 1 home, 2 anime, 3 manga) shift
-     * to the five-tab order (0 schedule, 1 games, 2 home, 3 anime, 4 manga).
-     * The remap runs exactly once, guarded by [KEY_STARTUP_SCREEN_MIGRATED] —
-     * the legacy and new index ranges overlap, so re-running it would keep
-     * shifting freshly saved values.
+     * The minigames hub was removed from between schedule and home, so
+     * five-tab indices (0 schedule, 1 games, 2 home, 3 anime, 4 manga) map
+     * back to the four-tab order (0 schedule, 1 home, 2 anime, 3 manga).
+     * Users who never ran the v2 migration already hold four-tab indices
+     * (or no saved value, defaulting to Home = 1).
+     * Guarded by [KEY_STARTUP_SCREEN_MIGRATED] so it runs once.
      */
     private fun migrateStartupScreenIndex(prefs: android.content.SharedPreferences): Int {
-        val saved = prefs.getInt(KEY_STARTUP_SCREEN, 2)
-        if (prefs.getBoolean(KEY_STARTUP_SCREEN_MIGRATED, false)) return saved
-        val legacyOrder = intArrayOf(0, 2, 3, 4)
-        val migrated = if (saved in 0..3) legacyOrder[saved] else saved
+        val saved = prefs.getInt(KEY_STARTUP_SCREEN, 1)
+        if (prefs.getBoolean(KEY_STARTUP_SCREEN_MIGRATED, false)) {
+            return if (saved in 0..3) saved else 1
+        }
+        val migrated = if (prefs.getBoolean(KEY_STARTUP_SCREEN_MIGRATED_V2, false)) {
+            when (saved) {
+                0 -> 0
+                1 -> 1
+                2 -> 1
+                3 -> 2
+                4 -> 3
+                else -> 1
+            }
+        } else {
+            if (saved in 0..3) saved else 1
+        }
         prefs.edit {
             putInt(KEY_STARTUP_SCREEN, migrated)
             putBoolean(KEY_STARTUP_SCREEN_MIGRATED, true)

@@ -1,6 +1,10 @@
 package com.blissless.tensei.data.anime
 
 import com.blissless.tensei.data.cache.invalidateUserCache
+import com.blissless.tensei.data.models.MangaActivityNode
+import com.blissless.tensei.data.models.ProfileActivityBundleResponse
+import com.blissless.tensei.data.models.ProfileBundleResponse
+import com.blissless.tensei.data.models.SimpleActivityEntry
 import com.blissless.tensei.data.models.SimpleActivityResponse
 import com.blissless.tensei.data.models.UserActivity
 import com.blissless.tensei.data.models.UserFavoritesResponse
@@ -114,27 +118,183 @@ suspend fun AnimeRepository.fetchUserActivity(userId: Int, perPage: Int = 50): L
     return graphqlRequest(query, mapOf("userId" to userId))?.let {
         try {
             val data = json.decodeFromString<SimpleActivityResponse>(it)
-            data.data.Page.activities.mapIndexedNotNull { index, activity ->
-                if (activity.media != null) {
-                    UserActivity(
-                        id = index,
-                        type = "ANIME_LIST",
-                        status = activity.status ?: "",
-                        progress = activity.progress,
-                        createdAt = activity.createdAt,
-                        mediaId = activity.media.id,
-                        mediaIdMal = activity.media.idMal,
-                        mediaTitle = activity.media.title.romaji ?: activity.media.title.english
-                        ?: "Unknown",
-                        mediaTitleEnglish = activity.media.title.english,
-                        mediaCover = activity.media.coverImage?.extraLarge ?: "",
-                        episodes = null,
-                        averageScore = null,
-                        year = null
-                    )
-                } else null
-            }
+            mapSimpleActivities(data.data.Page.activities)
         } catch (e: Exception) { ErrorHandler.report("AnimeRepository", "operation failed, returning null", e); null }
+    }
+}
+
+private fun mapSimpleActivities(activities: List<SimpleActivityEntry>): List<UserActivity> =
+    activities.mapIndexedNotNull { index, activity ->
+        if (activity.media != null) {
+            UserActivity(
+                id = index,
+                type = "ANIME_LIST",
+                status = activity.status ?: "",
+                progress = activity.progress,
+                createdAt = activity.createdAt,
+                mediaId = activity.media.id,
+                mediaIdMal = activity.media.idMal,
+                mediaTitle = activity.media.title.romaji ?: activity.media.title.english
+                ?: "Unknown",
+                mediaTitleEnglish = activity.media.title.english,
+                mediaCover = activity.media.coverImage?.extraLarge ?: "",
+                episodes = null,
+                averageScore = null,
+                year = null
+            )
+        } else null
+    }
+
+data class ProfileActivityBundle(
+    val anime: List<UserActivity>,
+    val manga: List<MangaActivityNode>,
+)
+
+/**
+ * Fetches Viewer profile, anime & manga stats, and anime & manga favorites in a
+ * single GraphQL request (replacing 5 separate AniList calls).
+ */
+suspend fun AnimeRepository.fetchUserProfileBundle(): ProfileBundleResponse? {
+    val query = """
+        query {
+            Viewer {
+                id
+                name
+                about
+                avatar { medium large }
+                bannerImage
+                siteUrl
+                createdAt
+                statistics {
+                    anime {
+                        count
+                        episodesWatched
+                        minutesWatched
+                        meanScore
+                    }
+                    manga {
+                        count
+                        chaptersRead
+                        volumesRead
+                        meanScore
+                    }
+                }
+                favourites {
+                    anime(page: 1, perPage: 30) {
+                        nodes {
+                            id
+                            idMal
+                            title { romaji english }
+                            coverImage { extraLarge }
+                            episodes
+                            averageScore
+                            genres
+                            seasonYear
+                            format
+                            status
+                        }
+                    }
+                    manga(page: 1, perPage: 30) {
+                        nodes {
+                            id
+                            idMal
+                            title { romaji english }
+                            coverImage { extraLarge large }
+                            format
+                            status
+                            startDate { year }
+                            chapters
+                            averageScore
+                            siteUrl
+                        }
+                    }
+                }
+            }
+        }
+    """.trimIndent()
+    val token = userPreferences.authToken.value ?: return null
+    val raw = graphQLClient.execute(
+        query = query,
+        variables = emptyMap(),
+        requiresAuth = true,
+        authToken = token,
+        fallbackAuthToken = userPreferences.secondaryAuthToken.value,
+        clientIds = CLIENT_IDS,
+        useCache = true,
+        cacheDurationMs = 5 * 60_000L,
+        parser = { it }
+    ).data ?: return null
+    return try {
+        json.decodeFromString<ProfileBundleResponse>(raw)
+    } catch (e: Exception) {
+        ErrorHandler.report("AnimeRepository", "profile bundle parse failed", e)
+        null
+    }
+}
+
+/**
+ * Fetches both anime and manga activity feeds in a single GraphQL request via
+ * aliases (replacing 2 separate AniList calls).
+ */
+suspend fun AnimeRepository.fetchUserActivityBundle(userId: Int, perPage: Int = 50): ProfileActivityBundle? {
+    val query = $$"""
+        query ($userId: Int) {
+            animeActivity: Page(page: 1, perPage: $$perPage) {
+                activities(userId: $userId, type: ANIME_LIST, sort: ID_DESC) {
+                    ... on ListActivity {
+                        createdAt
+                        status
+                        progress
+                        media {
+                            id
+                            idMal
+                            title { romaji english }
+                            coverImage { extraLarge }
+                        }
+                    }
+                }
+            }
+            mangaActivity: Page(page: 1, perPage: $$perPage) {
+                activities(userId: $userId, type: MANGA_LIST, sort: ID_DESC) {
+                    ... on ListActivity {
+                        id
+                        createdAt
+                        status
+                        progress
+                        media {
+                            id
+                            idMal
+                            title { romaji english }
+                            coverImage { large }
+                            chapters
+                            siteUrl
+                        }
+                    }
+                }
+            }
+        }
+    """.trimIndent()
+    val token = userPreferences.authToken.value ?: return null
+    val raw = graphQLClient.execute(
+        query = query,
+        variables = mapOf("userId" to userId),
+        requiresAuth = true,
+        authToken = token,
+        fallbackAuthToken = userPreferences.secondaryAuthToken.value,
+        clientIds = CLIENT_IDS,
+        useCache = true,
+        cacheDurationMs = 5 * 60_000L,
+        parser = { it }
+    ).data ?: return null
+    return try {
+        val data = json.decodeFromString<ProfileActivityBundleResponse>(raw).data
+        ProfileActivityBundle(
+            anime = mapSimpleActivities(data.animeActivity?.activities.orEmpty()),
+            manga = data.mangaActivity?.activities.orEmpty(),
+        )
+    } catch (e: Exception) {
+        ErrorHandler.report("AnimeRepository", "activity bundle parse failed", e)
+        null
     }
 }
 

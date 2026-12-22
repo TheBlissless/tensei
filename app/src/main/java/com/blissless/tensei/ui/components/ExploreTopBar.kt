@@ -1,45 +1,59 @@
 package com.blissless.tensei.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
+import com.blissless.tensei.ui.theme.PillShape
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
 
 /**
- * The shared triple-layout header used by the main tabs.
+ * The shared header used by the main tabs.
  *
- * Every tab renders the same skeleton: leading circular app icon, a centred
- * middle slot, and a trailing circular search action. Only the middle slot
- * differs per screen (carousel dots on Anime/Manga, title + subtitle on the
- * schedule, profile on home).
+ * Every tab renders the same skeleton: a left-anchored identity slot (title +
+ * subtitle on Schedule, profile pill on Home, app icon + scrolled title on
+ * Explore) and a right-aligned action group (`Search` then `Settings`).
+ *
+ * When [center] is provided the bar switches to a triple-layout where [leading]
+ * wraps its content and [center] fills the space between them. When [center] is
+ * null (the default), [leading] takes the remaining width so long titles or
+ * usernames ellipsize cleanly without pushing [trailing] off screen.
  *
  * Colours default to theme values so the bar is legible on a flat surface;
  * the carousels override them with translucent white because their header sits
@@ -47,32 +61,34 @@ import com.blissless.tensei.ui.theme.Spacing
  *
  * @param topPadding distance above the header, defaults to the shared value so
  *   every tab's header starts at the same vertical offset
- *
- * The leading app icon and trailing search action are pinned to the top of the
- * row instead of being centred: the middle slot is taller on some tabs (Home's
- * profile pill, the schedule's title + subtitle) and centring made the two
- * circles drift a few dp lower than on Explore, whose page dots are shorter
- * than the circles. Top-aligning keeps every tab's circles at exactly
- * [topPadding] from the top of the screen.
  */
 @Composable
 fun ExploreTopBarRow(
     modifier: Modifier = Modifier,
     topPadding: Dp = exploreTopBarTopPadding(),
+    startPadding: Dp = Spacing.xl,
+    endPadding: Dp = Spacing.xl,
     leading: @Composable () -> Unit,
-    center: @Composable RowScope.() -> Unit = {},
+    center: (@Composable RowScope.() -> Unit)? = null,
     trailing: @Composable () -> Unit,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.xl)
-            .padding(top = topPadding),
+            .padding(start = startPadding, end = endPadding, top = topPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.align(Alignment.Top)) { leading() }
-        center()
+        Box(
+            modifier = Modifier
+                .weight(1f, fill = center == null)
+                .align(Alignment.Top)
+                .padding(end = if (center == null) Spacing.sm else 0.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) { leading() }
+        if (center != null) {
+            center()
+        }
         Box(modifier = Modifier.align(Alignment.Top)) { trailing() }
     }
 }
@@ -122,30 +138,57 @@ fun AppIconCircle(
     }
 }
 
-/** Circular search action matching the carousel header: 40dp circle, 22dp icon. */
+/**
+ * Context-aware circular search action:
+ *  - Over Explore hero artwork ([overArtwork] = true): dark frosted glass circle
+ *    mirroring [AppIconCircle] for exact 1:1 symmetry.
+ *  - On scrolled headers / flat surfaces ([overArtwork] = false): clean borderless
+ *    rounded search icon with a circular touch ripple.
+ */
 @Composable
 fun SearchCircleAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String = stringResource(R.string.explore_search),
     size: Dp = Sizes.iconButton,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    borderColor: Color = Color.Transparent,
+    overArtwork: Boolean = false,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val colorSpec = tween<Color>(durationMillis = 180)
+
+    val containerColor by animateColorAsState(
+        targetValue = if (overArtwork) Color.Black.copy(alpha = 0.42f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "searchActionBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (overArtwork) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "searchActionBorder",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (overArtwork) Color.White.copy(alpha = 0.96f) else scheme.onSurface.copy(alpha = 0.94f),
+        animationSpec = colorSpec,
+        label = "searchActionTint",
+    )
+
     Surface(
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
         shape = CircleShape,
         color = containerColor,
         border = if (borderColor.alpha > 0f) BorderStroke(1.dp, borderColor) else null,
-        onClick = onClick,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.Default.Search,
+                imageVector = Icons.Rounded.Search,
                 contentDescription = contentDescription,
                 tint = contentColor,
-                modifier = Modifier.size(size * 0.55f),
+                modifier = Modifier.size(22.dp),
             )
         }
     }
@@ -179,6 +222,113 @@ fun SettingsCircleAction(
         }
     }
 }
+/**
+ * Context-aware Search + Settings actions:
+ *  - On flat surfaces / scrolled headers ([overArtwork] = false): clean, borderless
+ *    rounded icons with circular touch ripples (zero container fill or shadow).
+ *  - Over Explore hero artwork ([overArtwork] = true): transitions smoothly into a
+ *    dark frosted glass pill so icons remain crisp over photography.
+ */
+@Composable
+fun SearchSettingsActions(
+    onSearchClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isOled: Boolean = false,
+    overArtwork: Boolean = false,
+    searchContentDescription: String = stringResource(R.string.explore_search),
+    settingsContentDescription: String = stringResource(R.string.settings_title),
+) {
+    val scheme = MaterialTheme.colorScheme
+    val colorSpec = tween<Color>(durationMillis = 180)
+    val dpSpec = tween<Dp>(durationMillis = 180)
+
+    val containerColor by animateColorAsState(
+        targetValue = if (overArtwork) Color.Black.copy(alpha = 0.42f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "actionPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (overArtwork) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "actionPillBorder",
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = if (overArtwork) 4.dp else 0.dp,
+        animationSpec = dpSpec,
+        label = "actionPillElevation",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (overArtwork) {
+            Color.White.copy(alpha = 0.96f)
+        } else {
+            scheme.onSurface.copy(alpha = 0.94f)
+        },
+        animationSpec = colorSpec,
+        label = "actionPillIconTint",
+    )
+    val dividerColor by animateColorAsState(
+        targetValue = if (overArtwork) Color.White.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "actionPillDivider",
+    )
+
+    Surface(
+        modifier = modifier,
+        shape = PillShape,
+        color = containerColor,
+        border = if (borderColor.alpha > 0f) BorderStroke(1.dp, borderColor) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = shadowElevation,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(Sizes.iconButton)
+                .padding(horizontal = if (overArtwork) Spacing.xxs else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(Sizes.iconButton)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onSearchClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = searchContentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            if (dividerColor.alpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(dividerColor)
+                )
+            } else {
+                Spacer(Modifier.width(Spacing.xxs))
+            }
+            Box(
+                modifier = Modifier
+                    .size(Sizes.iconButton)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onSettingsClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = settingsContentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
 /** Pill-shaped page dots used by the featured carousels. */
 @Composable
 fun CarouselPageDots(

@@ -295,6 +295,10 @@ internal fun AnimeDetailCharactersItem(
     totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
+    val hasMore = when {
+        totalCount != null -> totalCount > castList.size
+        else -> castList.size >= 25
+    }
     DetailRail(
         title = stringResource(R.string.anime_detail_cast),
         subtitle = stringResource(R.string.anime_detail_characters),
@@ -303,7 +307,8 @@ internal fun AnimeDetailCharactersItem(
         itemWidth = 88.dp,
         keyOf = { _, character -> character.id },
         onViewAll = onViewAllCast,
-        count = totalCount,
+        count = if (hasMore) null else castList.size,
+        countLabel = if (hasMore) "25+" else null,
     ) { _, character ->
         RailAvatarCard(
             imageUrl = character.image?.large,
@@ -324,6 +329,10 @@ internal fun AnimeDetailStaffItem(
     totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
+    val hasMore = when {
+        totalCount != null -> totalCount > staffList.size
+        else -> staffList.size >= 25
+    }
     DetailRail(
         title = stringResource(R.string.anime_detail_staff),
         subtitle = stringResource(R.string.anime_detail_production_crew),
@@ -332,7 +341,8 @@ internal fun AnimeDetailStaffItem(
         itemWidth = 88.dp,
         keyOf = { index, _ -> "staff_$index" },
         onViewAll = onViewAllStaff,
-        count = totalCount,
+        count = if (hasMore) null else staffList.size,
+        countLabel = if (hasMore) "25+" else null,
     ) { _, staffEdge ->
         staffEdge.node?.let { staff ->
             RailAvatarCard(

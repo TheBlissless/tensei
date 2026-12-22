@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -70,7 +69,6 @@ private data class NavTab(@StringRes val labelRes: Int, val icon: ImageVector)
 
 private val NAV_TABS = listOf(
     NavTab(R.string.comp_nav_schedule, Icons.Rounded.CalendarMonth),
-    NavTab(R.string.comp_nav_games, Icons.Rounded.SportsEsports),
     NavTab(R.string.comp_nav_home, Icons.Rounded.Home),
     NavTab(R.string.comp_nav_anime, Icons.Rounded.Movie),
     NavTab(R.string.comp_nav_manga, Icons.AutoMirrored.Rounded.MenuBook),

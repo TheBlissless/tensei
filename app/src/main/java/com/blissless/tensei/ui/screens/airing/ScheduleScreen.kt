@@ -59,9 +59,8 @@ import com.blissless.tensei.data.models.AnimeMedia
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.toDetailedAnimeData
-import com.blissless.tensei.ui.components.SettingsCircleAction
 import com.blissless.tensei.ui.components.ExploreTopBarRow
-import com.blissless.tensei.ui.components.SearchCircleAction
+import com.blissless.tensei.ui.components.SearchSettingsActions
 import com.blissless.tensei.ui.components.TenseiErrorBanner
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
 import com.blissless.tensei.ui.theme.Radius
@@ -379,14 +378,8 @@ fun ScheduleScreen(
         }
 
         ExploreTopBarRow(
-            leading = { SettingsCircleAction(onClick = onSettingsClick) },
-            center = {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = Spacing.sm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+            leading = {
+                Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         text = stringResource(R.string.schedule_title),
                         style = TenseiType.screenTitle,
@@ -404,9 +397,11 @@ fun ScheduleScreen(
                 }
             },
             trailing = {
-                SearchCircleAction(
-                    onClick = onSearchClick,
-                    contentDescription = stringResource(R.string.schedule_search_content_description)
+                SearchSettingsActions(
+                    onSearchClick = onSearchClick,
+                    onSettingsClick = onSettingsClick,
+                    isOled = isOled,
+                    searchContentDescription = stringResource(R.string.schedule_search_content_description),
                 )
             }
         )

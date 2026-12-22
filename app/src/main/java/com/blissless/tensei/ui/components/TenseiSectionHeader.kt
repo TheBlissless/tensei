@@ -64,6 +64,7 @@ fun TenseiSectionHeader(
     subtitle: String? = null,
     icon: ImageVector? = null,
     count: Int? = null,
+    countLabel: String? = null,
     accent: Color = MaterialTheme.colorScheme.primary,
     onClick: (() -> Unit)? = null,
     showChevron: Boolean = true,
@@ -130,8 +131,9 @@ fun TenseiSectionHeader(
                 )
             }
         }
-        if (count != null) {
-            CountPill(count = count, accent = accent)
+        val resolvedCountLabel = countLabel ?: count?.toString()
+        if (resolvedCountLabel != null) {
+            CountPill(label = resolvedCountLabel, accent = accent)
             if (onClick != null && showChevron) {
                 Spacer(Modifier.width(Spacing.xs))
                 Icon(
@@ -152,13 +154,22 @@ fun CountPill(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    CountPill(label = count.toString(), accent = accent, modifier = modifier)
+}
+
+@Composable
+fun CountPill(
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier,
         shape = Radius.chipShape,
         color = accent.copy(alpha = 0.14f),
     ) {
         Text(
-            text = count.toString(),
+            text = label,
             style = TenseiType.badge,
             color = accent,
             maxLines = 1,

@@ -556,6 +556,10 @@ internal fun MangaDetailCharactersItem(
     totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
+    val hasMore = when {
+        totalCount != null -> totalCount > characters.size
+        else -> characters.size >= 25
+    }
     DetailRail(
         title = stringResourceManga(R.string.manga_detail_characters),
         subtitle = stringResourceManga(R.string.manga_detail_appearing_characters),
@@ -564,7 +568,8 @@ internal fun MangaDetailCharactersItem(
         itemWidth = 88.dp,
         keyOf = { _, c -> c.id },
         onViewAll = onViewAllCharacters,
-        count = totalCount,
+        count = if (hasMore) null else characters.size,
+        countLabel = if (hasMore) "25+" else null,
     ) { _, character ->
         RailAvatarCard(
             imageUrl = character.image?.large,
@@ -585,6 +590,10 @@ internal fun MangaDetailStaffItem(
     totalCount: Int? = null,
 ) {
     Spacer(Modifier.height(Spacing.section))
+    val hasMore = when {
+        totalCount != null -> totalCount > staff.size
+        else -> staff.size >= 25
+    }
     DetailRail(
         title = stringResourceManga(R.string.manga_detail_staff),
         subtitle = stringResourceManga(R.string.manga_detail_production_crew),
@@ -593,7 +602,8 @@ internal fun MangaDetailStaffItem(
         itemWidth = 88.dp,
         keyOf = { index, _ -> "staff_$index" },
         onViewAll = onViewAllStaff,
-        count = totalCount,
+        count = if (hasMore) null else staff.size,
+        countLabel = if (hasMore) "25+" else null,
     ) { _, staffEdge ->
         staffEdge.node?.let { staffNode ->
             RailAvatarCard(

@@ -95,7 +95,10 @@ class KitsuExploreRepository(
 
     /** The rows of the manga explore screen, in the same manner as [fetchAnimeExploreSections]. */
     fun fetchMangaExploreSections(genreSlugs: List<String> = emptyList()): Flow<Pair<String, List<MangaExploreMedia>>> = channelFlow {
+        val currentYear = LocalDate.now(ZoneOffset.UTC).year
         val baseDefs = listOf(
+            // Kitsu manga has no reliable "start year" filter like anime seasonYear.
+            // Fetch popular manga and prefer current-year entries for the carousel.
             "trending" to mapOf("sort" to "-user_count"),
             "popular" to mapOf("sort" to "-user_count"),
             "topRated" to mapOf("sort" to "-average_rating"),
@@ -122,7 +125,17 @@ class KitsuExploreRepository(
             )
         }
         fetchSections(baseDefs + genreDefs, "manga") { key, items ->
-            send(key to items.map { it.toMangaExploreMedia() })
+            val mapped = items.map { it.toMangaExploreMedia() }
+            val result = if (key == "trending") {
+                val currentYearItems = mapped.filter { (it.seasonYear ?: it.startDate?.year) == currentYear }
+                when {
+                    currentYearItems.isNotEmpty() -> currentYearItems
+                    else -> mapped.filter { it.status == "RELEASING" }.ifEmpty { mapped }
+                }
+            } else {
+                mapped
+            }
+            send(key to result)
         }
     }
         .filter { it.second.isNotEmpty() }

@@ -49,10 +49,8 @@ import com.blissless.tensei.ui.components.TenseiTopBar
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.util.LocaleDate
 import com.blissless.tensei.viewmodel.MainViewModel
-import com.blissless.tensei.viewmodel.fetchAniListFavorites
-import com.blissless.tensei.viewmodel.fetchMangaUserProfile
-import com.blissless.tensei.viewmodel.fetchUserActivity
-import com.blissless.tensei.viewmodel.fetchUserStats
+import com.blissless.tensei.viewmodel.fetchUserActivityBundle
+import com.blissless.tensei.viewmodel.fetchUserProfileBundle
 import com.blissless.tensei.viewmodel.loadAniListFavoritesFromStorage
 import com.blissless.tensei.viewmodel.malMangaFavorites
 import com.blissless.tensei.viewmodel.mangaActivity
@@ -125,47 +123,64 @@ fun UserProfileScreen(
             return@LaunchedEffect
         }
 
-        aboutLoading = true
-        favoritesLoading = true
-        historyLoading = true
+        if (viewModel.isProfileCacheFresh()) {
+            aboutLoading = false
+            favoritesLoading = false
+            historyLoading = false
+            return@LaunchedEffect
+        }
+
+        // Only show skeletons when nothing has been loaded in this session yet;
+        // refreshes after the 5-minute TTL keep the cached content visible.
+        val showSkeletons = viewModel.lastProfileRefreshTime == 0L
+        aboutLoading = showSkeletons
+        favoritesLoading = showSkeletons
+        historyLoading = showSkeletons
         val startedAt = System.currentTimeMillis()
 
         // Avoid a one-frame skeleton flash when a response resolves immediately.
         suspend fun enforceMinSkeletonDuration() {
+            if (!showSkeletons) return
             val remaining = ProfileSkeletonMinDurationMs - (System.currentTimeMillis() - startedAt)
             if (remaining > 0) delay(remaining)
         }
 
         try {
             viewModel.loadAniListFavoritesFromStorage()
-            // Refresh the Viewer profile (name/avatar/banner/bio/joined/stats) and ensure
-            // _userId is populated BEFORE the child fetches that depend on it — otherwise
-            // fetchUserStats / fetchUserActivity / fetchAniListFavorites return early with
-            // null userId and those tabs stay empty. `fetchUser()` is suspend: awaiting it
-            // right here means the parallel child fetches below genuinely have the id
-            // (previously the fire-and-forget call raced the children, and whichever
-            // child lost the race loaded nothing until the screen was re-opened).
-            viewModel.fetchUser()
+            // Bundle 1 (Viewer + anime/manga stats + anime/manga favorites) and
+            // Bundle 2 (aliased anime + manga activity feeds) collapse 7 AniList calls into 2.
+            // When _userId is already known, fire both in parallel; otherwise wait for Bundle 1
+            // so _userId is populated before fetching activity.
+            val hadUserId = viewModel._userId.value != null
+            var profileOk = false
 
-            coroutineScope {
-                // Each fetch returns its Job, so joining it means the data is really ready.
-                val favoritesJob = async { viewModel.fetchAniListFavorites().join() }
-                val activityJob = async { viewModel.fetchUserActivity().join() }
-                val statsJob = async { viewModel.fetchUserStats().join() }
-                val mangaJob = async { viewModel.fetchMangaUserProfile().join() }
+            if (hadUserId) {
+                coroutineScope {
+                    val profileDeferred = async { viewModel.fetchUserProfileBundle() }
+                    val activityJob = async { viewModel.fetchUserActivityBundle().join() }
 
-                favoritesJob.await()
-                enforceMinSkeletonDuration()
-                favoritesLoading = false
+                    profileOk = profileDeferred.await()
+                    enforceMinSkeletonDuration()
+                    aboutLoading = false
+                    favoritesLoading = false
 
-                activityJob.await()
-                enforceMinSkeletonDuration()
-                historyLoading = false
-
-                statsJob.await()
-                mangaJob.await()
+                    activityJob.await()
+                    enforceMinSkeletonDuration()
+                    historyLoading = false
+                }
+            } else {
+                profileOk = viewModel.fetchUserProfileBundle()
                 enforceMinSkeletonDuration()
                 aboutLoading = false
+                favoritesLoading = false
+
+                viewModel.fetchUserActivityBundle().join()
+                enforceMinSkeletonDuration()
+                historyLoading = false
+            }
+
+            if (profileOk) {
+                viewModel.markProfileRefreshed()
             }
         } finally {
             aboutLoading = false

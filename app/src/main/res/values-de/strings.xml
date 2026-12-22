@@ -103,8 +103,6 @@
     <string name="settings_launch_desc">Wähle aus, welcher Bildschirm beim Öffnen der App erscheint</string>
     <string name="settings_startup_schedule">Ausstrahlungsplan</string>
     <string name="settings_startup_schedule_desc">Ansicht des Ausstrahlungsplans</string>
-    <string name="settings_startup_games">Spiele</string>
-    <string name="settings_startup_games_desc">Hub der Anime-Minispiele</string>
     <string name="settings_startup_home">Start</string>
     <string name="settings_startup_home_desc">Deine Anime- und Manga-Listen</string>
     <string name="settings_startup_anime">Anime</string>

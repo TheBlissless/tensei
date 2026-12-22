@@ -2,8 +2,12 @@ package com.blissless.tensei.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import com.blissless.tensei.data.anime.fetchUserActivity
+import com.blissless.tensei.data.anime.fetchUserActivityBundle
 import com.blissless.tensei.data.anime.fetchUserFavorites
+import com.blissless.tensei.data.anime.fetchUserProfileBundle
 import com.blissless.tensei.data.models.AnimeMedia
+import com.blissless.tensei.data.models.MangaUserProfile
+import com.blissless.tensei.data.models.MangaUserStatistics
 import com.blissless.tensei.data.models.MediaCoverImage
 import com.blissless.tensei.data.models.MediaTitle
 import com.blissless.tensei.data.models.UserFavoriteAnime
@@ -49,10 +53,57 @@ fun MainViewModel.fetchUserStats(): Job = viewModelScope.launch {
     }
 }
 
+/**
+ * Fetches Viewer profile, anime & manga stats, and anime & manga favorites in a single
+ * AniList GraphQL request and updates all backing state flows.
+ */
+suspend fun MainViewModel.fetchUserProfileBundle(): Boolean {
+    val viewer = repository.fetchUserProfileBundle()?.data?.Viewer ?: return false
+    _userId.value = viewer.id
+    _userName.value = viewer.name
+    _userAvatar.value = viewer.avatar?.large ?: viewer.avatar?.medium
+    _userBanner.value = viewer.bannerImage
+    _userBio.value = viewer.about
+    _userSiteUrl.value = viewer.siteUrl
+    _userCreatedAt.value = viewer.createdAt
+    viewer.statistics?.anime?.let { _userStats.value = it }
+    _mangaUserProfile.value = MangaUserProfile(
+        id = viewer.id,
+        name = viewer.name,
+        avatar = viewer.avatar,
+        bannerImage = viewer.bannerImage,
+        siteUrl = viewer.siteUrl,
+        createdAt = viewer.createdAt,
+        statistics = MangaUserStatistics(manga = viewer.statistics?.manga),
+    )
+    userPreferences.verifySecondaryTokenOwner(viewer.name)
+
+    viewer.favourites?.anime?.nodes?.let { applyAniListFavoritesResponse(it) }
+    viewer.favourites?.manga?.nodes?.let { mangaFavs ->
+        _mangaFavorites.value = mangaFavs
+        _favoritedMangaIds.value = mangaFavs.map { it.id }.toSet()
+    }
+    return true
+}
+
+/**
+ * Fetches both anime and manga activity feeds in a single aliased GraphQL request.
+ */
+fun MainViewModel.fetchUserActivityBundle(): Job = viewModelScope.launch {
+    val userId = _userId.value ?: return@launch
+    repository.fetchUserActivityBundle(userId)?.let { bundle ->
+        _userActivity.value = bundle.anime
+        _mangaActivity.value = bundle.manga
+    }
+}
+
 fun MainViewModel.fetchAniListFavorites(): Job = viewModelScope.launch {
     val userId = _userId.value ?: return@launch
     val response = repository.fetchUserFavorites(userId) ?: return@launch
-    val apiFavorites = response.data.User.favourites.anime.nodes
+    applyAniListFavoritesResponse(response.data.User.favourites.anime.nodes)
+}
+
+private fun MainViewModel.applyAniListFavoritesResponse(apiFavorites: List<UserFavoriteAnime>) {
     val localFavoriteIds = userPreferences.aniListFavorites.value
     val now = System.currentTimeMillis()
 

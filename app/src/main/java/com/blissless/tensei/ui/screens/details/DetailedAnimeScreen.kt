@@ -707,12 +707,14 @@ item {
                 val castList = displayData.characters?.nodes
                 if (!castList.isNullOrEmpty()) {
 item {
+                val castTotal = displayData.characters?.pageInfo?.total
                 AnimeDetailCharactersItem(
                     castList = castList,
                     cinematicProgress = cinematicProgress,
                     onCharacterClick = onCharacterClick,
                     onViewAllCast = onViewAllCast,
-                    totalCount = displayData.characters?.pageInfo?.total,
+                    // AniList caps pageInfo.total at 500; avoid showing a misleading exact cap.
+                    totalCount = castTotal?.takeIf { it < 500 },
                 )
             }
                 } else if (isLoadingDetails) {
@@ -726,12 +728,14 @@ item {
                 val staffList = displayData.staff?.edges
                 if (!staffList.isNullOrEmpty()) {
 item {
+                val staffTotal = displayData.staff?.pageInfo?.total
                 AnimeDetailStaffItem(
                     staffList = staffList,
                     cinematicProgress = cinematicProgress,
                     onStaffClick = onStaffClick,
                     onViewAllStaff = onViewAllStaff,
-                    totalCount = displayData.staff?.pageInfo?.total,
+                    // AniList caps pageInfo.total at 500; avoid showing a misleading exact cap.
+                    totalCount = staffTotal?.takeIf { it < 500 },
                 )
             }
                 } else if (isLoadingDetails) {

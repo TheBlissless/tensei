@@ -63,8 +63,8 @@ android {
             // R8 removes unused code and resources and the log calls listed in
             // proguard-rules.pro. Class names are kept there, so extensions,
             // JNI and crash reports are not affected by the renaming.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

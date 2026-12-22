@@ -1,4 +1,4 @@
-package com.blissless.tensei.data.anime
+﻿package com.blissless.tensei.data.anime
 
 import com.blissless.tensei.data.models.AllCharactersResponse
 import com.blissless.tensei.data.models.AllStaffResponse
@@ -76,9 +76,10 @@ suspend fun AnimeRepository.fetchStaff(staffId: Int): StaffData? {
 
 suspend fun AnimeRepository.fetchAllCharacters(animeId: Int): List<CharacterData>? {
     val query = $$"""
-        query ($id: Int!) {
+        query ($id: Int!, $page: Int!) {
             Media(id: $id, type: ANIME) {
-                characters(perPage: 50) {
+                characters(page: $page, perPage: 25) {
+                    pageInfo { hasNextPage currentPage }
                     nodes {
                         id
                         name { full native }
@@ -88,16 +89,28 @@ suspend fun AnimeRepository.fetchAllCharacters(animeId: Int): List<CharacterData
             }
         }
     """.trimIndent()
-    return publicGraphqlRequest(query, mapOf("id" to animeId))?.let { response ->
+
+    val all = ArrayList<CharacterData>()
+    var page = 1
+    val maxPages = 10 // 250 chars max; avoids runaway requests on very large entries
+    while (page <= maxPages) {
+        val response = publicGraphqlRequest(query, mapOf("id" to animeId, "page" to page))
+            ?: return all.distinctBy { it.id }.ifEmpty { null }
         try {
             val data = json.decodeFromString<AllCharactersResponse>(response)
-            val characters = data.data.Media?.characters?.nodes
-            characters?.distinctBy { it.id }
+            val connection = data.data.Media?.characters
+            val nodes = connection?.nodes.orEmpty()
+            all.addAll(nodes)
+            val hasNext = connection?.pageInfo?.hasNextPage == true
+            if (!hasNext || nodes.isEmpty()) return all.distinctBy { it.id }
+            page++
         } catch (_: Exception) {
-            null
+            return all.distinctBy { it.id }.ifEmpty { null }
         }
     }
+    return all.distinctBy { it.id }
 }
+
 /**
  * Full staff list for one anime, one entry per person per job.
  *
@@ -107,12 +120,12 @@ suspend fun AnimeRepository.fetchAllCharacters(animeId: Int): List<CharacterData
  * same generic job. Edges carry the per-title role, and the UI groups the
  * repeated nodes back into one card per person.
  */
-
 suspend fun AnimeRepository.fetchAllStaff(animeId: Int): List<DetailedAnimeStaffEdge>? {
     val query = $$"""
-        query ($id: Int!) {
+        query ($id: Int!, $page: Int!) {
             Media(id: $id, type: ANIME) {
-                staff(perPage: 50) {
+                staff(page: $page, perPage: 25) {
+                    pageInfo { hasNextPage currentPage }
                     edges {
                         node {
                             id
@@ -125,14 +138,24 @@ suspend fun AnimeRepository.fetchAllStaff(animeId: Int): List<DetailedAnimeStaff
             }
         }
     """.trimIndent()
-    val response = publicGraphqlRequest(query, mapOf("id" to animeId))
-    return response?.let { resp ->
+
+    val all = ArrayList<DetailedAnimeStaffEdge>()
+    var page = 1
+    val maxPages = 10 // 250 edges max; keeps full-staff screen responsive
+    while (page <= maxPages) {
+        val response = publicGraphqlRequest(query, mapOf("id" to animeId, "page" to page))
+            ?: return all.ifEmpty { null }
         try {
-            val data = json.decodeFromString<AllStaffResponse>(resp)
-            val staff = data.data.Media?.staff?.edges
-            staff
+            val data = json.decodeFromString<AllStaffResponse>(response)
+            val connection = data.data.Media?.staff
+            val edges = connection?.edges.orEmpty()
+            all.addAll(edges)
+            val hasNext = connection?.pageInfo?.hasNextPage == true
+            if (!hasNext || edges.isEmpty()) return all
+            page++
         } catch (_: Exception) {
-            null
+            return all.ifEmpty { null }
         }
     }
+    return all
 }

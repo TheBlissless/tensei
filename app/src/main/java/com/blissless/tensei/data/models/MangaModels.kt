@@ -1,5 +1,6 @@
 package com.blissless.tensei.data.models
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // Manga domain models and AniList manga wire models (explore, detail,
@@ -220,7 +221,11 @@ data class MangaExploreMedia(
     val startDate: MangaFuzzyDate? = null,
     val isAdult: Boolean = false,
     val format: String? = null,
-    val volumes: Int? = null
+    val volumes: Int? = null,
+    // AniList popularity (tracked-user count). Only the seasonal carousel query asks
+    // for it — used to filter out brand-new entries with too few ratings to have a
+    // meaningful averageScore. Defaults keep every other decode/cache path working.
+    val popularity: Int? = null
 )
 
 
@@ -424,7 +429,7 @@ data class MangaUserProfileResponse(val data: MangaUserProfileData)
 
 
 @Serializable
-data class MangaUserProfileData(val User: MangaUserProfile? = null)
+data class MangaUserProfileData(@SerialName("Viewer") val User: MangaUserProfile? = null)
 
 
 @Serializable

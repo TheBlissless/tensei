@@ -253,15 +253,13 @@ fun FeaturedCarousel(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            // Top header with app logo and search icon
-            // Page dots stay with the carousel; app/search actions are rendered as a
-            // screen-level floating header so they remain accessible while scrolling.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = exploreTopBarTopPadding())
+                    .height(Sizes.iconButton)
                     .align(Alignment.TopCenter),
-                contentAlignment = Alignment.TopCenter
+                contentAlignment = Alignment.Center
             ) {
                 CarouselPageDots(
                     count = actualCount,

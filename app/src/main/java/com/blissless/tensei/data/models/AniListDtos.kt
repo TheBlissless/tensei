@@ -43,6 +43,53 @@ data class ViewerStatistics(
 
 
 @Serializable
+data class ProfileBundleResponse(val data: ProfileBundleData)
+
+
+@Serializable
+data class ProfileBundleData(val Viewer: ProfileBundleViewer)
+
+
+@Serializable
+data class ProfileBundleViewer(
+    val id: Int,
+    val name: String,
+    val about: String? = null,
+    val avatar: Avatar? = null,
+    val bannerImage: String? = null,
+    val siteUrl: String? = null,
+    val createdAt: Long? = null,
+    val statistics: ProfileBundleStatistics? = null,
+    val favourites: ProfileBundleFavourites? = null,
+)
+
+
+@Serializable
+data class ProfileBundleStatistics(
+    val anime: UserAnimeStats? = null,
+    val manga: MangaUserMangaStats? = null,
+)
+
+
+@Serializable
+data class ProfileBundleFavourites(
+    val anime: UserFavoritesAnime? = null,
+    val manga: MangaFavoritesPage? = null,
+)
+
+
+@Serializable
+data class ProfileActivityBundleResponse(val data: ProfileActivityBundleData)
+
+
+@Serializable
+data class ProfileActivityBundleData(
+    val animeActivity: SimpleActivityPage? = null,
+    val mangaActivity: MangaActivityPage? = null,
+)
+
+
+@Serializable
 data class Avatar(val medium: String, val large: String? = null)
 
 
@@ -567,13 +614,15 @@ data class DetailedAnimeStaffNode(
 
 
 /**
- * `pageInfo` of an AniList connection. Only [total] is requested — the number
- * of all cast / staff entries a media has, which can far exceed the
- * connection page the detail query fetches.
+ * `pageInfo` of an AniList connection. [total] is the reported size of the full
+ * connection; AniList caps this at 500 for large media, so callers should treat
+ * 500 as "500+" rather than an exact count.
  */
 @Serializable
 data class ConnectionPageInfo(
-    val total: Int? = null
+    val total: Int? = null,
+    val hasNextPage: Boolean? = null,
+    val currentPage: Int? = null
 )
 
 
@@ -659,7 +708,10 @@ data class AllCharactersData(val Media: AllCharactersMedia?)
 data class AllCharactersMedia(val characters: AllCharactersConnection?)
 
 @Serializable
-data class AllCharactersConnection(val nodes: List<CharacterData> = emptyList())
+data class AllCharactersConnection(
+    val nodes: List<CharacterData> = emptyList(),
+    val pageInfo: ConnectionPageInfo? = null
+)
 
 
 @Serializable
@@ -672,7 +724,10 @@ data class AllStaffData(val Media: AllStaffMedia?)
 data class AllStaffMedia(val staff: AllStaffConnection?)
 
 @Serializable
-data class AllStaffConnection(val edges: List<DetailedAnimeStaffEdge> = emptyList())
+data class AllStaffConnection(
+    val edges: List<DetailedAnimeStaffEdge> = emptyList(),
+    val pageInfo: ConnectionPageInfo? = null
+)
 
 
 @Serializable

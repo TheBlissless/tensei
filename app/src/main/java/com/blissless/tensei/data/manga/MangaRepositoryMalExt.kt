@@ -139,6 +139,18 @@ suspend fun MangaRepository.fetchMangaExploreFromMal(): Map<String, List<MangaEx
             android.util.Log.e("MangaMal", "explore '$key' failed: ${e.message}")
         }
     }
+    // Prefer popular manga from the current year for the hero carousel when available.
+    val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+    val popular = sections["popular"].orEmpty()
+    val currentYearPopular = popular.filter { (it.seasonYear ?: it.startDate?.year) == currentYear }
+    if (currentYearPopular.isNotEmpty()) {
+        sections["trending"] = (currentYearPopular + sections["trending"].orEmpty()).distinctBy { it.id }.take(30)
+    } else {
+        val releasing = popular.filter { it.status.equals("RELEASING", ignoreCase = true) }
+        if (releasing.isNotEmpty()) {
+            sections["trending"] = (releasing + sections["trending"].orEmpty()).distinctBy { it.id }.take(30)
+        }
+    }
     sections
 }
 /** Detailed manga fallback from the official MAL v2 API (used when AniList is down). */

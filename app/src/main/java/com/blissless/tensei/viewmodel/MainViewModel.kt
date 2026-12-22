@@ -63,6 +63,7 @@ class MainViewModel : ViewModel() {
         internal const val TAG = "MainViewModel"
         internal const val CLIENT_ID = BuildConfig.CLIENT_ID_ANILIST
         internal const val MIN_REFRESH_INTERVAL_MS = 5 * 60 * 1000L // 5 minutes
+        internal const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1000L // 5 minutes (in-memory profile cache TTL)
         internal const val SCHEDULE_REFRESH_INTERVAL_MS = 30 * 60 * 1000L // 30 minutes (airing schedule is stable)
         internal const val SCHEDULE_REOPEN_INTERVAL_MS = 5 * 60 * 1000L // 5 minute cooldown when reopening a screen backed by AniList
         internal const val ANILIST_RECOVERY_INTERVAL_MS = 30_000L // 30s — first wait before probing AniList while any source is on fallback
@@ -316,6 +317,23 @@ class MainViewModel : ViewModel() {
     internal var lastScheduleRefreshTime: Long
         get() = userPreferences.getLastScheduleRefreshTime()
         set(value) = userPreferences.setLastScheduleRefreshTime(value)
+
+    // In-memory only: profile stats, activity, and manga profile live in memory rather than
+    // disk, so persisting this timestamp across restarts would skip fetching empty state.
+    internal var lastProfileRefreshTime: Long = 0L
+
+    fun isProfileCacheFresh(): Boolean =
+        lastProfileRefreshTime > 0L &&
+            _userId.value != null &&
+            System.currentTimeMillis() - lastProfileRefreshTime < PROFILE_REFRESH_INTERVAL_MS
+
+    internal fun markProfileRefreshed() {
+        lastProfileRefreshTime = System.currentTimeMillis()
+    }
+
+    internal fun invalidateProfileCache() {
+        lastProfileRefreshTime = 0L
+    }
 
     // UI State
     internal val _userId = MutableStateFlow<Int?>(null)

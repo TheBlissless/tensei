@@ -102,8 +102,6 @@
     <string name="settings_launch_desc">Choose which screen appears when you open the app</string>
     <string name="settings_startup_schedule">Schedule</string>
     <string name="settings_startup_schedule_desc">Airing schedule view</string>
-    <string name="settings_startup_games">Games</string>
-    <string name="settings_startup_games_desc">Anime minigames hub</string>
     <string name="settings_startup_home">Home</string>
     <string name="settings_startup_home_desc">Your anime and manga lists</string>
     <string name="settings_startup_anime">Anime</string>

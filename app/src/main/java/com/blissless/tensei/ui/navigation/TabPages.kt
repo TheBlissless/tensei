@@ -11,22 +11,20 @@ import com.blissless.tensei.mal.LoginProvider
 import com.blissless.tensei.ui.screens.airing.ScheduleScreen
 import com.blissless.tensei.ui.screens.explore.AnimeScreen
 import com.blissless.tensei.ui.screens.explore.MangaScreen
-import com.blissless.tensei.ui.screens.games.MiniGamesScreen
 import com.blissless.tensei.ui.screens.home.HomeScreen
 import com.blissless.tensei.viewmodel.MainViewModel
 
 /**
- * The five bottom-navigation tab pages of the root screen:
+ * The four bottom-navigation tab pages of the root screen:
  *
  *  - page 0 — airing [ScheduleScreen]
- *  - page 1 — [MiniGamesScreen] (anime minigames hub)
- *  - page 2 — [HomeScreen] (continue watching / reading, lists)
- *  - page 3 — [AnimeScreen] (explore)
- *  - page 4 — [MangaScreen] (explore)
+ *  - page 1 — [HomeScreen] (continue watching / reading, lists)
+ *  - page 2 — [AnimeScreen] (explore)
+ *  - page 3 — [MangaScreen] (explore)
  *
- * Only the selected page is composed. The previous implementation kept all five
+ * Only the selected page is composed. The previous implementation kept all four
  * screens in the composition (laid out at zero size) so their state survived a tab
- * switch; that cost the memory and the running effects of four hidden screens.
+ * switch; that cost the memory and the running effects of three hidden screens.
  * Each page is now wrapped in a [androidx.compose.runtime.saveable.SaveableStateProvider]
  * instead: the scroll positions and `rememberSaveable` state of a page are stored when
  * the tab is left and restored when it returns, while the screen itself is disposed.
@@ -107,17 +105,8 @@ fun TabPages(
         )
     }
 
-    // ─── Page 1: minigames hub ───────────────────────────────────────────
-    if (currentPage == 1) pageStates.SaveableStateProvider(key = "tab_minigames") {
-        MiniGamesScreen(
-            onSearchClick = onSearchClick,
-            onSettingsClick = onNavigateToSettings,
-            isVisible = currentPage == 1,
-        )
-    }
-
-    // ─── Page 2: home ─────────────────────────────────────────────────────
-    if (currentPage == 2) pageStates.SaveableStateProvider(key = "tab_home") {
+    // ─── Page 1: home ─────────────────────────────────────────────────────
+    if (currentPage == 1) pageStates.SaveableStateProvider(key = "tab_home") {
         HomeScreen(
             viewModel = viewModel,
             isLoggedIn = isLoggedIn,
@@ -153,8 +142,8 @@ fun TabPages(
         )
     }
 
-    // ─── Page 3: anime explore ────────────────────────────────────────────
-    if (currentPage == 3) pageStates.SaveableStateProvider(key = "tab_anime_explore") {
+    // ─── Page 2: anime explore ────────────────────────────────────────────
+    if (currentPage == 2) pageStates.SaveableStateProvider(key = "tab_anime_explore") {
         AnimeScreen(
             viewModel = viewModel,
             isLoggedIn = isLoggedIn,
@@ -168,7 +157,7 @@ fun TabPages(
             completed = completed,
             onHold = onHold,
             dropped = dropped,
-            isVisible = currentPage == 3,
+            isVisible = currentPage == 2,
             onClearAnimeStack = onClearAnimeStack,
             onCharacterClick = openCharacter,
             onStaffClick = openStaff,
@@ -184,14 +173,14 @@ fun TabPages(
         )
     }
 
-    // ─── Page 4: manga explore ────────────────────────────────────────────
-    if (currentPage == 4) pageStates.SaveableStateProvider(key = "tab_manga_explore") {
+    // ─── Page 3: manga explore ────────────────────────────────────────────
+    if (currentPage == 3) pageStates.SaveableStateProvider(key = "tab_manga_explore") {
         MangaScreen(
             viewModel = viewModel,
             isOled = isOled,
             showMangaStatusColors = showMangaStatusColors,
             preferEnglishTitles = preferEnglishTitles,
-            isVisible = currentPage == 4,
+            isVisible = currentPage == 3,
             onSearchClick = onSearchClick,
             onSettingsClick = onNavigateToSettings,
             onMangaClick = { manga ->

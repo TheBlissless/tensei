@@ -1,4 +1,4 @@
-package com.blissless.tensei.ui.screens.details
+﻿package com.blissless.tensei.ui.screens.details
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -391,7 +391,7 @@ internal fun TrackingIconAction(
  * Two animations combine here, the same pair the staff screen's "worked on"
  * section uses:
  *
- *  - [intro] drives the staggered entrance (0 → 1): each card fades in and rises
+ *  - [intro] drives the staggered entrance (0 â†’ 1): each card fades in and rises
  *    a few dp, staggered by index.
  *  - while the row scrolls, each card gets the carousel treatment from
  *    [rememberRailItemCenterOffset] / [animateRailItemOffset] /
@@ -410,16 +410,18 @@ internal fun <T> DetailRail(
     accent: Color = MaterialTheme.colorScheme.primary,
     onViewAll: (() -> Unit)? = null,
     // Overrides the header's count pill. Cast/staff rails pass AniList's
-    // pageInfo.total here — the fetched page is capped, so items.size (max 25)
+    // pageInfo.total here â€” the fetched page is capped, so items.size (max 25)
     // understated the real number.
     count: Int? = null,
+    countLabel: String? = null,
     itemContent: @Composable (Int, T) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         TenseiSectionHeader(
             title = title,
             subtitle = subtitle,
-            count = count ?: items.size,
+            count = if (countLabel == null) (count ?: items.size) else null,
+            countLabel = countLabel,
             accent = accent,
             onClick = onViewAll,
         )
@@ -434,7 +436,7 @@ internal fun <T> DetailRail(
         ) {
             itemsIndexed(items, key = { index, item -> keyOf(index, item) }) { index, item ->
                 val eased = easeOut(((intro * 1000f - index * 40f) / 1000f).coerceIn(0f, 1f))
-                // Carousel scroll transforms — the same effect the staff screen's
+                // Carousel scroll transforms â€” the same effect the staff screen's
                 // "worked on" rail applies (see StaffScreen's media LazyRow).
                 val centerOffset = rememberRailItemCenterOffset(
                     listState = listState,
@@ -531,3 +533,4 @@ internal fun RailAvatarCard(
 /** `clickable` kept as a named helper so chip / avatar call sites read linearly. */
 private fun Modifier.androidClickable(onClick: () -> Unit): Modifier =
     this.then(clickable(onClick = onClick))
+

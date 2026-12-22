@@ -59,7 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.MangaExploreMedia
-import com.blissless.tensei.ui.components.SettingsCircleAction
+import com.blissless.tensei.ui.components.AppIconCircle
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.SearchCircleAction
 import com.blissless.tensei.ui.components.SectionTitle
@@ -70,10 +70,12 @@ import com.blissless.tensei.ui.components.kitsuGenreLabel
 import com.blissless.tensei.ui.screens.manga.MangaStatusDialog
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.defaultExternalMangaExtension
 import com.blissless.tensei.viewmodel.fetchMangaExplore
+import com.blissless.tensei.viewmodel.fetchSeasonalTopManga
 import com.blissless.tensei.viewmodel.isLoadingManga
 import com.blissless.tensei.viewmodel.mangaCompleted
 import com.blissless.tensei.viewmodel.mangaCurrentlyReading
@@ -83,6 +85,7 @@ import com.blissless.tensei.viewmodel.mangaPlanningToRead
 import com.blissless.tensei.viewmodel.mangaSourceMethod
 import com.blissless.tensei.viewmodel.removeMangaTracking
 import com.blissless.tensei.viewmodel.retryMangaExploreFromMalFallback
+import com.blissless.tensei.viewmodel.seasonalTopManga
 import com.blissless.tensei.viewmodel.selectedExtensionAuthority
 import com.blissless.tensei.viewmodel.tryManualRefresh
 import com.blissless.tensei.viewmodel.updateMangaProgress
@@ -106,6 +109,7 @@ fun MangaScreen(
     settingsReturnVersion: Int = 0
 ) {
     val mangaExploreSections by viewModel.mangaExploreSections.collectAsState()
+    val seasonalTopManga by viewModel.seasonalTopManga.collectAsState()
     val isLoadingManga by viewModel.isLoadingManga.collectAsState()
     val mangaCurrentlyReading by viewModel.mangaCurrentlyReading.collectAsState()
     val mangaPlanningToRead by viewModel.mangaPlanningToRead.collectAsState()
@@ -117,6 +121,7 @@ fun MangaScreen(
         (mangaSourceMethod == "external" && !defaultExternalMangaExtension.isNullOrBlank())
     val apiError by viewModel.apiError.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
+    val appIcon by viewModel.appIcon.collectAsState()
 
     // Create a map of mangaId -> status for quick lookup
     val mangaStatusMap = remember(mangaCurrentlyReading, mangaPlanningToRead, mangaCompleted) {
@@ -273,12 +278,25 @@ fun MangaScreen(
         }
     }
 
+    // Seasonal Best-Rated carousel fetch — its own best-effort cycle, independent of the
+    // section rows. Keyed on visibility/conclusion so a failed fetch can't loop; flipping
+    // seasonalConcluded back to false (manual refresh) re-arms the trigger.
+    var seasonalFetchConcluded by remember { mutableStateOf(false) }
+    LaunchedEffect(isVisible, seasonalFetchConcluded) {
+        if (isVisible && seasonalTopManga.isEmpty() && !seasonalFetchConcluded) {
+            viewModel.fetchSeasonalTopManga()
+            seasonalFetchConcluded = true
+        }
+    }
+
     val requestRefresh: () -> Unit = {
         if (viewModel.tryManualRefresh("manga")) {
             isRefreshing = true
             scope.launch {
                 // Manual pull-to-refresh must bypass the persisted 5-minute cooldown.
                 viewModel.fetchMangaExplore(force = true)
+                viewModel.fetchSeasonalTopManga(force = true)
+                seasonalFetchConcluded = true
             }
         }
     }
@@ -325,11 +343,14 @@ fun MangaScreen(
                 // Personalized rows are keyed by Kitsu slugs (e.g. "science-fiction").
                 val mangaSectionOrder = baseKeys + mangaExploreSections.keys.filterNot { it in baseKeys }
 
-                // Featured carousel fed by the trending section (limited to 10 items).
-                val trendingList = mangaExploreSections["trending"].orEmpty().take(10)
-                if (trendingList.isNotEmpty()) {
+                // Featured carousel: Seasonal Best-Rated Top 10, served by a dedicated
+                // AniList query (active-season bounds, SCORE_DESC, popularity floor).
+                // While that query is still resolving, the skeleton keeps the layout
+                // stable; if it concludes empty (outage/rate limit) the carousel is
+                // simply absent and the rows below still render.
+                if (seasonalTopManga.isNotEmpty()) {
                     MangaFeaturedCarousel(
-                        mangaList = trendingList,
+                        mangaList = seasonalTopManga,
                         onStatusClick = { manga ->
                             selectedMangaForStatus = manga
                             showMangaStatusDialog = true
@@ -351,10 +372,12 @@ fun MangaScreen(
                         isDialogOpen = showMangaStatusDialog || showMangaNoExtensionDialog
                     )
                     Spacer(Modifier.height(16.dp))
+                } else if (!seasonalFetchConcluded) {
+                    FeaturedCarouselSkeleton()
+                    Spacer(Modifier.height(16.dp))
                 }
 
-                // Section rows in fixed order. Trending now also renders as a row with the full
-                // 50 manga below the carousel (which only shows the first 10).
+                // Section rows in fixed order, each with the full list of 50 manga.
                 mangaSectionOrder.forEachIndexed { sectionIndex, key ->
                     val list = mangaExploreSections[key].orEmpty()
                     if (list.isNotEmpty()) {
@@ -455,12 +478,13 @@ fun MangaScreen(
 
         if (!showCategoryList) {
             val headerScrolled = scrollState.value > 24
+            val scrolledSurface = if (isOled) Color.Black.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
             val headerBg by animateColorAsState(
-                targetValue = if (headerScrolled) Color.Black.copy(alpha = 0.28f) else Color.Transparent,
+                targetValue = if (headerScrolled) scrolledSurface else Color.Transparent,
                 label = "mangaExploreHeaderBg"
             )
             val headerBorder by animateColorAsState(
-                targetValue = if (headerScrolled) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                targetValue = if (headerScrolled) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f) else Color.Transparent,
                 label = "mangaExploreHeaderBorder"
             )
             Box(
@@ -469,16 +493,55 @@ fun MangaScreen(
                     .align(Alignment.TopCenter)
                     .background(headerBg)
             ) {
+                val appIconBg by animateColorAsState(
+                    targetValue = if (!headerScrolled) Color.Black.copy(alpha = 0.42f) else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "mangaAppIconBg",
+                )
+                val appIconBorder by animateColorAsState(
+                    targetValue = if (!headerScrolled) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "mangaAppIconBorder",
+                )
                 ExploreTopBarRow(
+                    modifier = Modifier.padding(bottom = Spacing.xs),
                     leading = {
-                        SettingsCircleAction(
-                            onClick = onSettingsClick,
-                            contentDescription = stringResource(R.string.settings_title)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            AppIconCircle(
+                                appIcon = appIcon,
+                                containerColor = appIconBg,
+                                borderColor = appIconBorder,
+                            )
+                            AnimatedVisibility(
+                                visible = headerScrolled,
+                                enter = fadeIn(tween(180)),
+                                exit = fadeOut(tween(140)),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.comp_nav_manga),
+                                    style = TenseiType.screenTitle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     },
                     trailing = {
-                        SearchCircleAction(onClick = onSearchClick)
+                        SearchCircleAction(
+                            onClick = onSearchClick,
+                            overArtwork = !headerScrolled,
+                        )
                     }
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(headerBorder)
                 )
             }
         }

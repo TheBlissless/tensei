@@ -62,6 +62,16 @@ internal val _mangaExploreSections = MutableStateFlow<Map<String, List<MangaExpl
 val MainViewModel.mangaExploreSections: StateFlow<Map<String, List<MangaExploreMedia>>> get() = _mangaExploreSections.asStateFlow()
 
 
+// Seasonal Best-Rated Top 10 manga (active season, AniList SCORE_DESC with a
+// popularity floor) — the data source for the manga explore screen's featured
+// carousel. Kept separate from [mangaExploreSections] so the carousel has its own
+// lifecycle: a failed seasonal fetch never blanks the rows below it, and a failed
+// section fetch never blanks the carousel.
+internal val _seasonalTopManga = MutableStateFlow<List<MangaExploreMedia>>(emptyList())
+
+val MainViewModel.seasonalTopManga: StateFlow<List<MangaExploreMedia>> get() = _seasonalTopManga.asStateFlow()
+
+
 // Latest data source driving the manga explore rows: "anilist" or "mal" (fallback while
 // AniList is down/unreachable). Drives automatic recovery — see retryMangaExploreFromMalFallback().
 internal val _mangaExploreSource = MutableStateFlow<String?>(null)

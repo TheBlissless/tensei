@@ -407,20 +407,19 @@ internal fun MangaFeaturedCarousel(
             }
         }
 
-                        // Page dots stay with the carousel; app/search actions are rendered as a
-                // screen-level floating header so they remain accessible while scrolling.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = exploreTopBarTopPadding())
-                        .align(Alignment.TopCenter),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    CarouselPageDots(
-                        count = actualCount,
-                        currentIndex = pagerState.currentPage % actualCount
-                    )
-                }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = exploreTopBarTopPadding())
+                .height(Sizes.iconButton)
+                .align(Alignment.TopCenter),
+            contentAlignment = Alignment.Center
+        ) {
+            CarouselPageDots(
+                count = actualCount,
+                currentIndex = pagerState.currentPage % actualCount
+            )
+        }
 
         Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).align(Alignment.BottomCenter),
@@ -471,8 +470,10 @@ internal fun MangaFeaturedCarousel(
                     ) {
                         val avgScore = currentManga.averageScore
                         val format = currentManga.format
-                        val releaseYear = currentManga.seasonYear ?: currentManga.startDate?.year
-                        releaseYear?.let { year ->
+                        // Seasonal carousel meta mirrors the anime explore carousel:
+                        // year • ★ score • format. The active season is already implied
+                        // by the data source, so no date/status detail is needed.
+                        (currentManga.seasonYear ?: currentManga.startDate?.year)?.let { year ->
                             Text(text = year.toString(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
                             Text(text = " • ", color = Color.White.copy(alpha = 0.4f), style = MaterialTheme.typography.bodyMedium)
                         }

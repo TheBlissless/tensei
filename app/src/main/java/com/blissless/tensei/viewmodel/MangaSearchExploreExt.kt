@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.blissless.tensei.data.cache.loadExploreDataFromCache
 import com.blissless.tensei.data.cache.loadMangaExploreFromCache
 import com.blissless.tensei.data.cache.saveMangaExploreToCache
+import com.blissless.tensei.data.manga.MangaRepository
 import com.blissless.tensei.data.manga.fetchMangaExploreFromMal
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.data.models.MangaMedia
@@ -161,6 +162,31 @@ suspend fun MainViewModel.fetchMangaExplore(silent: Boolean = false, force: Bool
 fun MainViewModel.retryMangaExploreFromMalFallback() {
     if (_mangaExploreSource.value != "mal") return
     viewModelScope.launch { fetchMangaExplore() }
+}
+
+
+/**
+ * Fetch the Seasonal Best-Rated Top 10 manga (active season) that powers the manga
+ * explore screen's featured carousel — see [MangaRepository.fetchSeasonalTopManga].
+ *
+ * Best-effort like the rest of explore: a network failure or rate limit simply leaves
+ * the previous list untouched (empty on the very first failure), the caller hides the
+ * carousel, and nothing else on the page breaks. Only a non-empty result overwrites
+ * the current one, so an outage can never blank a previously loaded carousel.
+ */
+suspend fun MainViewModel.fetchSeasonalTopManga(force: Boolean = false) {
+    if (!force && _seasonalTopManga.value.isNotEmpty()) return
+    val seasonal = try {
+        mangaRepository?.fetchSeasonalTopManga() ?: emptyList()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("MangaExplore", "Seasonal top manga fetch failed: ${e.message}", e)
+        emptyList()
+    }
+    if (seasonal.isNotEmpty()) {
+        _seasonalTopManga.value = seasonal
+    }
 }
 
 

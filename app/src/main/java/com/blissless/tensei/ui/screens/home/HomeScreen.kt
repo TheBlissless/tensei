@@ -63,13 +63,12 @@ import com.blissless.tensei.data.models.ContinueWatchingEntry
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.toDetailedAnimeData
-import com.blissless.tensei.ui.components.SettingsCircleAction
 import com.blissless.tensei.ui.components.ContinueWatchingEpisodeRow
 import com.blissless.tensei.ui.components.ExploreTopBarRow
 import com.blissless.tensei.ui.components.HomeAnimeCardBounds
 import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.LoadingSkeleton
-import com.blissless.tensei.ui.components.SearchCircleAction
+import com.blissless.tensei.ui.components.SearchSettingsActions
 import com.blissless.tensei.ui.components.SectionHeader
 import com.blissless.tensei.ui.components.TenseiErrorBanner
 import com.blissless.tensei.ui.components.TenseiImage
@@ -81,6 +80,7 @@ import com.blissless.tensei.ui.screens.episode.RichEpisodeScreen
 import com.blissless.tensei.ui.screens.manga.MangaStatusDialog
 import com.blissless.tensei.ui.theme.PillShape
 import com.blissless.tensei.ui.theme.Sizes
+import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.addExploreAnimeToList
@@ -360,16 +360,15 @@ fun HomeScreen(
             }
 
             ExploreTopBarRow(
-                leading = { SettingsCircleAction(onClick = { onNavigateToSettings?.invoke() }) },
-                center = {
+                leading = {
                     Row(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .clip(PillShape)
                             .clickable { onProfileClick() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(end = 12.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.Start,
                     ) {
                         if (isLoggedIn && userAvatar != null) {
                             TenseiImage(
@@ -414,7 +413,13 @@ fun HomeScreen(
                         }
                     }
                 },
-                trailing = { SearchCircleAction(onClick = onNavigateToSearch) }
+                trailing = {
+                    SearchSettingsActions(
+                        onSearchClick = onNavigateToSearch,
+                        onSettingsClick = { onNavigateToSettings?.invoke() },
+                        isOled = isOled,
+                    )
+                }
             )
 
             // Matches the Explore tabs: 16dp spacer + TenseiSectionHeader's own 8dp top

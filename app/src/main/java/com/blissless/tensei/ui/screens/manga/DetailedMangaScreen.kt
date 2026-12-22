@@ -568,12 +568,13 @@ item {
                 val characters = displayData.characters?.nodes
                 if (!characters.isNullOrEmpty()) {
 item {
+                val charactersTotal = displayData.characters?.pageInfo?.total
                 MangaDetailCharactersItem(
                     onCharacterClick = onCharacterClick,
                     onViewAllCharacters = onViewAllCharacters,
                     characters = characters,
                     intro = railIntro,
-                    totalCount = displayData.characters?.pageInfo?.total,
+                    totalCount = charactersTotal?.takeIf { it < 500 },
                 )
             }
                 } else if (isLoading) {
@@ -587,12 +588,13 @@ item {
                 val staff = displayData.staff?.edges
                 if (!staff.isNullOrEmpty()) {
 item {
+                val staffTotal = displayData.staff?.pageInfo?.total
                 MangaDetailStaffItem(
                     onStaffClick = onStaffClick,
                     onViewAllStaff = onViewAllStaff,
                     staff = staff,
                     intro = railIntro,
-                    totalCount = displayData.staff?.pageInfo?.total,
+                    totalCount = staffTotal?.takeIf { it < 500 },
                 )
             }
                 } else if (isLoading) {

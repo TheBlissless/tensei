@@ -103,6 +103,7 @@ fun MainViewModel.handleAuthRedirect(intent: Intent?) {
             userPreferences.saveToken(token, previousAccountName = _userName.value)
             val malStillLoggedIn = malApiService.getAuthManager().isLoggedIn
             _loginProvider.value = if (malStillLoggedIn) LoginProvider.BOTH else LoginProvider.ANILIST
+            invalidateProfileCache()
             viewModelScope.launch {
                 _isLoadingHome.value = true
                 fetchUser()
@@ -155,6 +156,7 @@ fun MainViewModel.logout() {
     clearPendingSyncs()
     cacheManager.clearAllCaches()
     clearPersonalization()
+    invalidateProfileCache()
     _loginProvider.value = LoginProvider.NONE
     _userId.value = null; _userName.value = null; _userAvatar.value = null
     _userBanner.value = null; _userBio.value = null; _userSiteUrl.value = null; _userCreatedAt.value = null
@@ -180,6 +182,7 @@ fun MainViewModel.logoutProvider(target: LoginProvider) {
             clearMangaUserData()
             cacheManager.clearAllCaches()
             clearPersonalization()
+            invalidateProfileCache()
             _userId.value = null; _userName.value = null; _userAvatar.value = null
             _userBanner.value = null; _userBio.value = null; _userSiteUrl.value = null; _userCreatedAt.value = null
             _currentlyWatching.value = emptyList(); _planningToWatch.value = emptyList()
