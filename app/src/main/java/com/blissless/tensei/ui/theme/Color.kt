@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import com.blissless.tensei.R
 
 // Raw status hues. Used only where a plain Map<Color> is required (library
 // breakdowns). Prefer [statusColor], which is theme-aware.
@@ -20,23 +22,6 @@ val StatusColors = mapOf(
     "COMPLETED" to StatusCompleted,
     "PAUSED" to StatusPaused,
     "DROPPED" to StatusDropped
-)
-
-val StatusLabels = mapOf(
-    "CURRENT" to "Watching",
-    "PLANNING" to "Planning",
-    "COMPLETED" to "Completed",
-    "PAUSED" to "On Hold",
-    "DROPPED" to "Dropped"
-)
-
-// Manga-specific status labels (same colors as anime, just different text)
-val MangaStatusLabels = mapOf(
-    "CURRENT" to "Reading",
-    "PLANNING" to "Planning",
-    "COMPLETED" to "Completed",
-    "PAUSED" to "On Hold",
-    "DROPPED" to "Dropped"
 )
 
 /** Canonical ordering of the five list statuses. */
@@ -94,10 +79,23 @@ fun ratingColorOnArtwork(): Color =
 fun themeStatusColors(): Map<String, Color> =
     StatusOrder.associateWith { statusColor(it) }
 
-/** Human-readable label for a status key, respecting the anime/manga wording. */
-fun statusLabel(status: String?, isManga: Boolean = false): String {
-    val labels = if (isManga) MangaStatusLabels else StatusLabels
-    return labels[status] ?: status.orEmpty()
+/**
+ * Human-readable label for a list-status key, respecting the anime/manga
+ * wording ("Watching" vs "Reading") and the app language. The English labels
+ * live in `strings_components.xml` / `strings_manga_detail.xml`, the German
+ * ones in their `values-de` counterparts.
+ */
+@Composable
+@ReadOnlyComposable
+fun statusLabel(status: String?, isManga: Boolean = false): String = when (status) {
+    "CURRENT" -> stringResource(
+        if (isManga) R.string.manga_detail_status_reading else R.string.comp_status_watching
+    )
+    "PLANNING" -> stringResource(R.string.comp_status_planning)
+    "COMPLETED" -> stringResource(R.string.comp_status_completed)
+    "PAUSED" -> stringResource(R.string.comp_status_on_hold)
+    "DROPPED" -> stringResource(R.string.comp_status_dropped)
+    else -> status.orEmpty()
 }
 
 val SurfaceWhite = Color(0xFFF8F8F8)

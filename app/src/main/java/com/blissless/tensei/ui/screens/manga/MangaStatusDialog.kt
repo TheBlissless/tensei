@@ -52,7 +52,6 @@ import com.blissless.tensei.ui.components.HomeStatusColors
 import com.blissless.tensei.ui.components.StatusButton
 import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
-import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.tenseiColors
 
@@ -133,7 +132,7 @@ fun MangaStatusDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusButton(
                     icon = Icons.Default.PlayArrow,
-                    label = MangaStatusLabels["CURRENT"] ?: stringResource(R.string.manga_detail_status_reading),
+                    label = stringResource(R.string.manga_detail_status_reading),
                     selected = selectedStatus == "CURRENT" && !markedForRemoval,
                     onClick = {
                         selectedStatus = "CURRENT"
@@ -145,7 +144,7 @@ fun MangaStatusDialog(
                 )
                 StatusButton(
                     icon = Icons.Default.Bookmark,
-                    label = MangaStatusLabels["PLANNING"] ?: stringResource(R.string.manga_detail_status_planning),
+                    label = stringResource(R.string.manga_detail_status_planning),
                     selected = selectedStatus == "PLANNING" && !markedForRemoval,
                     onClick = {
                         selectedStatus = "PLANNING"
@@ -163,7 +162,7 @@ fun MangaStatusDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusButton(
                     icon = Icons.Default.Check,
-                    label = MangaStatusLabels["COMPLETED"] ?: stringResource(R.string.manga_detail_status_completed),
+                    label = stringResource(R.string.manga_detail_status_completed),
                     selected = selectedStatus == "COMPLETED" && !markedForRemoval,
                     onClick = {
                         selectedStatus = "COMPLETED"
@@ -175,7 +174,7 @@ fun MangaStatusDialog(
                 )
                 StatusButton(
                     icon = Icons.Default.Pause,
-                    label = MangaStatusLabels["PAUSED"] ?: stringResource(R.string.manga_detail_status_on_hold),
+                    label = stringResource(R.string.manga_detail_status_on_hold),
                     selected = selectedStatus == "PAUSED" && !markedForRemoval,
                     onClick = {
                         selectedStatus = "PAUSED"
@@ -193,7 +192,7 @@ fun MangaStatusDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusButton(
                     icon = Icons.Default.Close,
-                    label = MangaStatusLabels["DROPPED"] ?: stringResource(R.string.manga_detail_status_dropped),
+                    label = stringResource(R.string.manga_detail_status_dropped),
                     selected = selectedStatus == "DROPPED" && !markedForRemoval,
                     onClick = {
                         selectedStatus = "DROPPED"

@@ -61,11 +61,11 @@ import com.blissless.tensei.ui.screens.details.DetailRail
 import com.blissless.tensei.ui.screens.details.DetailTonalChip
 import com.blissless.tensei.ui.screens.details.RailAvatarCard
 import com.blissless.tensei.ui.screens.details.TrackingIconAction
-import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.statusAccentFor
 import com.blissless.tensei.ui.theme.statusColor
+import com.blissless.tensei.ui.theme.statusLabel
 import com.blissless.tensei.ui.theme.tenseiColors
 import java.util.Locale
 
@@ -359,7 +359,7 @@ internal fun MangaDetailStatusItem(
             ) {
                 if (statusToCheck != null) {
                     DetailTonalChip(
-                        text = MangaStatusLabels[statusToCheck] ?: statusToCheck,
+                        text = statusLabel(statusToCheck, isManga = true),
                         accent = statusColor(statusToCheck),
                     )
                 } else {

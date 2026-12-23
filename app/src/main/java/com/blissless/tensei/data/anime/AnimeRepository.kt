@@ -321,7 +321,10 @@ class AnimeRepository(
     suspend fun fetchBatchedExploreWithError(useCache: Boolean = true): ExploreResult {
         val query = """
             query {
-                trendingNow: Page(page: 1, perPage: 12) {
+                // 30 entries so the search screen's trending rail (15) and its
+                // "see all" list screen (30) both fill up from one batch; the
+                // manga explore batch already fetches 50.
+                trendingNow: Page(page: 1, perPage: 30) {
                     media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
                         id
                         idMal

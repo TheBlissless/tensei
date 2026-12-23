@@ -40,8 +40,8 @@ import com.blissless.tensei.ui.components.asRelatedMedia
 import com.blissless.tensei.ui.dialogs.userScoreToDisplay
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
-import com.blissless.tensei.ui.theme.StatusLabels
 import com.blissless.tensei.ui.theme.statusColor
+import com.blissless.tensei.ui.theme.statusLabel
 import com.blissless.tensei.ui.theme.tenseiColors
 
 /**
@@ -88,7 +88,7 @@ internal fun AnimeDetailStatusItem(
             ) {
                 if (statusToCheck != null) {
                     DetailTonalChip(
-                        text = StatusLabels[statusToCheck] ?: statusToCheck,
+                        text = statusLabel(statusToCheck),
                         accent = statusColor(statusToCheck),
                     )
                 } else {

@@ -58,19 +58,21 @@ fun MainViewModel.searchManga(query: String, page: Int = 1, onResult: (List<Mang
 
 
 /**
- * Advanced manga search with genre/format/status/sort filters. Returns results synchronously
+ * Advanced manga search with genre/tag/format/status/year/sort filters. Returns results synchronously
  * (caller should call from a coroutine scope).
  */
 suspend fun MainViewModel.searchMangaAdvanced(
     search: String?,
     genres: List<String> = emptyList(),
+    tags: List<String>? = null,
     format: String? = null,
     status: String? = null,
+    seasonYear: Int? = null,
     sort: String = "SEARCH_MATCH",
     page: Int = 1,
     perPage: Int = 30
 ): List<MangaExploreMedia> {
-    return mangaRepository?.searchMangaAdvanced(search, genres, format, status, sort, page, perPage) ?: emptyList()
+    return mangaRepository?.searchMangaAdvanced(search, genres, tags, format, status, seasonYear, sort, page, perPage) ?: emptyList()
 }
 
 

@@ -83,7 +83,7 @@ import com.blissless.tensei.ui.dialogs.AnimeRatingSheet
 import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
 import com.blissless.tensei.ui.screens.episode.RichEpisodeScreen
 import com.blissless.tensei.ui.theme.Spacing
-import com.blissless.tensei.ui.theme.StatusLabels
+import com.blissless.tensei.ui.theme.statusLabel
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
 import com.blissless.tensei.viewmodel.fetchKitsuRating
@@ -381,7 +381,7 @@ fun DetailedAnimeScreen(
     // The Information card's Status cell shows the user's tracking status, not the series
     // publication status (that one already has the header badge). Driven by the live tracking
     // state so it updates the instant the status dialog saves.
-    val userStatusDisplay = statusToCheck?.let { StatusLabels[it] ?: it }
+    val userStatusDisplay = statusToCheck?.let { statusLabel(it) }
 
     val formatDisplay = when (displayData.format) {
         "TV" -> stringResource(R.string.anime_detail_format_tv_series)

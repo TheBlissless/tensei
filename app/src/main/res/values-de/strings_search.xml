@@ -68,4 +68,23 @@
     <string name="search_sort_descending">Absteigend</string>
     <string name="search_retry">Erneut versuchen</string>
     <string name="search_tags_unavailable">Tags konnten nicht geladen werden</string>
+
+    <!-- Random Recommender -->
+    <string name="random_recommender_title">Zufällige Empfehlung</string>
+    <string name="random_recommender_tagline">Filter wählen und auf einen Überraschungstreffer drehen</string>
+    <string name="random_recommender_clear">Filter löschen</string>
+    <string name="random_recommender_spin">DREHEN</string>
+    <string name="random_recommender_spinning">Dreht…</string>
+    <string name="random_recommender_spin_again">Nochmal drehen</string>
+    <string name="random_recommender_add_to_list">Zu meiner Liste hinzufügen</string>
+    <string name="random_recommender_added_anime">Zu deiner Anime-Liste hinzugefügt</string>
+    <string name="random_recommender_added_manga">Zu deiner Manga-Liste hinzugefügt</string>
+    <string name="random_recommender_added_short">Hinzugefügt</string>
+    <string name="random_recommender_done">Fertig</string>
+    <string name="random_recommender_dismiss">Zurück zu den Filtern</string>
+    <string name="random_recommender_rate_limited">Bitte warte einen Moment, bevor du erneut drehst</string>
+    <string name="random_recommender_no_results">Nichts zu deinen Filtern gefunden. Versuche, sie zu erweitern.</string>
+    <string name="random_recommender_error">Fehler: %1$s</string>
+    <string name="random_recommender_result_popular">Beliebter Treffer</string>
+    <string name="random_recommender_result_random">Zufälliger Treffer</string>
 </resources>

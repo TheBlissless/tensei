@@ -69,16 +69,21 @@
     <string name="search_retry">Retry</string>
     <string name="search_tags_unavailable">Tags could not be loaded</string>
 
-    <!-- Random Anime Recommender -->
-    <string name="random_recommender_title">Random Anime Recommender</string>
+    <!-- Random Recommender -->
+    <string name="random_recommender_title">Random Recommender</string>
+    <string name="random_recommender_tagline">Pick your filters and spin for a surprise</string>
     <string name="random_recommender_clear">Clear filters</string>
     <string name="random_recommender_spin">SPIN</string>
     <string name="random_recommender_spinning">Spinning…</string>
     <string name="random_recommender_spin_again">Spin Again</string>
     <string name="random_recommender_add_to_list">Add to My List</string>
-    <string name="random_recommender_dismiss">Dismiss</string>
+    <string name="random_recommender_added_anime">Added to your anime list</string>
+    <string name="random_recommender_added_manga">Added to your manga list</string>
+    <string name="random_recommender_added_short">Added</string>
+    <string name="random_recommender_done">Done</string>
+    <string name="random_recommender_dismiss">Back to filters</string>
     <string name="random_recommender_rate_limited">Please wait a moment before spinning again</string>
-    <string name="random_recommender_no_results">No anime found matching your filters. Try broadening them.</string>
+    <string name="random_recommender_no_results">Nothing found matching your filters. Try broadening them.</string>
     <string name="random_recommender_error">Error: %1$s</string>
     <string name="random_recommender_result_popular">Popular Pick</string>
     <string name="random_recommender_result_random">Random Pick</string>

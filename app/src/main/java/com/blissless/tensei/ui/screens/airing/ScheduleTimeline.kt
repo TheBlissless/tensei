@@ -57,10 +57,10 @@ import com.blissless.tensei.ui.components.shimmer
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Sizes
 import com.blissless.tensei.ui.theme.Spacing
-import com.blissless.tensei.ui.theme.StatusLabels
 import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.highlightAccentColor
 import com.blissless.tensei.ui.theme.statusColor
+import com.blissless.tensei.ui.theme.statusLabel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -323,9 +323,9 @@ private fun TimelineAnimeItem(
                             }
                             if (animeStatus != null) {
                                 val listStatusColor = statusColor(animeStatus)
-                                val statusLabel = StatusLabels[animeStatus] ?: animeStatus
+                                val statusText = statusLabel(animeStatus)
                                 Surface(shape = Radius.chipShape, color = listStatusColor.copy(alpha = 0.12f)) {
-                                    Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = listStatusColor, fontWeight = FontWeight.SemiBold,
+                                    Text(statusText, style = MaterialTheme.typography.labelMedium, color = listStatusColor, fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }

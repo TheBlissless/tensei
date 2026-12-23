@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import com.blissless.tensei.data.models.MangaMedia
 import com.blissless.tensei.data.models.MediaTag
 import com.blissless.tensei.data.models.toDetailedAnimeData
 import com.blissless.tensei.ui.screens.details.DetailedAnimeScreen
+import com.blissless.tensei.ui.screens.explore.ExploreCategoryListScreen
 import com.blissless.tensei.util.longToast
 import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.MainViewModel
@@ -71,6 +74,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+
+// Trending section sizing: both rails show the same fixed count so the anime
+// and manga sections stay symmetric, and the "see all" list screens show the
+// full fetched page (30 entries, matching the explore batch sizes).
+private const val TRENDING_RAIL_COUNT = 15
+private const val TRENDING_LIST_COUNT = 30
 
 
 @OptIn(UnstableApi::class)
@@ -130,6 +139,8 @@ fun SearchScreen(
     var activeSheet by remember { mutableStateOf(SearchSheet.NONE) }
     var showRandomRecommender by remember { mutableStateOf(false) }
     var randomRecommenderParams by remember { mutableStateOf(RandomAnimeParams()) }
+    // Which trending "see all" list overlay is open: "anime", "manga" or null.
+    var showTrendingList by remember { mutableStateOf<String?>(null) }
 
     var trendingAnime by remember { mutableStateOf<List<ExploreAnime>>(emptyList()) }
     var trendingManga by remember { mutableStateOf<List<MangaExploreMedia>>(emptyList()) }
@@ -140,33 +151,40 @@ fun SearchScreen(
 
     // Trending is only needed by the discovery state. App start already fetched both
     // trending feeds — the batched explore query includes a TRENDING_DESC section and the
-    // manga explore batch has its own trending section — so reuse that data and only fall
-    // back to a dedicated request when the explore data isn't available (yet).
+    // manga explore batch has its own trending section — so reuse that data and top up
+    // with a dedicated request when the cached batch is shorter than the list screens
+    // need (the persisted explore cache may still hold an older, smaller page).
     LaunchedEffect(Unit) {
-        if (trendingAnime.isEmpty()) {
+        if (trendingAnime.size < TRENDING_LIST_COUNT) {
             viewModel.trendingAnime.value
                 .takeIf { it.isNotEmpty() }
-                ?.let { trendingAnime = it.take(12) }
+                ?.let { trendingAnime = it }
         }
-        if (trendingAnime.isEmpty()) {
+        if (trendingAnime.size < TRENDING_LIST_COUNT) {
             runCatching {
                 trendingAnime = viewModel.searchAnimeAdvanced(
-                    search = null, sort = "TRENDING_DESC", page = 1, perPage = 12
+                    search = null, sort = "TRENDING_DESC", page = 1, perPage = TRENDING_LIST_COUNT
                 )
             }
         }
-        if (trendingManga.isEmpty()) {
+        if (trendingManga.size < TRENDING_LIST_COUNT) {
             viewModel.mangaExploreSections.value["trending"]
                 ?.takeIf { it.isNotEmpty() }
-                ?.let { trendingManga = it.take(12) }
+                ?.let { trendingManga = it.take(TRENDING_LIST_COUNT) }
         }
-        if (trendingManga.isEmpty()) {
+        if (trendingManga.size < TRENDING_LIST_COUNT) {
             runCatching {
                 trendingManga = viewModel.searchMangaAdvanced(
-                    search = null, sort = "TRENDING_DESC", page = 1, perPage = 12
+                    search = null, sort = "TRENDING_DESC", page = 1, perPage = TRENDING_LIST_COUNT
                 )
             }
         }
+    }
+
+    // Hide the bottom navbar while a full-screen overlay (recommender or a
+    // trending list) is open, the same way the explore screens do.
+    LaunchedEffect(showTrendingList, showRandomRecommender) {
+        viewModel.setHideNavbar(showTrendingList != null || showRandomRecommender)
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -723,23 +741,19 @@ fun SearchScreen(
                 onCancel = { closeAndCommit() },
                 onVoiceSearch = { startVoiceSearch() },
                 onRandomize = {
-                    // Open the new Random Anime Recommender with slot machine animation
-                    // Only available for anime search type (as per design)
-                    if (searchType == "anime" || searchType == "both") {
-                        // Pre-populate with current search filters
-                        randomRecommenderParams = RandomAnimeParams(
-                            genres = filters.genres,
-                            tags = filters.tags,
-                            format = filters.format,
-                            status = filters.status,
-                            seasonYear = filters.seasonYear.toIntOrNull(),
-                            sort = filters.sort,
-                        )
-                        showRandomRecommender = true
-                    } else {
-                        // For manga-only mode, show a toast since recommender is anime-only
-                        context.toast(context.getString(R.string.search_random_unavailable))
-                    }
+                    // Open the full-screen Random Recommender, pre-populated with the
+                    // active search filters. Its media pool starts on the search's
+                    // current type; the recommender itself also offers manga and both.
+                    randomRecommenderParams = RandomAnimeParams(
+                        mediaType = searchType,
+                        genres = filters.genres,
+                        tags = filters.tags,
+                        format = filters.format,
+                        status = filters.status,
+                        seasonYear = filters.seasonYear.toIntOrNull(),
+                        sort = filters.sort,
+                    )
+                    showRandomRecommender = true
                 },
                 onSearchAction = {
                     if (filters.query.isNotBlank()) commitRecent(filters.query)
@@ -778,8 +792,8 @@ fun SearchScreen(
                     searchType = searchType,
                     isOled = isOled,
                     recentSearches = recentSearches,
-                    trendingAnime = trendingAnime,
-                    trendingManga = trendingManga,
+                    trendingAnime = trendingAnime.take(TRENDING_RAIL_COUNT),
+                    trendingManga = trendingManga.take(TRENDING_RAIL_COUNT),
                     preferEnglishTitles = preferEnglishTitles,
                     savedAnimeMap = savedAnimeMap,
                     savedAnimeByMalMap = savedAnimeByMalMap,
@@ -799,6 +813,8 @@ fun SearchScreen(
                         showDetailDialog = true
                     },
                     onMangaClick = onMangaClick,
+                    onTrendingAnimeSeeAll = { showTrendingList = "anime" },
+                    onTrendingMangaSeeAll = { showTrendingList = "manga" },
                 )
 
                 filteredResults.isEmpty() && filteredMangaResults.isEmpty() -> SearchEmptyState(onClearFilters = { clearAllFilters() })
@@ -1100,26 +1116,64 @@ fun SearchScreen(
         SearchSheet.NONE -> Unit
     }
 
-    // Random Anime Recommender (slot machine)
+    // ── Random Recommender (full screen) ──────────────────────────────
     if (showRandomRecommender) {
-        RandomRecommenderSheet(
+        RandomRecommenderScreen(
             viewModel = viewModel,
             isOled = isOled,
             currentParams = randomRecommenderParams,
             onParamsChange = { randomRecommenderParams = it },
             onDismiss = { showRandomRecommender = false },
-            onResult = { anime ->
-                // Apply the recommended anime as the search query
-                val title = if (preferEnglishTitles && !anime.titleEnglish.isNullOrBlank()) anime.titleEnglish!! else anime.title ?: ""
-                if (title.isNotBlank()) {
-                    filters = filters.copy(query = title)
-                    commitRecent(title)
-                    keyboardController?.hide()
-                }
+            onOpenAnime = { anime ->
                 showRandomRecommender = false
+                keyboardController?.hide()
+                selectedAnime = anime
+                firstAnime = anime
+                showDetailDialog = true
+            },
+            onOpenManga = { manga ->
+                showRandomRecommender = false
+                onMangaClick(manga)
             },
             allTags = allTags,
         )
+    }
+
+    // ── Trending list overlays (the same list screen the explore tabs use) ──
+    if (showTrendingList != null) {
+        if (showTrendingList == "manga") {
+            ExploreCategoryListScreen(
+                title = stringResource(R.string.search_trending_manga),
+                icon = Icons.Default.Whatshot,
+                mangaList = trendingManga,
+                isManga = true,
+                preferEnglishTitles = preferEnglishTitles,
+                onMangaClick = { manga ->
+                    showTrendingList = null
+                    onMangaClick(manga)
+                },
+                onBackClick = { showTrendingList = null },
+                onDismiss = { showTrendingList = null }
+            )
+        } else {
+            ExploreCategoryListScreen(
+                title = stringResource(R.string.search_trending_anime),
+                icon = Icons.Default.Whatshot,
+                animeList = trendingAnime,
+                animeStatusMap = savedAnimeMap,
+                showStatusColors = showAnimeStatusColors,
+                preferEnglishTitles = preferEnglishTitles,
+                onAnimeClick = { anime, _ ->
+                    showTrendingList = null
+                    keyboardController?.hide()
+                    selectedAnime = anime
+                    firstAnime = anime
+                    showDetailDialog = true
+                },
+                onBackClick = { showTrendingList = null },
+                onDismiss = { showTrendingList = null }
+            )
+        }
     }
 
     // Keep the unused-state warning quiet for the legacy flag.

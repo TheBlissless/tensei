@@ -657,16 +657,18 @@ class MangaRepository(
     suspend fun searchMangaAdvanced(
         search: String? = null,
         genres: List<String> = emptyList(),
+        tags: List<String>? = null,
         format: String? = null,
         status: String? = null,
+        seasonYear: Int? = null,
         sort: String = "SEARCH_MATCH",
         page: Int = 1,
         perPage: Int = 30
     ): List<MangaExploreMedia> {
         val query = """
-            query (${'$'}search: String, ${'$'}genres: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}sort: [MediaSort], ${'$'}page: Int, ${'$'}perPage: Int) {
+            query (${'$'}search: String, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}seasonYear: Int, ${'$'}sort: [MediaSort], ${'$'}page: Int, ${'$'}perPage: Int) {
                 Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                    media(search: ${'$'}search, genre_in: ${'$'}genres, format: ${'$'}format, status: ${'$'}status, sort: ${'$'}sort, type: MANGA, isAdult: false) {
+                    media(search: ${'$'}search, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, seasonYear: ${'$'}seasonYear, sort: ${'$'}sort, type: MANGA, isAdult: false) {
                         id idMal title { romaji english }
                         coverImage { extraLarge large } bannerImage chapters volumes status averageScore genres
                         seasonYear startDate { year month day } isAdult format
@@ -681,8 +683,10 @@ class MangaRepository(
         )
         if (!search.isNullOrBlank()) vars["search"] = search
         if (genres.isNotEmpty()) vars["genres"] = genres
+        if (!tags.isNullOrEmpty()) vars["tags"] = tags
         if (!format.isNullOrBlank()) vars["format"] = format
         if (!status.isNullOrBlank()) vars["status"] = status
+        if (seasonYear != null) vars["seasonYear"] = seasonYear
         val raw = executeQuery(query, vars)
         val results = raw?.let { body ->
             try {

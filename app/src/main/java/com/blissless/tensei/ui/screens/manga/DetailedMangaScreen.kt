@@ -95,8 +95,8 @@ import com.blissless.tensei.ui.screens.details.SynopsisCard
 import com.blissless.tensei.ui.screens.details.TagsCard
 import com.blissless.tensei.ui.screens.details.detailBackdropScrim
 import com.blissless.tensei.ui.screens.details.formatDate
-import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.Spacing
+import com.blissless.tensei.ui.theme.statusLabel
 import com.blissless.tensei.ui.theme.tenseiColors
 import com.blissless.tensei.util.LocaleDate
 import com.blissless.tensei.viewmodel.MainViewModel
@@ -306,7 +306,7 @@ fun DetailedMangaScreen(
     // The Information card's Status cell shows the user's tracking status, not the series
     // publication status (that one already has the header badge). Driven by the live tracking
     // state so it updates the instant the status dialog saves.
-    val userStatusDisplay = statusToCheck?.let { MangaStatusLabels[it] ?: it }
+    val userStatusDisplay = statusToCheck?.let { statusLabel(it, isManga = true) }
 
     val formatDisplay = when (displayData.format) {
         "MANGA" -> stringResource(R.string.manga_detail_format_manga)

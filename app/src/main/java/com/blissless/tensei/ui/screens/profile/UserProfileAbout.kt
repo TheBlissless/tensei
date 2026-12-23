@@ -59,14 +59,13 @@ import com.blissless.tensei.data.models.UserAnimeStats
 import com.blissless.tensei.ui.components.CountPill
 import com.blissless.tensei.ui.components.TenseiImage
 import com.blissless.tensei.ui.components.anilistAnnotated
-import com.blissless.tensei.ui.theme.MangaStatusLabels
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.SectionAccentWidth
 import com.blissless.tensei.ui.theme.SectionStripeShape
 import com.blissless.tensei.ui.theme.Spacing
-import com.blissless.tensei.ui.theme.StatusLabels
 import com.blissless.tensei.ui.theme.TenseiType
 import com.blissless.tensei.ui.theme.highlightAccentColor
+import com.blissless.tensei.ui.theme.statusLabel
 import com.blissless.tensei.ui.theme.themeStatusColors
 import com.blissless.tensei.util.LocaleDate
 import java.util.Locale
@@ -266,14 +265,14 @@ internal fun AboutMeContent(
                     Spacer(modifier = Modifier.height(Spacing.lg))
                 }
 
-                LibrarySection(title = stringResource(R.string.profile_anime_library), statuses = animeLibrary, labels = StatusLabels, colors = themeStatusColors())
+                LibrarySection(title = stringResource(R.string.profile_anime_library), statuses = animeLibrary, isManga = false, colors = themeStatusColors())
             }
 
             val mangaTotal = mangaLibrary.sumOf { it.count }
             if (mangaTotal > 0) {
                 Spacer(modifier = Modifier.height(Spacing.section))
 
-                LibrarySection(title = stringResource(R.string.profile_manga_library), statuses = mangaLibrary, labels = MangaStatusLabels, colors = themeStatusColors())
+                LibrarySection(title = stringResource(R.string.profile_manga_library), statuses = mangaLibrary, isManga = true, colors = themeStatusColors())
             }
 
             Spacer(modifier = Modifier.height(Spacing.section))
@@ -362,7 +361,7 @@ private val StatusIcons = mapOf(
 private fun LibrarySection(
     title: String,
     statuses: List<LibraryStatus>,
-    labels: Map<String, String>,
+    isManga: Boolean,
     colors: Map<String, Color>
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -388,7 +387,7 @@ private fun LibrarySection(
                         total = total,
                         icon = StatusIcons[status.key] ?: Icons.Default.PlayArrow,
                         color = colors[status.key] ?: Color.Gray,
-                        label = labels[status.key] ?: status.key
+                        label = statusLabel(status.key, isManga)
                     )
                 }
             }

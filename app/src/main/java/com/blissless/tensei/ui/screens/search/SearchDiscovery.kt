@@ -103,6 +103,10 @@ internal fun SearchDiscovery(
     onClearRecent: () -> Unit,
     onAnimeClick: (ExploreAnime) -> Unit,
     onMangaClick: (MangaExploreMedia) -> Unit,
+    // "See all" affordance on the trending headers — opens the same list
+    // screen the explore tabs use.
+    onTrendingAnimeSeeAll: () -> Unit = {},
+    onTrendingMangaSeeAll: () -> Unit = {},
 ) {
     val showAnimeTrending = searchType != "manga" && trendingAnime.isNotEmpty()
     val showMangaTrending = searchType != "anime" && trendingManga.isNotEmpty()
@@ -163,6 +167,8 @@ internal fun SearchDiscovery(
                     title = stringResource(R.string.search_trending_anime),
                     icon = Icons.Default.Whatshot,
                     accent = tenseiAccentColor(),
+                    count = trendingAnime.size,
+                    onClick = onTrendingAnimeSeeAll,
                 )
             }
             item {
@@ -209,6 +215,8 @@ internal fun SearchDiscovery(
                     title = stringResource(R.string.search_trending_manga),
                     icon = Icons.Default.Whatshot,
                     accent = tenseiAccentColor(),
+                    count = trendingManga.size,
+                    onClick = onTrendingMangaSeeAll,
                 )
             }
             item {
