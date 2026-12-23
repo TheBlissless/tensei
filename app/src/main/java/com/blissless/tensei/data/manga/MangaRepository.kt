@@ -37,6 +37,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 class MangaRepository(
     /**
@@ -70,6 +71,12 @@ class MangaRepository(
 
         /** Seasonal carousel: final carousel size. */
         internal const val SEASONAL_CAROUSEL_SIZE = 10
+
+        /**
+         * Upper bound for the random-id draws of [fetchRandomMangaBatch]; see the
+         * matching constant on the anime side for why a fixed ceiling is fine.
+         */
+        internal const val RANDOM_MANGA_ID_CEILING = 230_000
     }
 
     private suspend fun executeQuery(query: String, variables: Map<String, Any?> = emptyMap(), token: String? = null, useCache: Boolean = true): String? {
@@ -708,6 +715,56 @@ class MangaRepository(
             return searchMangaMalRankingFallback(page, perPage)
         }
         return results
+    }
+
+    /**
+     * Uniform random sample of the manga catalogue for the random recommender —
+     * manga twin of the anime repository's fetchRandomAnimeBatch. Draws random
+     * ids from the full id range and asks AniList for the ones that exist, with
+     * the user's filters applied server-side and no sort (order is irrelevant:
+     * the caller picks uniformly from whatever comes back). The year filter uses
+     * startDate bounds so every release year on record (manga goes back to 1923)
+     * is selectable; seasonYear would silently drop pre-seasonal entries.
+     */
+    suspend fun fetchRandomMangaBatch(
+        genres: List<String>? = null,
+        tags: List<String>? = null,
+        format: String? = null,
+        status: String? = null,
+        startYear: Int? = null,
+        endYear: Int? = null,
+        idCount: Int = 400
+    ): List<MangaExploreMedia> {
+        val query = """
+            query (${'$'}idIn: [Int], ${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}startDateGreater: FuzzyDateInt, ${'$'}startDateLesser: FuzzyDateInt) {
+                Page(page: ${'$'}page, perPage: ${'$'}perPage) {
+                    media(id_in: ${'$'}idIn, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, startDate_greater: ${'$'}startDateGreater, startDate_lesser: ${'$'}startDateLesser, type: MANGA, isAdult: false) {
+                        id idMal title { romaji english }
+                        coverImage { extraLarge large } bannerImage chapters volumes status averageScore genres
+                        seasonYear startDate { year month day } isAdult format
+                    }
+                }
+            }
+        """.trimIndent()
+        val vars = mutableMapOf<String, Any?>(
+            "idIn" to List(idCount) { Random.nextInt(1, RANDOM_MANGA_ID_CEILING) },
+            "page" to 1,
+            "perPage" to idCount
+        )
+        if (!genres.isNullOrEmpty()) vars["genres"] = genres
+        if (!tags.isNullOrEmpty()) vars["tags"] = tags
+        if (!format.isNullOrBlank()) vars["format"] = format
+        if (!status.isNullOrBlank()) vars["status"] = status
+        // Bounds are strictly greater/lesser FuzzyDateInts: Dec 31 of (year-1)
+        // includes Jan 1 releases; Jan 1 of (year+1) ends the year there.
+        if (startYear != null) vars["startDateGreater"] = (startYear - 1) * 10_000 + 1231
+        if (endYear != null) vars["startDateLesser"] = (endYear + 1) * 10_000 + 101
+        val raw = executeQuery(query, vars, useCache = false) ?: return emptyList()
+        return try {
+            json.decodeFromString<MangaExploreResponse>(raw).data.Page.media
+        } catch (e: Exception) {
+            ErrorHandler.ignore(TAG, "random manga batch parse failed", e); emptyList()
+        }
     }
 
     /**

@@ -75,10 +75,9 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
-// Trending section sizing: both rails show the same fixed count so the anime
-// and manga sections stay symmetric, and the "see all" list screens show the
-// full fetched page (30 entries, matching the explore batch sizes).
-private const val TRENDING_RAIL_COUNT = 15
+// Trending section sizing: both feeds fetch the same page size so the anime
+// and manga sections stay symmetric, and every returned entry (30) is shown
+// in the discovery rails and the "see all" list screens.
 private const val TRENDING_LIST_COUNT = 30
 
 
@@ -152,8 +151,8 @@ fun SearchScreen(
     // Trending is only needed by the discovery state. App start already fetched both
     // trending feeds — the batched explore query includes a TRENDING_DESC section and the
     // manga explore batch has its own trending section — so reuse that data and top up
-    // with a dedicated request when the cached batch is shorter than the list screens
-    // need (the persisted explore cache may still hold an older, smaller page).
+    // with a dedicated request when the cached batch is shorter than the 30 entries
+    // the rails (and their "see all" list screens) show.
     LaunchedEffect(Unit) {
         if (trendingAnime.size < TRENDING_LIST_COUNT) {
             viewModel.trendingAnime.value
@@ -170,7 +169,7 @@ fun SearchScreen(
         if (trendingManga.size < TRENDING_LIST_COUNT) {
             viewModel.mangaExploreSections.value["trending"]
                 ?.takeIf { it.isNotEmpty() }
-                ?.let { trendingManga = it.take(TRENDING_LIST_COUNT) }
+                ?.let { trendingManga = it }
         }
         if (trendingManga.size < TRENDING_LIST_COUNT) {
             runCatching {
@@ -750,8 +749,7 @@ fun SearchScreen(
                         tags = filters.tags,
                         format = filters.format,
                         status = filters.status,
-                        seasonYear = filters.seasonYear.toIntOrNull(),
-                        sort = filters.sort,
+                        year = filters.seasonYear.toIntOrNull(),
                     )
                     showRandomRecommender = true
                 },
@@ -792,8 +790,8 @@ fun SearchScreen(
                     searchType = searchType,
                     isOled = isOled,
                     recentSearches = recentSearches,
-                    trendingAnime = trendingAnime.take(TRENDING_RAIL_COUNT),
-                    trendingManga = trendingManga.take(TRENDING_RAIL_COUNT),
+                    trendingAnime = trendingAnime,
+                    trendingManga = trendingManga,
                     preferEnglishTitles = preferEnglishTitles,
                     savedAnimeMap = savedAnimeMap,
                     savedAnimeByMalMap = savedAnimeByMalMap,
