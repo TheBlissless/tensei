@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,7 +75,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import coil.imageLoader
 import coil.request.ImageRequest
 import com.blissless.tensei.R
@@ -81,10 +82,10 @@ import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.data.models.MediaTag
 import com.blissless.tensei.ui.components.BackButtonSize
-import com.blissless.tensei.ui.components.BackButtonTopOffset
 import com.blissless.tensei.ui.components.TenseiBackButton
-import com.blissless.tensei.ui.components.backButtonPosition
 import com.blissless.tensei.ui.components.TenseiImage
+import com.blissless.tensei.ui.dialogs.HomeAnimeStatusDialog
+import com.blissless.tensei.ui.screens.manga.MangaStatusDialog
 import com.blissless.tensei.ui.theme.Radius
 import com.blissless.tensei.ui.theme.Spacing
 import com.blissless.tensei.ui.theme.TenseiType
@@ -96,9 +97,11 @@ import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.RandomAnimeParams
 import com.blissless.tensei.viewmodel.RandomMediaPick
 import com.blissless.tensei.viewmodel.RandomMediaResult
-import com.blissless.tensei.viewmodel.addExploreAnimeToList
 import com.blissless.tensei.viewmodel.fetchRandomMedia
 import com.blissless.tensei.viewmodel.getAllTags
+import com.blissless.tensei.viewmodel.removeAnimeFromList
+import com.blissless.tensei.viewmodel.removeMangaTracking
+import com.blissless.tensei.viewmodel.updateAnimeStatus
 import com.blissless.tensei.viewmodel.updateMangaStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -214,6 +217,9 @@ fun RandomRecommenderScreen(
     // the recommender loads its own copy instead of showing an empty sheet.
     var localTags by remember { mutableStateOf<List<MediaTag>>(emptyList()) }
     var tagsLoading by remember { mutableStateOf(false) }
+    // Opens the detail screen's status-change sheet over the result card, the
+    // same HomeAnimeStatusDialog / MangaStatusDialog the detail screens use.
+    var showStatusDialog by remember { mutableStateOf(false) }
     // Error messages are resolved through the context because they are set
     // from inside the spin coroutine, where @Composable calls are not allowed.
     val context = LocalContext.current
@@ -289,29 +295,24 @@ fun RandomRecommenderScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // The shared back button, at the same place as on every other screen.
-        TenseiBackButton(
-            onClick = onDismiss,
-            onDark = false,
-            modifier = Modifier
-                .backButtonPosition()
-                .align(Alignment.TopStart)
-                .zIndex(1f),
-        )
-
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            // ── Header: icon tile + title/tagline, "Clear filters" while active ──
+        Column(modifier = Modifier.fillMaxSize()) {
+            // ── Header: back button + icon tile + title/tagline, "Clear filters" while active ──
+            // The back button sits inside the header row at the search screen's
+            // position (status-bar inset + 2dp, start Spacing.lg), not floating
+            // over the content — same place the search bar's back arrow lives.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = Spacing.lg + BackButtonSize + Spacing.md,
-                        end = Spacing.xs,
-                        top = BackButtonTopOffset,
-                        bottom = Spacing.sm
-                    ),
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 2.dp, start = Spacing.lg, end = Spacing.xs, bottom = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                TenseiBackButton(
+                    onClick = onDismiss,
+                    onDark = false,
+                    modifier = Modifier.size(BackButtonSize),
+                )
+                Spacer(Modifier.width(Spacing.md))
                 val accent = highlightAccentColor()
                 Box(
                     modifier = Modifier
@@ -471,26 +472,10 @@ fun RandomRecommenderScreen(
                                 }
                             }
                         },
-                        onAddToList = {
-                            val current = pick
-                            if (current != null) {
-                                when (current) {
-                                    is RandomMediaPick.Anime -> {
-                                        viewModel.addExploreAnimeToList(current.anime, "CURRENT")
-                                        context.toast(context.getString(R.string.random_recommender_added_anime))
-                                    }
-                                    is RandomMediaPick.Manga -> {
-                                        viewModel.updateMangaStatus(
-                                            current.manga.id, "CURRENT", 0, null,
-                                            malId = current.manga.idMal,
-                                            title = current.manga.title.romaji ?: current.manga.title.english ?: "",
-                                            cover = current.manga.coverImage?.extraLarge ?: current.manga.coverImage?.large ?: "",
-                                        )
-                                        context.toast(context.getString(R.string.random_recommender_added_manga))
-                                    }
-                                }
-                            }
-                        },
+                        // Add-to-list opens the same status-change sheet the detail
+                        // screens use (HomeAnimeStatusDialog / MangaStatusDialog), so
+                        // the pick can be saved with any status, not just CURRENT.
+                        onAddToList = { showStatusDialog = true },
                         onDismiss = {
                             stage = RecommenderStage.FILTERS
                             pick = null
@@ -585,6 +570,76 @@ fun RandomRecommenderScreen(
                 onDismiss = { openSheet = null },
             )
 
+            null -> {}
+        }
+    }
+
+    // ── Status-change sheet (the detail screen's) ─────────────────────
+    // The same modal the anime and manga detail screens open: cover row,
+    // status buttons, progress field, save. Choosing a status here puts the
+    // pick on the user's list; Remove takes it off again.
+    if (showStatusDialog) {
+        val current = pick
+        when (current) {
+            is RandomMediaPick.Anime -> {
+                val anime = current.anime
+                HomeAnimeStatusDialog(
+                    anime = com.blissless.tensei.data.models.AnimeMedia(
+                        id = anime.id,
+                        title = anime.title,
+                        titleEnglish = anime.titleEnglish,
+                        cover = anime.cover,
+                        banner = anime.banner,
+                        progress = 0,
+                        totalEpisodes = anime.episodes.takeIf { it > 0 } ?: 0,
+                        latestEpisode = anime.latestEpisode,
+                        status = anime.status ?: "",
+                        listStatus = "",
+                        averageScore = anime.averageScore,
+                        year = anime.year,
+                        malId = anime.malId,
+                    ),
+                    isOled = isOled,
+                    onDismiss = { showStatusDialog = false },
+                    onRemove = {
+                        viewModel.removeAnimeFromList(anime.id)
+                        showStatusDialog = false
+                    },
+                    onUpdate = { status, progress ->
+                        viewModel.updateAnimeStatus(anime.id, status, progress, null)
+                        context.toast(context.getString(R.string.random_recommender_added_anime))
+                        showStatusDialog = false
+                    },
+                )
+            }
+            is RandomMediaPick.Manga -> {
+                val manga = current.manga
+                val mangaCover = manga.coverImage?.extraLarge ?: manga.coverImage?.large ?: ""
+                val mangaTitle = manga.title.romaji ?: manga.title.english ?: ""
+                MangaStatusDialog(
+                    title = mangaTitle,
+                    coverUrl = mangaCover,
+                    currentStatus = null,
+                    currentProgress = 0,
+                    totalChapters = manga.chapters ?: 0,
+                    isOled = isOled,
+                    onDismiss = { showStatusDialog = false },
+                    onRemove = {
+                        viewModel.removeMangaTracking(manga.id)
+                        showStatusDialog = false
+                    },
+                    onUpdate = { status, progress ->
+                        viewModel.updateMangaStatus(
+                            manga.id, status, progress, null,
+                            malId = manga.idMal,
+                            title = mangaTitle,
+                            cover = mangaCover,
+                        )
+                        context.toast(context.getString(R.string.random_recommender_added_manga))
+                        showStatusDialog = false
+                    },
+                )
+            }
             null -> {}
         }
     }
@@ -1077,6 +1132,21 @@ private fun SlotReel(
         }
     }
 
+    // One ImageRequest per slot, built once. Rebuilding the request inside the
+    // composition would hand Coil a fresh request object on every animation
+    // frame (the position updates ~60 times a second), and Coil treats every
+    // new request as a new load: the previous one is cancelled and restarted
+    // forever, so no cover ever finishes loading — the reels spun blank.
+    val slotRequests = remember(context, strip) {
+        strip.map { url ->
+            if (url.isBlank()) null
+            else ImageRequest.Builder(context)
+                .data(url)
+                .memoryCacheKey(url)
+                .build()
+        }
+    }
+
     Box(
         modifier = Modifier
             .width(reelWidth)
@@ -1086,22 +1156,25 @@ private fun SlotReel(
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            modifier = Modifier.graphicsLayer {
-                translationY = -position * itemHeightPx
-            }
+            modifier = Modifier
+                .graphicsLayer {
+                    translationY = -position * itemHeightPx
+                    // The strip is taller than the reel window; without a clip
+                    // on the layer itself the rows above/below the window drew
+                    // over the neighbouring reels and the vignette.
+                    clip = true
+                    shape = RoundedCornerShape(16.dp)
+                }
         ) {
-            strip.forEach { slotCover ->
+            strip.forEachIndexed { slotIndex, _ ->
                 Box(
                     modifier = Modifier
                         .width(reelWidth)
                         .height(itemHeight),
                 ) {
-                    if (slotCover.isNotBlank()) {
+                    slotRequests[slotIndex]?.let { request ->
                         TenseiImage(
-                            model = ImageRequest.Builder(context)
-                                .data(slotCover)
-                                .memoryCacheKey(slotCover)
-                                .build(),
+                            model = request,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -1142,28 +1215,22 @@ private fun ResultReveal(
     val title = display.title.ifBlank {
         display.titleEnglish ?: context.getString(R.string.explore_unknown)
     }
-    var addedToList by remember(pick) { mutableStateOf(false) }
+    // Built once per pick: an inline request would be rebuilt on every
+    // recomposition (opening the status sheet recomposes this card) and the
+    // cover would visibly reload.
+    val coverRequest = remember(context, display.cover) {
+        if (display.cover.isBlank()) null
+        else ImageRequest.Builder(context)
+            .data(display.cover)
+            .memoryCacheKey(display.cover)
+            .build()
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // Type badge — anime or manga pick
-        Surface(shape = CircleShape, color = accent.copy(alpha = 0.14f)) {
-            Text(
-                text = stringResource(
-                    if (display.isManga) R.string.search_tab_manga else R.string.search_tab_anime
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.lg))
-
         // Big reveal card — tap to open the entry's detail screen
         Surface(
             shape = Radius.cardShape,
@@ -1175,12 +1242,9 @@ private fun ResultReveal(
             onClick = onOpen,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (display.cover.isNotBlank()) {
+                coverRequest?.let { request ->
                     TenseiImage(
-                        model = ImageRequest.Builder(context)
-                            .data(display.cover)
-                            .memoryCacheKey(display.cover)
-                            .build(),
+                        model = request,
                         contentDescription = title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -1265,17 +1329,13 @@ private fun ResultReveal(
                 }
             }
 
-            // Add to List
+            // Add to List — opens the status-change sheet; the media's type is
+            // still told apart by the trailing badge-less row under the title.
             Surface(
                 modifier = Modifier.weight(1f).height(52.dp),
                 shape = Radius.controlShape,
-                color = if (addedToList) accent.copy(alpha = 0.35f) else accent,
-                onClick = {
-                    if (!addedToList) {
-                        addedToList = true
-                        onAddToList()
-                    }
-                },
+                color = accent,
+                onClick = onAddToList,
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Row(
@@ -1283,17 +1343,14 @@ private fun ResultReveal(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = if (addedToList) Icons.Default.Check else Icons.Default.PlayArrow,
+                            imageVector = Icons.Default.PlayArrow,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(Spacing.sm))
                         Text(
-                            text = stringResource(
-                                if (addedToList) R.string.random_recommender_added_short
-                                else R.string.random_recommender_add_to_list
-                            ),
+                            text = stringResource(R.string.random_recommender_add_to_list),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimary
