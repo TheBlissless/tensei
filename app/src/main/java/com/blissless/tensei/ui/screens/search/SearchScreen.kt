@@ -61,6 +61,7 @@ import com.blissless.tensei.viewmodel.mangaExploreSections
 import com.blissless.tensei.viewmodel.mangaPaused
 import com.blissless.tensei.viewmodel.mangaPlanningToRead
 import com.blissless.tensei.viewmodel.removeAnimeFromList
+import com.blissless.tensei.viewmodel.RandomAnimeParams
 import com.blissless.tensei.viewmodel.searchAnimeAdvanced
 import com.blissless.tensei.viewmodel.searchMangaAdvanced
 import kotlinx.coroutines.Job
@@ -127,6 +128,8 @@ fun SearchScreen(
     var allTags by remember { mutableStateOf<List<MediaTag>>(emptyList()) }
     var tagsLoading by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf(SearchSheet.NONE) }
+    var showRandomRecommender by remember { mutableStateOf(false) }
+    var randomRecommenderParams by remember { mutableStateOf(RandomAnimeParams()) }
 
     var trendingAnime by remember { mutableStateOf<List<ExploreAnime>>(emptyList()) }
     var trendingManga by remember { mutableStateOf<List<MangaExploreMedia>>(emptyList()) }
@@ -720,24 +723,21 @@ fun SearchScreen(
                 onCancel = { closeAndCommit() },
                 onVoiceSearch = { startVoiceSearch() },
                 onRandomize = {
-                    val pool = when (searchType) {
-                        "anime" -> (trendingAnime.ifEmpty { results }).map { animeTitle(it, preferEnglishTitles) }
-                        "manga" -> (trendingManga.ifEmpty { mangaResults }).map {
-                            if (preferEnglishTitles && !it.title.english.isNullOrBlank()) it.title.english
-                            else it.title.romaji ?: ""
-                        }
-                        else -> (trendingAnime.ifEmpty { results }).map { animeTitle(it, preferEnglishTitles) } +
-                            (trendingManga.ifEmpty { mangaResults }).map {
-                                if (preferEnglishTitles && !it.title.english.isNullOrBlank()) it.title.english
-                                else it.title.romaji ?: ""
-                            }
-                    }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                    val pick = pool.randomOrNull()
-                    if (pick != null) {
-                        filters = filters.copy(query = pick)
-                        commitRecent(pick)
-                        keyboardController?.hide()
+                    // Open the new Random Anime Recommender with slot machine animation
+                    // Only available for anime search type (as per design)
+                    if (searchType == "anime" || searchType == "both") {
+                        // Pre-populate with current search filters
+                        randomRecommenderParams = RandomAnimeParams(
+                            genres = filters.genres,
+                            tags = filters.tags,
+                            format = filters.format,
+                            status = filters.status,
+                            seasonYear = filters.seasonYear.toIntOrNull(),
+                            sort = filters.sort,
+                        )
+                        showRandomRecommender = true
                     } else {
+                        // For manga-only mode, show a toast since recommender is anime-only
                         context.toast(context.getString(R.string.search_random_unavailable))
                     }
                 },
@@ -1098,6 +1098,28 @@ fun SearchScreen(
             onDismiss = { activeSheet = SearchSheet.NONE }
         )
         SearchSheet.NONE -> Unit
+    }
+
+    // Random Anime Recommender (slot machine)
+    if (showRandomRecommender) {
+        RandomRecommenderSheet(
+            viewModel = viewModel,
+            isOled = isOled,
+            currentParams = randomRecommenderParams,
+            onParamsChange = { randomRecommenderParams = it },
+            onDismiss = { showRandomRecommender = false },
+            onResult = { anime ->
+                // Apply the recommended anime as the search query
+                val title = if (preferEnglishTitles && !anime.titleEnglish.isNullOrBlank()) anime.titleEnglish!! else anime.title ?: ""
+                if (title.isNotBlank()) {
+                    filters = filters.copy(query = title)
+                    commitRecent(title)
+                    keyboardController?.hide()
+                }
+                showRandomRecommender = false
+            },
+            allTags = allTags,
+        )
     }
 
     // Keep the unused-state warning quiet for the legacy flag.

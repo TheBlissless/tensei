@@ -244,6 +244,91 @@ suspend fun MainViewModel.searchAnimeAdvanced(
     page = page, perPage = perPage
 ).map { mapExploreMedia(it) }
 
+
+// ─── Random Anime Recommender ─────────────────────────────────────────
+
+/**
+ * Parameters for the random anime recommender. Mirrors the advanced search
+ * filters so the slot machine can respect the user's chosen constraints.
+ */
+data class RandomAnimeParams(
+    val genres: Set<String> = emptySet(),
+    val tags: List<String> = emptyList(),
+    val format: String? = null,
+    val status: String? = null,
+    val seasonYear: Int? = null,
+    val sort: String = "POPULARITY_DESC",
+)
+
+/**
+ * Result of a random anime recommendation.
+ */
+sealed class RandomAnimeResult {
+    data class Success(val anime: ExploreAnime) : RandomAnimeResult()
+    data class Error(val message: String) : RandomAnimeResult()
+    object RateLimited : RandomAnimeResult()
+    object NoResults : RandomAnimeResult()
+}
+
+/**
+ * Fetch a single random anime matching the given parameters.
+ *
+ * Strategy:
+ * 1. Query AniList with the user's filters, sorted by the selected sort (default POPULARITY_DESC)
+ * 2. Fetch a reasonably sized page (50) to have a pool to pick from
+ * 3. Filter out entries with missing cover images
+ * 4. Pick one at random
+ *
+ * Rate limiting:
+ * - Enforces a minimum 10-second cooldown between successful calls (per session)
+ * - Returns `RandomAnimeResult.RateLimited` if called too soon
+ * - The cooldown is in-memory only (resets on process death) — enough to prevent
+ *   accidental spam taps while not being a hard block across app restarts.
+ */
+suspend fun MainViewModel.fetchRandomAnime(params: RandomAnimeParams): RandomAnimeResult {
+    // In-memory cooldown to prevent API spam (10 seconds between calls)
+    val now = System.currentTimeMillis()
+    val lastCall = _lastRandomAnimeCall.value
+    if (now - lastCall < 10_000L) {
+        return RandomAnimeResult.RateLimited
+    }
+    _lastRandomAnimeCall.value = now
+
+    val genreList = params.genres.toList().ifEmpty { null }
+    val tagList = params.tags.ifEmpty { null }
+
+    val results = try {
+        repository.searchAnimeAdvanced(
+            search = null,
+            genres = genreList,
+            tags = tagList,
+            format = params.format,
+            status = params.status,
+            season = null,
+            seasonYear = params.seasonYear,
+            sort = params.sort,
+            isAdult = false,
+            page = 1,
+            perPage = 50  // Larger pool = better randomness
+        ).map { mapExploreMedia(it) }
+            .filter { it.cover?.isNotBlank() == true }
+    } catch (e: Exception) {
+        android.util.Log.w("RandomAnime", "Fetch failed: ${e.message}", e)
+        return RandomAnimeResult.Error(e.message ?: "Unknown error")
+    }
+
+    if (results.isEmpty()) return RandomAnimeResult.NoResults
+
+    val pick = results.random()
+    return RandomAnimeResult.Success(pick)
+}
+
+// In-memory timestamp of the last random anime fetch (for rate limiting)
+private val _lastRandomAnimeCall = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+val MainViewModel.lastRandomAnimeCall: kotlinx.coroutines.flow.StateFlow<Long>
+    get() = _lastRandomAnimeCall
+
 suspend fun MainViewModel.getAllTags(force: Boolean = false): List<MediaTag> {
     // Never cache an empty result: a transient network/rate-limit failure used to
     // pin the Tags filter sheet to an empty list for the whole session. Only a
