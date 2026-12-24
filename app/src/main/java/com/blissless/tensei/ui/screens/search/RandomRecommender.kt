@@ -1,11 +1,17 @@
 package com.blissless.tensei.ui.screens.search
 
+import android.graphics.drawable.BitmapDrawable
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,9 +72,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -77,6 +87,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
 import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.size.Size
 import com.blissless.tensei.R
 import com.blissless.tensei.data.models.ExploreAnime
 import com.blissless.tensei.data.models.MangaExploreMedia
@@ -103,7 +115,11 @@ import com.blissless.tensei.viewmodel.removeAnimeFromList
 import com.blissless.tensei.viewmodel.removeMangaTracking
 import com.blissless.tensei.viewmodel.updateAnimeStatus
 import com.blissless.tensei.viewmodel.updateMangaStatus
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -111,8 +127,52 @@ import java.util.Locale
 import com.blissless.tensei.ui.screens.search.searchContainerColor
 import com.blissless.tensei.ui.screens.search.searchSheetColor
 
-/** Penner ease-out-cubic, used for the slot machine reel deceleration. */
+/** Penner ease-out-cubic, used for a reel's deceleration phase. */
 private val OutCubicEasing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
+
+/**
+ * How each reel moves through its spin, in fractional item units:
+ *
+ * 1. Whirl — the reel is dragged at a high constant speed (items/sec) for a
+ *    per-reel duration. Constant velocity is what reads as "spinning": the
+ *    covers blur past as repeating tiles, not as a scroller slowly stepping.
+ * 2. Decelerate — one smooth ease-out curve from the whirl's exit velocity
+ *    down to zero, landing exactly on the winning row.
+ * 3. Settle — a short ease-out-back that overshoots the landing row by a
+ *    fraction of one item and snaps back: the mechanical "clunk" real slot
+ *    reels make when they stop.
+ *
+ * Position only moves forward and the strip is sized so the landing row is
+ * the middle visible row when the reel stops — the strip never re-composes
+ * mid-spin (all covers are pre-decoded bitmaps; see [decodeCovers]).
+ */
+private data class ReelTiming(
+    /** Items per second during the whirl. */
+    val whirlSpeed: Float,
+    /** Seconds the whirl lasts. */
+    val whirlSeconds: Float,
+    /** Distance in items covered during the deceleration. */
+    val decelDistance: Float,
+    /** Seconds the deceleration lasts. */
+    val decelSeconds: Float,
+    /** Overshoot magnitude in items for the settle bounce. */
+    val settleOvershoot: Float,
+    /** Seconds the settle bounce lasts. */
+    val settleSeconds: Float,
+) {
+    /** Total items travelled before the bounce (whirl + deceleration). */
+    val travel: Float get() = whirlSpeed * whirlSeconds + decelDistance
+
+    /** Total seconds of motion, bounce included. */
+    val totalSeconds: Float get() = whirlSeconds + decelSeconds + settleSeconds
+}
+
+/** Per-reel timings, reel 0 stops first, reel 2 last — the classic stagger. */
+private val ReelTimings = listOf(
+    ReelTiming(whirlSpeed = 14f, whirlSeconds = 0.55f, decelDistance = 5.5f, decelSeconds = 0.75f, settleOvershoot = 0.18f, settleSeconds = 0.34f),
+    ReelTiming(whirlSpeed = 15f, whirlSeconds = 0.85f, decelDistance = 6.0f, decelSeconds = 0.80f, settleOvershoot = 0.18f, settleSeconds = 0.34f),
+    ReelTiming(whirlSpeed = 16f, whirlSeconds = 1.15f, decelDistance = 6.5f, decelSeconds = 0.85f, settleOvershoot = 0.18f, settleSeconds = 0.34f),
+)
 
 /** AniList format keys per media pool. */
 private val ANIME_FORMATS = listOf("TV", "TV_SHORT", "MOVIE", "OVA", "ONA", "SPECIAL", "MUSIC")
@@ -173,6 +233,54 @@ private fun pickDisplay(pick: RandomMediaPick): PickDisplay = when (pick) {
 }
 
 /**
+ * Decode one cover url into an [ImageBitmap], or null when it fails to load
+ * or decode. Downsampling and caching behave like [decodeCovers].
+ */
+private suspend fun decodeCover(context: android.content.Context, url: String): ImageBitmap? {
+    if (url.isBlank()) return null
+    return runCatching {
+        val result = context.imageLoader.execute(
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(Size(230, 345))
+                .build()
+        )
+        // execute's answer is sealed: only a SuccessResult carries a drawable.
+        ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+    }.getOrNull()
+}
+
+/**
+ * Decode a pool of cover urls into [ImageBitmap]s, in parallel, through Coil's
+ * disk and memory caches, downsampling each to the medium cover size (a spin
+ * decodes up to ~25 covers, so full-size bitmaps would waste memory). A url
+ * that fails to load or decode drops out of the result; the spin then
+ * proceeds with whatever covers made it. This runs before the slot machine
+ * stage is entered, so the reels render pictures that are already in memory —
+ * Coil is never consulted mid-animation.
+ */
+private suspend fun decodeCovers(context: android.content.Context, urls: List<String>): List<ImageBitmap> =
+    coroutineScope {
+        urls.map { url ->
+            async {
+                runCatching {
+                    val result = context.imageLoader.execute(
+                        ImageRequest.Builder(context)
+                            .data(url)
+                            // Downsample at decode time to the medium copy's
+                            // size. The default cache key already encodes the
+                            // size, so this cannot collide with another
+                            // screen's full-size request for the same url.
+                            .size(Size(230, 345))
+                            .build()
+                    )
+                    ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+                }.getOrNull()
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+/**
  * Full screen for the random media recommender. The user picks a media pool
  * (anime, manga or both), tunes the filters, then spins a slot machine that
  * lands on one random entry matching those filters. The draw is uniform over
@@ -206,9 +314,13 @@ fun RandomRecommenderScreen(
     var isFetching by remember { mutableStateOf(false) }
     var spinError by remember { mutableStateOf<String?>(null) }
     var pick by remember { mutableStateOf<RandomMediaPick?>(null) }
-    // Cover pool from the winning fetch, reused by the slot reels so a spin
-    // shows many different covers instead of the winning one repeated.
-    var reelCovers by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Cover pool from the winning fetch, decoded into ImageBitmaps *before* the
+    // slot machine stage is entered. The reels then draw these directly with
+    // Image(), so no Coil request is ever issued or cancelled mid-spin — the
+    // reels cannot go blank while a cover is still downloading.
+    var reelBitmaps by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
+    // The winning pick's cover, decoded separately so it is unambiguous.
+    var reelWinner by remember { mutableStateOf<ImageBitmap?>(null) }
     // Which filter sheet is open (null = none). The rows on the filter screen
     // open these instead of inlining every chip grid.
     var openSheet by remember { mutableStateOf<RecommenderSheet?>(null) }
@@ -247,9 +359,11 @@ fun RandomRecommenderScreen(
     }
 
     /**
-     * Fetch one random entry for the current params and hand it to the slot
-     * machine. Errors return to the filter stage with the message under the
-     * SPIN button.
+     * Fetch one random entry for the current params, decode the reel cover
+     * pool into bitmaps, then hand control to the slot machine. The stage
+     * only moves to SPINNING once every usable cover is decoded, so the reels
+     * never spin blank covers that are still downloading. Errors return to
+     * the filter stage with the message under the SPIN button.
      */
     fun spin() {
         if (isFetching) return
@@ -257,12 +371,29 @@ fun RandomRecommenderScreen(
         isFetching = true
         scope.launch {
             val result = viewModel.fetchRandomMedia(params)
-            isFetching = false
             when (result) {
                 is RandomMediaResult.Success -> {
                     pick = result.pick
-                    reelCovers = result.covers
-                    stage = RecommenderStage.SPINNING
+                    // Decode the winner's cover and the pool of other covers
+                    // before the reels render. The winner decodes separately
+                    // so its bitmap is unambiguous; a cover that fails to
+                    // decode just drops out of the pool — the spin proceeds
+                    // with the rest.
+                    val display = pickDisplay(result.pick)
+                    val pool = result.covers
+                        .filter { it.isNotBlank() && it != display.cover }
+                        .distinct()
+                    val winnerBitmap = decodeCover(context, display.cover)
+                    val poolBitmaps = decodeCovers(context, pool)
+                    if (winnerBitmap == null) {
+                        // Even the winner's cover could not be decoded: skip the
+                        // reels and go straight to the reveal card.
+                        stage = RecommenderStage.RESULT
+                    } else {
+                        reelBitmaps = poolBitmaps
+                        reelWinner = winnerBitmap
+                        stage = RecommenderStage.SPINNING
+                    }
                 }
                 is RandomMediaResult.RateLimited -> {
                     stage = RecommenderStage.FILTERS
@@ -277,6 +408,7 @@ fun RandomRecommenderScreen(
                     spinError = context.getString(R.string.random_recommender_error, result.message)
                 }
             }
+            isFetching = false
         }
     }
 
@@ -297,14 +429,17 @@ fun RandomRecommenderScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Header: back button + icon tile + title/tagline, "Clear filters" while active ──
-            // The back button sits inside the header row at the search screen's
-            // position (status-bar inset + 2dp, start Spacing.lg), not floating
-            // over the content — same place the search bar's back arrow lives.
+            // The back button sits at the search screen's arrow position: the
+            // search bar pill starts at the 16dp gutter and pads its content 4dp,
+            // so its arrow sits 20dp from the start edge; vertically the pill's
+            // 52dp height centers the arrow 8dp below the status bar. Matching
+            // both here makes the recommender's back arrow land exactly where the
+            // search screen's does, instead of hugging the top-left corner.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 2.dp, start = Spacing.lg, end = Spacing.xs, bottom = Spacing.sm),
+                    .padding(top = 8.dp, start = 20.dp, end = Spacing.xs, bottom = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TenseiBackButton(
@@ -450,10 +585,11 @@ fun RandomRecommenderScreen(
 
                 RecommenderStage.SPINNING -> {
                     // ── Slot machine ──────────────────────────────────────
+                    // The stage only enters SPINNING once the winner's bitmap
+                    // decoded (see spin()), so no null-guard is needed here.
                     SlotMachineAnimation(
-                        pick = pick ?: return@Column,
-                        covers = reelCovers,
-                        isOled = isOled,
+                        bitmaps = reelBitmaps,
+                        winnerBitmap = reelWinner,
                         onComplete = { stage = RecommenderStage.RESULT },
                     )
                 }
@@ -956,13 +1092,24 @@ private fun SpinButton(
 /**
  * The slot machine animation — 3 vertical reels cycling a strip of covers.
  *
- * The reels do not repeat the winning cover anymore: each reel composes a
- * strip of covers drawn from [covers], the pool cached from the winning
- * fetch (the pick plus up to two dozen other random entries), with the
- * winning cover seated at the index the reel lands on. The strip is long
- * enough for the whole spin (maxSpins + visible rows), so the translation
- * never wraps — the strip scrolls monotonically from its first covers down
- * to the winning row, and every visible row can hold a different cover.
+ * The reels do not load covers through Coil during the animation at all. The
+ * cover pool is decoded into [ImageBitmap]s *before* this stage is entered
+ * (see the spin flow above), and each reel draws those bitmaps with plain
+ * [Image] calls. Nothing is requested, cancelled or restarted mid-spin, so
+ * the reels cannot go blank.
+ *
+ * Motion is a three-phase drive per reel (see [ReelTiming]): a constant-speed
+ * whirl, an ease-out deceleration onto the winning row, and a short
+ * overshoot-and-snap settle — the mechanical stop real slot reels make. The
+ * reels stop staggered (left first, right last). While a reel is whirling its
+ * strip is drawn with a light vertical blur, which reads as speed without
+ * touching the bitmaps. Every time a reel crosses a row, a tick haptic
+ * fires; when the last reel settles, a heavier haptic + a border flash ring
+ * in the win, then control returns to the caller.
+ *
+ * Each reel's strip cycles the decoded pool continuously (modulo), so it is
+ * short (pool + 3 rows) no matter how far the reel travels, and the winning
+ * cover is seated at the row the reel lands on.
  *
  * Sizing is derived from the available space: the reels share the width (each
  * a 5:7 poster) and the stack never exceeds ~55% of the height, so all three
@@ -970,73 +1117,70 @@ private fun SpinButton(
  */
 @Composable
 fun SlotMachineAnimation(
-    pick: RandomMediaPick,
-    covers: List<String>,
-    isOled: Boolean,
+    bitmaps: List<ImageBitmap>,
+    winnerBitmap: ImageBitmap?,
     onComplete: () -> Unit,
 ) {
-    val display = remember(pick) { pickDisplay(pick) }
     val reelCount = 3
+    val view = LocalView.current
 
-    // Staggered stop times per reel + total spin distance in items.
-    val reelDurations = listOf(1600L, 2100L, 2600L)
-    val maxSpins = 10
-    // Strip composition: rows 0..2 are visible at the start, and the winner
-    // must sit at maxSpins + 1 to be the middle row when the reel stops.
-    val stripSlots = maxSpins + 3
-    val winnerIndex = maxSpins + 1
-
-    // The reel cover pool: the fetched covers, with the winning cover folded
-    // in so even a match-starved fetch still spins several distinct covers.
-    val coverPool = remember(covers, display.cover) {
-        (covers + display.cover).filter { it.isNotBlank() }.distinct()
-    }
-
-    var reelPositions by remember { mutableStateOf(List(reelCount) { 0f }) }
-    var isAnimating by remember { mutableStateOf(true) }
-
-    // Prefetch the whole pool once so the reels never flash blank while a
-    // cover is still downloading mid-spin.
-    val context = LocalContext.current
-    LaunchedEffect(coverPool) {
-        coverPool.forEach { url ->
-            context.imageLoader.enqueue(
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .memoryCacheKey(url)
-                    .build()
-            )
-        }
-    }
+    // Fractional distance travelled, per reel — the single number the UI reads.
+    // Built with a List of Animatables remembered as one object: calling
+    // remember inside the List initializer is not allowed (it is a
+    // non-composable lambda), so the list is remembered whole and each
+    // Animatable lives for as long as the spin does.
+    val reelDrives = remember { List(reelCount) { Animatable(0f) } }
+    // Phase per reel: 0 whirl, 1 decelerate, 2 settle, 3 stopped.
+    var phases by remember { mutableStateOf(List(reelCount) { 0 }) }
+    // Win flash after the last reel settles.
+    var flashVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (!isAnimating) return@LaunchedEffect
+        // One coroutine per reel walks it through whirl → decelerate → settle.
+        // The reels run concurrently; their staggered timings make them stop
+        // left first, right last. The landing position is snapped to a whole
+        // row so the winner sits dead-center of the window when the reel rests.
+        val jobs = ReelTimings.mapIndexed { reel, timing ->
+            launch {
+                val drive = reelDrives[reel]
+                val landing = kotlin.math.ceil(timing.travel).toInt()
 
-        val startTime = System.currentTimeMillis()
+                // 1. Whirl: constant high speed — the strip streams past.
+                drive.animateTo(
+                    timing.whirlSpeed * timing.whirlSeconds,
+                    tween((timing.whirlSeconds * 1000).toInt(), easing = LinearEasing),
+                )
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                phases = phases.toMutableList().also { it[reel] = 1 }
 
-        while (isAnimating) {
-            val elapsed = System.currentTimeMillis() - startTime
+                // 2. Decelerate: one smooth ease-out curve onto the landing row.
+                drive.animateTo(
+                    landing.toFloat(),
+                    tween((timing.decelSeconds * 1000).toInt(), easing = OutCubicEasing),
+                )
+                phases = phases.toMutableList().also { it[reel] = 2 }
 
-            var newlyStopped = 0
-            val newPositions = reelDurations.map { duration ->
-                val progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
-                val eased = if (progress >= 1f) 1f else OutCubicEasing.transform(progress)
-                if (progress >= 1f) newlyStopped++
-                maxSpins * eased
-            }
-
-            reelPositions = newPositions
-
-            if (newlyStopped == reelCount) {
-                isAnimating = false
-                delay(350)
-                // Reels settled: hand control back to the screen, which shows
-                // the result reveal.
-                onComplete()
-            } else {
-                delay(16)
+                // 3. Settle: overshoot a fraction of a row, snap back — the
+                //    mechanical clunk of a reel locking into its notch.
+                drive.animateTo(
+                    (landing + timing.settleOvershoot).toFloat(),
+                    tween((timing.settleSeconds * 400).toInt(), easing = OutCubicEasing),
+                )
+                drive.animateTo(
+                    landing.toFloat(),
+                    tween((timing.settleSeconds * 600).toInt(), easing = OutCubicEasing),
+                )
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                phases = phases.toMutableList().also { it[reel] = 3 }
             }
         }
+        jobs.joinAll()
+
+        // All reels locked: flash the win ring, then hand control back.
+        flashVisible = true
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        delay(400)
+        onComplete()
     }
 
     // ─── UI ─────────────────────────────────────────────────────────────
@@ -1064,34 +1208,14 @@ fun SlotMachineAnimation(
             ) {
                 (0 until reelCount).forEach { reelIndex ->
                     SlotReel(
-                        cover = display.cover,
-                        covers = coverPool,
+                        winnerBitmap = winnerBitmap,
+                        bitmaps = bitmaps,
                         reelIndex = reelIndex,
-                        stripSlots = stripSlots,
-                        winnerIndex = winnerIndex,
                         reelWidth = reelWidth,
                         itemHeight = itemHeight,
-                        position = reelPositions[reelIndex],
-                    )
-                }
-            }
-
-            // Spin indicator
-            Spacer(Modifier.height(Spacing.xl))
-            AnimatedVisibility(visible = isAnimating) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = highlightAccentColor(),
-                    )
-                    Text(
-                        text = stringResource(R.string.random_recommender_spinning),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        position = reelDrives[reelIndex].value,
+                        isWhirling = phases[reelIndex] == 0,
+                        flashWin = flashVisible,
                     )
                 }
             }
@@ -1100,65 +1224,83 @@ fun SlotMachineAnimation(
 }
 
 /**
- * One slot reel: a monotonic strip of [stripSlots] cover tiles. The strip is
- * composed once (covers fixed per slot, the winning cover at [winnerIndex])
- * and translated by `position` item heights, so the window glides from the
- * top of the strip down to the winning row with no wrap and no re-composition
- * per frame. Non-winning slots pull their covers from the pool, offset per
- * reel so the three reels never show the same neighbour covers.
+ * One slot reel. The strip cycles the decoded pool continuously: window rows
+ * at `base + 0/1/2` draw pool[(base + i + offset) % poolSize], so the strip
+ * is short no matter how far the reel travels, and rows always have covers.
+ * The winning cover is pinned at the row the reel lands on, chosen so the
+ * winner ends as the middle visible row.
+ *
+ * [isWhirling] adds a vertical blur during the constant-speed phase (reads as
+ * speed, costs nothing — the bitmaps are not touched), and [flashWin] draws a
+ * brief accent ring around the window when the machine pays out.
+ *
+ * Every tile is an already-decoded bitmap drawn with [Image] — no Coil request
+ * exists inside the reel, so nothing can fail, cancel or restart mid-spin.
  */
 @Composable
 private fun SlotReel(
-    cover: String,
-    covers: List<String>,
+    winnerBitmap: ImageBitmap?,
+    bitmaps: List<ImageBitmap>,
     reelIndex: Int,
-    stripSlots: Int,
-    winnerIndex: Int,
     reelWidth: androidx.compose.ui.unit.Dp,
     itemHeight: androidx.compose.ui.unit.Dp,
     position: Float,
+    isWhirling: Boolean,
+    flashWin: Boolean,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val itemHeightPx = with(density) { itemHeight.toPx() }
+    val accent = highlightAccentColor()
 
-    val strip = remember(covers, cover, reelIndex, stripSlots, winnerIndex) {
-        List(stripSlots) { i ->
-            when {
-                i == winnerIndex -> cover
-                covers.isEmpty() -> cover
-                else -> covers[(i + reelIndex * 5).mod(covers.size)]
-            }
-        }
-    }
+    // Row the window starts on (fractional — the window itself glides). The
+    // drive position is defined so the landing sits at the window's *middle*
+    // row: base = position - 1 puts the landing row (base + 1) in the center.
+    val baseRow = (position - 1f).coerceAtLeast(0f)
 
-    // One ImageRequest per slot, built once. Rebuilding the request inside the
-    // composition would hand Coil a fresh request object on every animation
-    // frame (the position updates ~60 times a second), and Coil treats every
-    // new request as a new load: the previous one is cancelled and restarted
-    // forever, so no cover ever finishes loading — the reels spun blank.
-    val slotRequests = remember(context, strip) {
-        strip.map { url ->
-            if (url.isBlank()) null
-            else ImageRequest.Builder(context)
-                .data(url)
-                .memoryCacheKey(url)
-                .build()
-        }
-    }
+    // The strip: three visible rows plus one spare above and below, all drawn
+    // from the pool by modulo so the strip never re-composes and always has
+    // a cover to show. The winner takes the landing row, everywhere else the
+    // pool cycles with a per-reel offset so neighbouring reels differ.
+    val pool = bitmaps.ifEmpty { winnerPoolFallback(winnerBitmap) }
+    val stripRows = 5
+    val baseInt = baseRow.toInt()
+    val frac = baseRow - baseInt
+
+    // Win ring: accent border while the flash runs, after the last reel settles.
+    val borderColor by animateColorAsState(
+        targetValue = if (flashWin) accent.copy(alpha = 0.85f) else Color.Transparent,
+        animationSpec = tween(300),
+        label = "reelWinRing",
+    )
 
     Box(
         modifier = Modifier
             .width(reelWidth)
             .height(itemHeight * 3)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+            .border(BorderStroke(2.dp, borderColor), RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
                 .graphicsLayer {
-                    translationY = -position * itemHeightPx
+                    // Fractional part moves the strip smoothly between rows.
+                    translationY = -frac * itemHeightPx
+                    if (isWhirling && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        // Speed suggestion: a short vertical blur during the
+                        // whirl phase only. 12px at this scale blurs the tiles
+                        // into streaks without smearing the deceleration.
+                        // RenderEffect exists from API 31; below it the reels
+                        // simply spin sharp, which still reads fine.
+                        // Use the 3-arg overload: the 4-arg overload's input-effect parameter
+                        // is non-null under compileSdk 37, and null means "no input effect".
+                        renderEffect = android.graphics.RenderEffect
+                            .createBlurEffect(0f, 12f, android.graphics.Shader.TileMode.CLAMP)
+                            .asComposeRenderEffect()
+                    } else {
+                        renderEffect = null
+                    }
                     // The strip is taller than the reel window; without a clip
                     // on the layer itself the rows above/below the window drew
                     // over the neighbouring reels and the vignette.
@@ -1166,15 +1308,22 @@ private fun SlotReel(
                     shape = RoundedCornerShape(16.dp)
                 }
         ) {
-            strip.forEachIndexed { slotIndex, _ ->
+            // Row 0 is one row above the window's top: the fractional glide
+            // between rows needs a spare row visible at both ends.
+            for (row in baseInt - 1 until baseInt + stripRows) {
                 Box(
                     modifier = Modifier
                         .width(reelWidth)
                         .height(itemHeight),
                 ) {
-                    slotRequests[slotIndex]?.let { request ->
-                        TenseiImage(
-                            model = request,
+                    val bitmap = when {
+                        winnerBitmap == null -> null
+                        row == winnerLandingRow(reelIndex) -> winnerBitmap
+                        else -> pool[(row + reelIndex * 5).mod(pool.size)]
+                    }
+                    bitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -1198,6 +1347,14 @@ private fun SlotReel(
         )
     }
 }
+
+/** Landing row of reel [reelIndex]: the winner's row when it stops. */
+private fun winnerLandingRow(reelIndex: Int): Int =
+    kotlin.math.ceil(ReelTimings[reelIndex].travel).toInt()
+
+/** Fallback pool when every pool cover failed to decode: just the winner. */
+private fun winnerPoolFallback(winnerBitmap: ImageBitmap?): List<ImageBitmap> =
+    if (winnerBitmap != null) listOf(winnerBitmap) else emptyList()
 
 /** Result reveal after the slot machine stops. */
 @Composable

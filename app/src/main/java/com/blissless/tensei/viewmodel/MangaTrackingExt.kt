@@ -73,6 +73,12 @@ private val mangaTrackEnsured = mutableSetOf<Int>()
 // must run once per chapter â€” otherwise every scroll frame past the threshold re-runs it.
 private val mangaReadSyncedChapters = mutableSetOf<String>()
 
+// Manga whose progress was just reset to 0 when moving from COMPLETED to CURRENT, until the
+// reset has been pushed to the providers. fetchMangaLists must not restore a stale higher
+// progress from AniList during that window, or the auto-complete rule would immediately
+// mark the manga COMPLETED again.
+internal val mangaProgressResetPending = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+
 
 private fun MainViewModel.queueMangaSync(
     mediaId: Int,
@@ -131,6 +137,7 @@ private suspend fun MainViewModel.executeMangaPendingSyncs() {
 
     val token = authToken.value
     var didPush = false
+    val pushedResets = mutableSetOf<Int>()
     for ((_, sync) in syncs) {
         val malMangaId = resolveMalMangaId(sync.mediaId)
         val ok = when (sync.type) {
@@ -208,11 +215,18 @@ private suspend fun MainViewModel.executeMangaPendingSyncs() {
         }
         if (ok == true) {
             didPush = true
+            if (sync.type == "status" && sync.progress == 0) {
+                pushedResets += sync.mediaId
+            }
         } else {
             // Re-queue the failed sync so it retries on the next debounce cycle
             pendingMangaSyncs[sync.mediaId] = sync
         }
     }
+
+    // The 0-chapter reset has landed remotely, so a subsequent list fetch may safely
+    // merge AniList progress again (keep-max) without resurrecting the old final chapter.
+    mangaProgressResetPending.removeAll(pushedResets)
 
     if (didPush) {
         // Refresh the lists so local + remote stay in sync. Prefer AniList; fall back to MAL.
@@ -359,6 +373,7 @@ fun MainViewModel.onMangaScrollProgress(
         // which janks the reader once the threshold is reached.
         val readKey = "$mangaId:${chapter.chapterId}"
         if (mangaReadSyncedChapters.add(readKey)) {
+            mangaProgressResetPending.remove(mangaId)
             // Mark chapter as read (creates track if needed, updates local progress)
             markMangaChapterRead(mangaId, chapter, mangaTitle, mangaCover)
             // The chapter's stop position is deliberately KEPT here: crossing the threshold
@@ -488,24 +503,50 @@ fun MainViewModel.updateMangaChapterPages(mangaId: Int, pages: Int) {
 
 fun MainViewModel.updateMangaStatus(mangaId: Int, status: String, progress: Int? = null, score: Int? = null, malId: Int? = null, title: String = "", cover: String = "") {
     val effectiveStatus = status.ifBlank { "CURRENT" }
+    val existingTrack = mangaTrackManager?.getTrack(mangaId)
+    val listEntry = listOf(
+        _mangaContinueReading.value,
+        _mangaCurrentlyReading.value,
+        _mangaPlanningToRead.value,
+        _mangaCompleted.value,
+        _mangaPaused.value,
+        _mangaDropped.value
+    ).flatten().firstOrNull { it.id == mangaId }
+    val previousStatus = existingTrack?.status ?: listEntry?.listStatus
+    val totalChapters = existingTrack?.totalChapters?.takeIf { it > 0 }
+        ?: listEntry?.totalChapters?.takeIf { it > 0 }
+        ?: _mangaDetail.value?.takeIf { it.id == mangaId }?.chapters ?: 0
+    val effectiveProgress = progressForStatusChange(previousStatus, effectiveStatus, progress, totalChapters)
+    val isRestartFromCompleted = previousStatus == "COMPLETED" && effectiveStatus == "CURRENT" && effectiveProgress == 0
+
     // Local-first: apply the change immediately so the UI reacts instantly, then
     // queue the AniList push for the background debounced sync. Create the track WITH the
     // manga's title/cover so the home/library cards render real data instead of an empty
     // placeholder (a bare status change used to mint a blank track).
     mangaTrackManager?.ensureTrack(mangaId, title = title, cover = cover, malId = malId)
     mangaTrackManager?.updateTrackingStatus(mangaId, effectiveStatus)
-    if (progress != null) {
-        mangaTrackManager?.updateChapterProgress(mangaId, progress.toFloat())
+    if (effectiveProgress != null) {
+        mangaTrackManager?.updateChapterProgress(mangaId, effectiveProgress.toFloat())
+    }
+    if (isRestartFromCompleted) {
+        // Starting over from chapter 0: drop the old Continue Reading position and the
+        // "already synced this session" marks so re-reading chapters tracks again.
+        mangaTrackManager?.clearChapterProgress(mangaId)
+        mangaReadSyncedChapters.removeAll { it.startsWith("$mangaId:") }
+        mangaProgressResetPending.add(mangaId)
+    } else {
+        mangaProgressResetPending.remove(mangaId)
     }
     if (score != null) {
         mangaTrackManager?.updateScore(mangaId, score)
     }
     loadLocalMangaTracking()
-    queueMangaSync(mangaId, "status", status = effectiveStatus, progress = progress, score = score, malId = malId)
+    queueMangaSync(mangaId, "status", status = effectiveStatus, progress = effectiveProgress, score = score, malId = malId)
     // Re-apply the auto-complete rule after the dialog: a CURRENT manga whose progress now
     // sits on its final chapter of a FINISHED (released) series becomes COMPLETED. An explicit
-    // PAUSED/DROPPED/PLANNING choice is untouched.
-    reconcileCompletion(mangaId, progress?.toFloat() ?: -1f, reading = false)
+    // PAUSED/DROPPED/PLANNING choice is untouched. The COMPLETED → CURRENT reset passes 0,
+    // so this is a no-op instead of immediately re-completing the manga.
+    reconcileCompletion(mangaId, effectiveProgress?.toFloat() ?: -1f, reading = false)
 }
 
 
@@ -546,6 +587,7 @@ fun MainViewModel.removeMangaTracking(mangaId: Int) {
     // Forget the ensure-track flag so re-reading this manga later recreates its local track.
     mangaTrackEnsured.remove(mangaId)
     mangaReadSyncedChapters.removeAll { it.startsWith("$mangaId:") }
+    mangaProgressResetPending.remove(mangaId)
     loadLocalMangaTracking()
 
     // Both AniList and MAL need their own id for the remote delete. If we resolved both, queue

@@ -37,7 +37,9 @@ suspend fun MainViewModel.fetchMangaLists(): Boolean {
             localTracker.updateTrackingStatus(m.id, "CURRENT", updatedAt = m.updatedAt)
             // Never downgrade local progress: a stale AniList response (push still in
             // flight, or a network hiccup) must not roll back chapters the user just read.
-            if (m.progress > 0) localTracker.updateChapterProgressKeepMax(m.id, m.progress.toFloat())
+            // Exception: a COMPLETED → CURRENT restart must not have its 0-chapter reset
+            // overwritten by AniList's still-stale final chapter count.
+            if (m.progress > 0 && m.id !in mangaProgressResetPending) localTracker.updateChapterProgressKeepMax(m.id, m.progress.toFloat())
             if (m.userScore != null) localTracker.updateScore(m.id, m.userScore, updatedAt = m.updatedAt)
         }
         anilistPlanning?.forEach { m ->

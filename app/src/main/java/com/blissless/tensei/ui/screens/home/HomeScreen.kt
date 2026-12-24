@@ -735,8 +735,9 @@ fun HomeScreen(
             totalChapters = sm.totalChapters,
             isOled = isOled,
             onUpdate = { status, progress ->
+                // updateMangaStatus applies progress itself (including the 0/x reset when
+                // switching from COMPLETED to CURRENT), so don't overwrite it afterwards.
                 viewModel.updateMangaStatus(sm.id, status, progress, null, malId = sm.malId, title = sm.title, cover = sm.cover)
-                if (progress != null) viewModel.updateMangaProgress(sm.id, progress.toFloat())
                 showMangaStatusDialog = false
             },
             onRemove = {

@@ -90,6 +90,7 @@ import com.blissless.tensei.viewmodel.fetchKitsuRating
 import com.blissless.tensei.viewmodel.kitsuRatingKey
 import com.blissless.tensei.viewmodel.kitsuRatings
 import com.blissless.tensei.viewmodel.loadAvailableMagnetExtensions
+import com.blissless.tensei.viewmodel.progressForStatusChange
 import com.blissless.tensei.viewmodel.setLocalAnimeStatus
 import com.blissless.tensei.viewmodel.toggleAniListFavorite
 import com.blissless.tensei.viewmodel.toggleOfflineFavorite
@@ -220,9 +221,18 @@ fun DetailedAnimeScreen(
     val effectiveLocalStatus = if (isLoggedIn) null else localAnimeStatus[anime.id]?.status
     val effectiveLocalProgress = if (isLoggedIn) null else localAnimeStatus[anime.id]?.progress
 
-    var displayProgress by remember { mutableIntStateOf(currentProgress ?: effectiveLocalProgress ?: 0) }
-    LaunchedEffect(currentProgress, effectiveLocalProgress) {
-        displayProgress = currentProgress ?: effectiveLocalProgress ?: 0
+    // Live status/progress from the tracking lists so adjusting the status anywhere in the
+    // app (e.g. COMPLETED → CURRENT with the 0/x progress reset) updates this screen
+    // immediately, without having to close and reopen it. The passed-in currentStatus /
+    // currentProgress are snapshots from when the screen opened and serve as fallback only.
+    val liveListEntry = (currentlyWatching + planningToWatch + completed + onHold + dropped)
+        .firstOrNull { it.id == anime.id }
+    val liveStatus = if (isLoggedIn) liveListEntry?.listStatus?.takeIf { it.isNotBlank() } else effectiveLocalStatus
+    val liveProgress = if (isLoggedIn) liveListEntry?.progress else effectiveLocalProgress
+
+    var displayProgress by remember { mutableIntStateOf(liveProgress ?: currentProgress ?: 0) }
+    LaunchedEffect(liveProgress, currentProgress) {
+        displayProgress = liveProgress ?: currentProgress ?: 0
     }
 
     val effectiveOnUpdateStatus = if (isLoggedIn) onUpdateStatus else onUpdateLocalStatus
@@ -245,13 +255,11 @@ fun DetailedAnimeScreen(
     }
     val effectiveOnRemove = if (isLoggedIn) onRemove else onRemoveLocalStatus
 
-    val statusToCheck = if (isLoggedIn) currentStatus else effectiveLocalStatus
+    val statusToCheck = liveStatus ?: if (isLoggedIn) currentStatus?.takeIf { it.isNotBlank() } else null
     val statusProgress = displayProgress
     val totalEps = anime.episodes
 
-    val listUserScore = (currentlyWatching + planningToWatch + completed + onHold + dropped)
-        .firstOrNull { it.id == anime.id }?.userScore
-    val effectiveUserScore = (if (isLoggedIn) listUserScore else localAnimeStatus[anime.id]?.score)
+    val effectiveUserScore = (if (isLoggedIn) liveListEntry?.userScore else localAnimeStatus[anime.id]?.score)
         ?.takeIf { it > 0 }
 
     val slideOffset = remember { Animatable(1000f) }
@@ -848,17 +856,25 @@ item {
                 showStatusDialog = false
             },
             onUpdate = { status: String, progress: Int? ->
+                // Mirror the ViewModel's COMPLETED → CURRENT 0/x reset here so both the
+                // local offline path and the screen's displayed progress stay in sync.
+                val resolvedProgress = progressForStatusChange(
+                    statusToCheck,
+                    status,
+                    progress,
+                    animeMedia.totalEpisodes
+                ) ?: liveProgress ?: currentProgress ?: 0
                 if (isLoggedIn) {
                     viewModel.updateAnimeStatus(anime.id, status, progress, null)
                 } else {
                     effectiveOnUpdateStatus(status)
-                    if (progress != null) effectiveOnUpdateProgress(progress)
+                    effectiveOnUpdateProgress(resolvedProgress)
                     viewModel.setLocalAnimeStatus(
                         anime.id,
                         LocalAnimeEntry(
                             id = anime.id,
                             status = status,
-                            progress = progress ?: localAnimeStatus[anime.id]?.progress ?: 0,
+                            progress = resolvedProgress,
                             totalEpisodes = anime.episodes,
                             title = anime.title,
                             cover = anime.cover,
@@ -869,7 +885,7 @@ item {
                         )
                     )
                 }
-                if (progress != null) displayProgress = progress
+                displayProgress = resolvedProgress
                 showStatusDialog = false
             }
         )

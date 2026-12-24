@@ -46,7 +46,7 @@ internal suspend fun MainViewModel.fetchMalMangaList() {
 
         localTracker.ensureTrack(mangaKey, title, entry.node.main_picture?.large ?: entry.node.main_picture?.medium ?: "", entry.node.num_chapters, null, null, null, malId, mediaStatus = mapMangaMediaStatusFromMal(entry.node.status), updatedAt = updatedAt)
         localTracker.updateTrackingStatus(mangaKey, mapMangaStatusFromMal(status), updatedAt = updatedAt)
-        if (progress > 0) localTracker.updateChapterProgressKeepMax(mangaKey, progress.toFloat())
+        if (progress > 0 && mangaKey !in mangaProgressResetPending) localTracker.updateChapterProgressKeepMax(mangaKey, progress.toFloat())
         if (score != null && score > 0) localTracker.updateScore(mangaKey, (score * 10).coerceAtMost(100), updatedAt = updatedAt)
     }
 

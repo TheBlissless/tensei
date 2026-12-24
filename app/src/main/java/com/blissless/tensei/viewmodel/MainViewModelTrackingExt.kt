@@ -124,9 +124,46 @@ fun MainViewModel.updateAnimeScore(mediaId: Int, score: Int, malId: Int? = null)
     queueSync(mediaId, "score", malId = resolvedMalId, score = score)
 }
 
+/**
+ * Progress to write when the user changes an entry's list status.
+ *
+ * Moving a COMPLETED entry back to CURRENT (watching / reading) must reset progress to 0/x,
+ * otherwise the auto-complete rule immediately flips it back to COMPLETED because progress
+ * already equals the total. An explicit lower progress entered by the user is honored; every
+ * other status transition preserves the existing episode/chapter count untouched.
+ */
+internal fun progressForStatusChange(
+    previousStatus: String?,
+    newStatus: String,
+    requestedProgress: Int?,
+    total: Int
+): Int? {
+    if (previousStatus == "COMPLETED" && newStatus == "CURRENT") {
+        return when {
+            requestedProgress == null -> 0
+            total > 0 && requestedProgress >= total -> 0
+            else -> requestedProgress
+        }
+    }
+    return requestedProgress
+}
+
 fun MainViewModel.updateAnimeStatus(mediaId: Int, status: String, progress: Int? = null, score: Int? = null) {
     val currentEntry = userPreferences.getLocalAnimeStatus(mediaId)
     val cachedAnime = cacheManager.detailedAnimeCache.value[mediaId]
+    val listEntry = listOf(
+        _currentlyWatching.value,
+        _planningToWatch.value,
+        _completed.value,
+        _onHold.value,
+        _dropped.value
+    ).flatten().firstOrNull { it.id == mediaId }
+    val previousStatus = listEntry?.listStatus ?: currentEntry?.status
+    val totalEpisodes = cachedAnime?.episodes?.takeIf { it > 0 }
+        ?: currentEntry?.totalEpisodes?.takeIf { it > 0 }
+        ?: listEntry?.totalEpisodes ?: 0
+    val effectiveProgress = progressForStatusChange(previousStatus, status, progress, totalEpisodes)
+        ?: currentEntry?.progress ?: listEntry?.progress ?: 0
     val malId = cachedAnime?.malId
     val resolvedScore = score ?: currentEntry?.score
     if (isMalActive && malId == null) {
@@ -148,13 +185,13 @@ fun MainViewModel.updateAnimeStatus(mediaId: Int, status: String, progress: Int?
                 LocalAnimeEntry(
                     id = mediaId,
                     status = status,
-                    progress = progress ?: currentEntry?.progress ?: 0,
+                    progress = effectiveProgress,
                     totalEpisodes = details?.episodes ?: currentEntry?.totalEpisodes ?: 0,
                     score = resolvedScore
                 )
             )
-            moveAnimeBetweenLists(mediaId, status, progress)
-            queueSync(mediaId, "status", malId = resolvedMalId, status = status, progress = progress, score = resolvedScore)
+            moveAnimeBetweenLists(mediaId, status, effectiveProgress)
+            queueSync(mediaId, "status", malId = resolvedMalId, status = status, progress = effectiveProgress, score = resolvedScore)
         }
         return
     }
@@ -163,17 +200,17 @@ fun MainViewModel.updateAnimeStatus(mediaId: Int, status: String, progress: Int?
         LocalAnimeEntry(
             id = mediaId,
             status = status,
-            progress = progress ?: currentEntry?.progress ?: 0,
+            progress = effectiveProgress,
             totalEpisodes = cachedAnime?.episodes ?: currentEntry?.totalEpisodes ?: 0,
             score = resolvedScore
         )
     )
     // Immediately update logged-in lists for instant visual feedback
-    moveAnimeBetweenLists(mediaId, status, progress)
+    moveAnimeBetweenLists(mediaId, status, effectiveProgress)
     if (resolvedScore != null) {
         updateScoreInLists(mediaId, resolvedScore)
     }
-    queueSync(mediaId, "status", malId = malId, status = status, progress = progress, score = resolvedScore)
+    queueSync(mediaId, "status", malId = malId, status = status, progress = effectiveProgress, score = resolvedScore)
     // Auto-complete: regardless of which status the user picked, if the progress they set
     // reaches the total episode count of a FINISHED anime, flip it to COMPLETED. This covers
     // the status dialog flow (HomeAnimeStatusDialog → onUpdate → updateAnimeStatus) which used
@@ -181,7 +218,8 @@ fun MainViewModel.updateAnimeStatus(mediaId: Int, status: String, progress: Int?
     // updateMangaStatus which calls reconcileCompletion at the end. The inner guards in
     // reconcileAnimeCompletion handle: already-COMPLETED (no-op), mediaStatus != FINISHED
     // (no-op — currently-airing shows stay put), progress < totalEpisodes (no-op).
-    reconcileAnimeCompletion(mediaId, progressOverride = progress ?: -1)
+    // A COMPLETED → CURRENT restart passes effectiveProgress = 0, so this is a no-op.
+    reconcileAnimeCompletion(mediaId, progressOverride = effectiveProgress)
 }
 
 fun MainViewModel.moveAnimeBetweenLists(mediaId: Int, newStatus: String, newProgress: Int?) {

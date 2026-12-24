@@ -106,11 +106,12 @@ fun HomeAnimeStatusDialog(
                         val latestEp = anime.latestEpisode?.takeIf { it > 0 }
                         val totalEp = anime.totalEpisodes.takeIf { it > 0 }
                         val airing = anime.status == "RELEASING" || anime.status == "NOT_YET_RELEASED"
+                        val editedProgress = selectedProgress.toIntOrNull() ?: 0
                         val progressText = when {
-                            airing && latestEp != null && totalEp != null -> "${anime.progress} / $latestEp / $totalEp"
-                            airing && latestEp != null -> "${anime.progress} / $latestEp"
-                            totalEp != null -> "${anime.progress} / $totalEp"
-                            else -> "${anime.progress}"
+                            airing && latestEp != null && totalEp != null -> "$editedProgress / $latestEp / $totalEp"
+                            airing && latestEp != null -> "$editedProgress / $latestEp"
+                            totalEp != null -> "$editedProgress / $totalEp"
+                            else -> "$editedProgress"
                         }
                         Text(stringResource(R.string.comp_home_dialog_progress, progressText), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -125,6 +126,9 @@ fun HomeAnimeStatusDialog(
                         selected = selectedStatus == "CURRENT" && !markedForRemoval,
                         onClick = {
                             selectedStatus = "CURRENT"
+                            // Restarting a completed anime begins at 0/x; otherwise the
+                            // auto-complete rule would immediately mark it COMPLETED again.
+                            if (anime.listStatus == "COMPLETED") selectedProgress = ""
                             markedForRemoval = false
                             showAnimation = true
                         },

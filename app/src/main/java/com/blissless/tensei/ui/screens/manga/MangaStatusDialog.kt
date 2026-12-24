@@ -114,10 +114,11 @@ fun MangaStatusDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
+                    val editedProgress = selectedProgress.toIntOrNull() ?: 0
                     val progressText = if (totalChapters > 0) {
-                        "$currentProgress / $totalChapters"
+                        "$editedProgress / $totalChapters"
                     } else {
-                        "$currentProgress"
+                        "$editedProgress"
                     }
                     Text(
                         stringResource(R.string.manga_detail_chapter_line, progressText),
@@ -136,6 +137,9 @@ fun MangaStatusDialog(
                     selected = selectedStatus == "CURRENT" && !markedForRemoval,
                     onClick = {
                         selectedStatus = "CURRENT"
+                        // Restarting a completed manga begins at 0/x; otherwise the
+                        // auto-complete rule would immediately mark it COMPLETED again.
+                        if (currentStatus == "COMPLETED") selectedProgress = ""
                         markedForRemoval = false
                         showAnimation = true
                     },

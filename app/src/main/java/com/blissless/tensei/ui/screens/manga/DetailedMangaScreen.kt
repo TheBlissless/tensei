@@ -273,7 +273,8 @@ fun DetailedMangaScreen(
     // for this manga — and stays set right after it closes — so it feeds only the
     // tracking denominator (status card progress + status dialog), never the header.
     val extensionTotalChapters by viewModel.mangaTotalChapters.collectAsState()
-    val totalCh = if (extensionTotalChapters > 0) extensionTotalChapters else manga.totalChapters
+    val totalCh = if (extensionTotalChapters > 0) extensionTotalChapters
+        else liveTrack?.totalChapters?.takeIf { it > 0 } ?: manga.totalChapters
 
     val displayData = detail ?: manga.asDetail()
 
@@ -671,11 +672,9 @@ item {
             totalChapters = totalCh,
             isOled = isOled,
             onUpdate = { status, progress ->
+                // onUpdateStatus routes to updateMangaStatus, which applies progress itself
+                // (including the 0/x reset when switching from COMPLETED to CURRENT).
                 onUpdateStatus(status, progress)
-                if (progress != null) {
-                    onUpdateProgress(progress)
-                    viewModel.updateMangaProgress(manga.id, progress.toFloat())
-                }
                 showStatusDialog = false
             },
             onRemove = {

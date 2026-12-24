@@ -214,10 +214,9 @@ fun MangaScreen(
                 showMangaStatusDialog = false
             },
             onUpdate = { status, progress ->
+                // updateMangaStatus applies progress itself (including the 0/x reset when
+                // switching from COMPLETED to CURRENT), so don't overwrite it afterwards.
                 viewModel.updateMangaStatus(manga.id, status, progress, null, malId = manga.idMal, title = manga.title.romaji ?: manga.title.english ?: "", cover = manga.coverImage?.extraLarge ?: manga.coverImage?.large ?: "")
-                if (progress != null) {
-                    viewModel.updateMangaProgress(manga.id, progress.toFloat())
-                }
                 showMangaStatusDialog = false
             }
         )

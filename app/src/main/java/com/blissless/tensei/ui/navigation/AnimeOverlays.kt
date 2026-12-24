@@ -15,6 +15,7 @@ import com.blissless.tensei.util.toast
 import com.blissless.tensei.viewmodel.MainViewModel
 import com.blissless.tensei.viewmodel.addExploreAnimeToList
 import com.blissless.tensei.viewmodel.fetchDetailedAnimeData
+import com.blissless.tensei.viewmodel.progressForStatusChange
 import com.blissless.tensei.viewmodel.removeAnimeFromList
 import com.blissless.tensei.viewmodel.setLocalAnimeStatus
 import kotlinx.coroutines.delay
@@ -113,7 +114,8 @@ fun ExploreAnimeDetailOverlay(
                     LocalAnimeEntry(
                         id = dialog.anime.id,
                         status = status,
-                        progress = currentEntry?.progress ?: 0,
+                        progress = progressForStatusChange(currentEntry?.status, status, null, dialog.anime.episodes)
+                            ?: currentEntry?.progress ?: 0,
                         totalEpisodes = dialog.anime.episodes
                     )
                 )
@@ -414,7 +416,8 @@ fun SelectedAnimeDetailOverlay(
                     LocalAnimeEntry(
                         id = anime.id,
                         status = status,
-                        progress = currentEntry?.progress ?: 0,
+                        progress = progressForStatusChange(currentEntry?.status, status, null, anime.totalEpisodes)
+                            ?: currentEntry?.progress ?: 0,
                         totalEpisodes = anime.totalEpisodes
                     )
                 )
