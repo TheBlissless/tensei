@@ -71,16 +71,14 @@ internal fun MangaHorizontalRow(
     ) {
         itemsIndexed(mangaList) { _, manga ->
             val displayTitle = if (preferEnglishTitles && !manga.titleEnglish.isNullOrEmpty()) manga.titleEnglish else manga.title
-            // Ongoing series have no meaningful total: the track's count is whatever the
-            // reader's chapter-list fetch ported over, so the rail shows the user's
-            // current chapter over "?" instead of a possibly-stale number.
+            // For releasing/airing manga, total chapter count is unreliable/unneeded here:
+            // show chapters read / ? (no extra request; AniList chapters is not a "latest chapter").
             val isOngoing = manga.status == "RELEASING"
             val progressText = when {
-                isOngoing && manga.progress > 0 -> stringResource(R.string.home_chapters_progress_ongoing, manga.progress)
-                isOngoing -> stringResource(R.string.home_ongoing)
-                manga.totalChapters > 0 && manga.progress > 0 -> "${manga.progress} / ${manga.totalChapters}"
-                manga.totalChapters > 0 -> stringResource(R.string.home_chapter_count, manga.totalChapters)
-                manga.progress > 0 -> stringResource(R.string.home_chapter_number, manga.progress)
+                isOngoing && manga.progress > 0 -> "${manga.progress.coerceAtLeast(0)} / ?"
+                isOngoing -> null
+                manga.totalChapters > 0 -> "${manga.progress.coerceAtLeast(0)} / ${manga.totalChapters}"
+                manga.progress > 0 -> "${manga.progress.coerceAtLeast(0)} / ?"
                 else -> null
             }
             Column(modifier = Modifier.width(140.dp)) {

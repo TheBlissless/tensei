@@ -169,9 +169,9 @@ private data class ReelTiming(
 
 /** Per-reel timings, reel 0 stops first, reel 2 last — the classic stagger. */
 private val ReelTimings = listOf(
-    ReelTiming(whirlSpeed = 14f, whirlSeconds = 0.55f, decelDistance = 5.5f, decelSeconds = 0.75f, settleOvershoot = 0.18f, settleSeconds = 0.34f),
-    ReelTiming(whirlSpeed = 15f, whirlSeconds = 0.85f, decelDistance = 6.0f, decelSeconds = 0.80f, settleOvershoot = 0.18f, settleSeconds = 0.34f),
-    ReelTiming(whirlSpeed = 16f, whirlSeconds = 1.15f, decelDistance = 6.5f, decelSeconds = 0.85f, settleOvershoot = 0.18f, settleSeconds = 0.34f),
+    ReelTiming(whirlSpeed = 9f, whirlSeconds = 0.90f, decelDistance = 4.5f, decelSeconds = 1.10f, settleOvershoot = 0.16f, settleSeconds = 0.42f),
+    ReelTiming(whirlSpeed = 9.5f, whirlSeconds = 1.30f, decelDistance = 5.0f, decelSeconds = 1.20f, settleOvershoot = 0.16f, settleSeconds = 0.42f),
+    ReelTiming(whirlSpeed = 10f, whirlSeconds = 1.70f, decelDistance = 5.5f, decelSeconds = 1.30f, settleOvershoot = 0.16f, settleSeconds = 0.42f),
 )
 
 /** AniList format keys per media pool. */
@@ -368,12 +368,16 @@ fun RandomRecommenderScreen(
     fun spin() {
         if (isFetching) return
         spinError = null
+        // Reset the previous result immediately so "Spin again" never spoils the next pick.
+        pick = null
+        reelBitmaps = emptyList()
+        reelWinner = null
+        stage = RecommenderStage.FILTERS
         isFetching = true
         scope.launch {
             val result = viewModel.fetchRandomMedia(params)
             when (result) {
                 is RandomMediaResult.Success -> {
-                    pick = result.pick
                     // Decode the winner's cover and the pool of other covers
                     // before the reels render. The winner decodes separately
                     // so its bitmap is unambiguous; a cover that fails to
@@ -388,8 +392,10 @@ fun RandomRecommenderScreen(
                     if (winnerBitmap == null) {
                         // Even the winner's cover could not be decoded: skip the
                         // reels and go straight to the reveal card.
+                        pick = result.pick
                         stage = RecommenderStage.RESULT
                     } else {
+                        pick = result.pick
                         reelBitmaps = poolBitmaps
                         reelWinner = winnerBitmap
                         stage = RecommenderStage.SPINNING
@@ -480,21 +486,7 @@ fun RandomRecommenderScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (hasActiveFilters) {
-                    TextButton(
-                        onClick = {
-                            // Keep the media pool; only the filters reset.
-                            params = RandomAnimeParams(mediaType = params.mediaType)
-                            spinError = null
-                            onParamsChange(params)
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(R.string.random_recommender_clear),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
+
             }
 
             when (stage) {
@@ -513,23 +505,7 @@ fun RandomRecommenderScreen(
                                 .padding(horizontal = Spacing.xl),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                         ) {
-                            // Media pool selector (anime / manga / both)
-                            MediaTypeSelector(
-                                selected = params.mediaType,
-                                isOled = isOled,
-                                onSelect = { value ->
-                                    // Drop a format that does not exist in the new pool
-                                    // so it cannot silently filter everything out.
-                                    val options = formatOptionsFor(value)
-                                    params = params.copy(
-                                        mediaType = value,
-                                        format = params.format?.takeIf { it in options },
-                                    )
-                                    onParamsChange(params)
-                                },
-                            )
-
-                            Spacer(Modifier.height(Spacing.md))
+                            Spacer(Modifier.height(Spacing.xs))
 
                             FilterRow(
                                 icon = Icons.Filled.Category,
@@ -571,15 +547,31 @@ fun RandomRecommenderScreen(
                                 isOled = isOled,
                                 onClick = { openSheet = RecommenderSheet.YEAR },
                             )
+                            // Action bar: directly below year filter.
+                            TextButton(
+                                onClick = {
+                                    params = RandomAnimeParams(mediaType = "both")
+                                    spinError = null
+                                    onParamsChange(params)
+                                },
+                                enabled = hasActiveFilters,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = Spacing.xs),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.random_recommender_clear),
+                                    color = if (hasActiveFilters) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                )
+                            }
+                            SpinButton(
+                                isOled = isOled,
+                                isSpinning = isFetching,
+                                error = spinError,
+                                onClick = { spin() },
+                            )
                         }
-
-                        // Sticky action bar: the SPIN button + inline error message.
-                        SpinButton(
-                            isOled = isOled,
-                            isSpinning = isFetching,
-                            error = spinError,
-                            onClick = { spin() },
-                        )
                     }
                 }
 
@@ -1039,7 +1031,7 @@ private fun SpinButton(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.md, bottom = Spacing.xl),
+            .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.sm, bottom = Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
@@ -1252,10 +1244,10 @@ private fun SlotReel(
     val itemHeightPx = with(density) { itemHeight.toPx() }
     val accent = highlightAccentColor()
 
-    // Row the window starts on (fractional — the window itself glides). The
-    // drive position is defined so the landing sits at the window's *middle*
-    // row: base = position - 1 puts the landing row (base + 1) in the center.
-    val baseRow = (position - 1f).coerceAtLeast(0f)
+    // Row the window starts on (fractional — the window itself glides).
+    // `position` is the landing row index; using it as `baseRow` places that row in the
+    // middle of the 3-row window (rows rendered are baseRow-1, baseRow, baseRow+1).
+    val baseRow = position.coerceAtLeast(0f)
 
     // The strip: three visible rows plus one spare above and below, all drawn
     // from the pool by modulo so the strip never re-composes and always has

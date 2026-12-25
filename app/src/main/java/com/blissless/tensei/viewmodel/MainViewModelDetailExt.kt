@@ -321,10 +321,10 @@ private val ANIME_ONLY_FORMATS =
  *   accidental spam taps while not being a hard block across app restarts.
  */
 suspend fun MainViewModel.fetchRandomMedia(params: RandomAnimeParams): RandomMediaResult {
-    // In-memory cooldown to prevent API spam (10 seconds between calls)
+    // In-memory cooldown to prevent accidental double-taps.
     val now = System.currentTimeMillis()
     val lastCall = _lastRandomAnimeCall.value
-    if (now - lastCall < 10_000L) {
+    if (now - lastCall < 2_000L) {
         return RandomMediaResult.RateLimited
     }
     _lastRandomAnimeCall.value = now

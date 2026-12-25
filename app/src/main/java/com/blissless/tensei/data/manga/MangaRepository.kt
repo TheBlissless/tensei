@@ -77,6 +77,19 @@ class MangaRepository(
          * matching constant on the anime side for why a fixed ceiling is fine.
          */
         internal const val RANDOM_MANGA_ID_CEILING = 230_000
+
+        /**
+         * AniList's MediaFormat has no MANHWA/MANHUA/DOUJIN values (those are regional
+         * manga types). Map them to format=MANGA plus a country of origin so the filter
+         * actually returns results instead of silently matching nothing.
+         */
+        internal fun resolveMangaFormatFilter(format: String?): Pair<String?, String?> = when (format) {
+            "MANHWA" -> "MANGA" to "KR"
+            "MANHUA" -> "MANGA" to "CN"
+            "DOUJIN" -> "MANGA" to "JP"
+            "OEL" -> "MANGA" to null
+            else -> format to null
+        }
     }
 
     private suspend fun executeQuery(query: String, variables: Map<String, Any?> = emptyMap(), token: String? = null, useCache: Boolean = true): String? {
@@ -672,10 +685,11 @@ class MangaRepository(
         page: Int = 1,
         perPage: Int = 30
     ): List<MangaExploreMedia> {
+        val (resolvedFormat, countryOfOrigin) = Companion.resolveMangaFormatFilter(format)
         val query = """
-            query (${'$'}search: String, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}seasonYear: Int, ${'$'}sort: [MediaSort], ${'$'}page: Int, ${'$'}perPage: Int) {
+            query (${'$'}search: String, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}seasonYear: Int, ${'$'}countryOfOrigin: CountryCode, ${'$'}sort: [MediaSort], ${'$'}page: Int, ${'$'}perPage: Int) {
                 Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                    media(search: ${'$'}search, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, seasonYear: ${'$'}seasonYear, sort: ${'$'}sort, type: MANGA, isAdult: false) {
+                    media(search: ${'$'}search, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, seasonYear: ${'$'}seasonYear, countryOfOrigin: ${'$'}countryOfOrigin, sort: ${'$'}sort, type: MANGA, isAdult: false) {
                         id idMal title { romaji english }
                         coverImage { extraLarge large } bannerImage chapters volumes status averageScore genres
                         seasonYear startDate { year month day } isAdult format
@@ -691,7 +705,8 @@ class MangaRepository(
         if (!search.isNullOrBlank()) vars["search"] = search
         if (genres.isNotEmpty()) vars["genres"] = genres
         if (!tags.isNullOrEmpty()) vars["tags"] = tags
-        if (!format.isNullOrBlank()) vars["format"] = format
+        if (!resolvedFormat.isNullOrBlank()) vars["format"] = resolvedFormat
+        if (!countryOfOrigin.isNullOrBlank()) vars["countryOfOrigin"] = countryOfOrigin
         if (!status.isNullOrBlank()) vars["status"] = status
         if (seasonYear != null) vars["seasonYear"] = seasonYear
         val raw = executeQuery(query, vars)
@@ -735,10 +750,11 @@ class MangaRepository(
         endYear: Int? = null,
         idCount: Int = 400
     ): List<MangaExploreMedia> {
+        val (resolvedFormat, countryOfOrigin) = Companion.resolveMangaFormatFilter(format)
         val query = """
-            query (${'$'}idIn: [Int], ${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}startDateGreater: FuzzyDateInt, ${'$'}startDateLesser: FuzzyDateInt) {
+            query (${'$'}idIn: [Int], ${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}countryOfOrigin: CountryCode, ${'$'}startDateGreater: FuzzyDateInt, ${'$'}startDateLesser: FuzzyDateInt) {
                 Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                    media(id_in: ${'$'}idIn, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, startDate_greater: ${'$'}startDateGreater, startDate_lesser: ${'$'}startDateLesser, type: MANGA, isAdult: false) {
+                    media(id_in: ${'$'}idIn, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, countryOfOrigin: ${'$'}countryOfOrigin, startDate_greater: ${'$'}startDateGreater, startDate_lesser: ${'$'}startDateLesser, type: MANGA, isAdult: false) {
                         id idMal title { romaji english }
                         coverImage { extraLarge large } bannerImage chapters volumes status averageScore genres
                         seasonYear startDate { year month day } isAdult format
@@ -753,7 +769,8 @@ class MangaRepository(
         )
         if (!genres.isNullOrEmpty()) vars["genres"] = genres
         if (!tags.isNullOrEmpty()) vars["tags"] = tags
-        if (!format.isNullOrBlank()) vars["format"] = format
+        if (!resolvedFormat.isNullOrBlank()) vars["format"] = resolvedFormat
+        if (!countryOfOrigin.isNullOrBlank()) vars["countryOfOrigin"] = countryOfOrigin
         if (!status.isNullOrBlank()) vars["status"] = status
         // Bounds are strictly greater/lesser FuzzyDateInts: Dec 31 of (year-1)
         // includes Jan 1 releases; Jan 1 of (year+1) ends the year there.
