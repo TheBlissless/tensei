@@ -21,12 +21,10 @@ import com.blissless.tensei.data.models.CharacterData
 import com.blissless.tensei.data.models.DetailedAnimeData
 import com.blissless.tensei.data.models.DetailedAnimeStaffEdge
 import com.blissless.tensei.data.models.ExploreAnime
-import com.blissless.tensei.data.models.MangaExploreMedia
 import com.blissless.tensei.data.models.MediaTag
 import com.blissless.tensei.data.models.StaffData
 import com.blissless.tensei.data.models.StudioData
 import com.blissless.tensei.data.models.TmdbEpisode
-import kotlin.random.Random
 
 // Anime detail data: detail fetch (+cache), relations, recommendations,
 // characters/staff, advanced search, tags and TMDB episode metadata.
@@ -246,149 +244,6 @@ suspend fun MainViewModel.searchAnimeAdvanced(
     page = page, perPage = perPage
 ).map { mapExploreMedia(it) }
 
-
-// ─── Random Media Recommender ────────────────────────────────────────
-
-/**
- * Parameters for the random recommender. Mirrors the advanced search
- * filters so the slot machine can respect the user's chosen constraints.
- *
- * [mediaType] picks the pool the spin draws from: "anime", "manga" or
- * "both" (a coin flip per spin). [year] selects a single release year by
- * startDate bounds (1917→present works, unlike the old seasonYear filter
- * which silently dropped everything pre-seasonal); null means any year.
- *
- * There is no sort: the pick is a uniform draw over random ids, so any
- * ordering would only bias which slice of the catalogue can come up.
- */
-data class RandomAnimeParams(
-    val mediaType: String = "anime",
-    val genres: Set<String> = emptySet(),
-    val tags: List<String> = emptyList(),
-    val format: String? = null,
-    val status: String? = null,
-    val year: Int? = null,
-)
-
-/** One random pick, either an anime or a manga entry. */
-sealed class RandomMediaPick {
-    data class Anime(val anime: ExploreAnime) : RandomMediaPick()
-    data class Manga(val manga: MangaExploreMedia) : RandomMediaPick()
-}
-
-/**
- * Result of a random media recommendation. [Success.covers] carries the
- * matched entries' cover urls (winner included) so the slot machine can
- * spin a reel of many different covers instead of repeating the winner.
- */
-sealed class RandomMediaResult {
-    data class Success(
-        val pick: RandomMediaPick,
-        val covers: List<String> = emptyList(),
-    ) : RandomMediaResult()
-    data class Error(val message: String) : RandomMediaResult()
-    object RateLimited : RandomMediaResult()
-    object NoResults : RandomMediaResult()
-}
-
-/** AniList formats that only exist for manga (MANGA, NOVEL, ...). */
-private val MANGA_ONLY_FORMATS =
-    setOf("MANGA", "NOVEL", "ONE_SHOT", "DOUJIN", "MANHWA", "MANHUA", "OEL")
-
-/** AniList formats that only exist for anime (TV, MOVIE, ...). */
-private val ANIME_ONLY_FORMATS =
-    setOf("TV", "TV_SHORT", "MOVIE", "OVA", "ONA", "SPECIAL", "MUSIC")
-
-/**
- * Fetch a single random anime or manga matching the given parameters.
- *
- * Strategy:
- * 1. Resolve the pool: the chosen [RandomAnimeParams.mediaType], or — in
- *    "both" mode — a 50/50 coin flip. A format filter that only exists for
- *    one media type pins the pool to that type (a NOVEL format can only
- *    ever match manga).
- * 2. Draw a batch of ~400 uniform random ids across the whole catalogue id
- *    range and ask AniList for the ones that exist, with the user's filters
- *    applied server-side. No sort and no popularity/`isAdult` bias — every
- *    catalogue entry, from a 1917 short to next season's show, has the same
- *    chance of being drawn.
- * 3. Keep entries with a usable cover, then pick one uniformly.
- *
- * Rate limiting:
- * - Enforces a minimum 10-second cooldown between successful calls (per session)
- * - Returns `RandomMediaResult.RateLimited` if called too soon
- * - The cooldown is in-memory only (resets on process death) — enough to prevent
- *   accidental spam taps while not being a hard block across app restarts.
- */
-suspend fun MainViewModel.fetchRandomMedia(params: RandomAnimeParams): RandomMediaResult {
-    // In-memory cooldown to prevent accidental double-taps.
-    val now = System.currentTimeMillis()
-    val lastCall = _lastRandomAnimeCall.value
-    if (now - lastCall < 2_000L) {
-        return RandomMediaResult.RateLimited
-    }
-    _lastRandomAnimeCall.value = now
-
-    // Resolve the pool: explicit type, format-implied type, or a coin flip.
-    val poolIsManga = when (params.mediaType) {
-        "manga" -> true
-        "anime" -> false
-        else -> when {
-            params.format != null && params.format in MANGA_ONLY_FORMATS -> true
-            params.format != null && params.format in ANIME_ONLY_FORMATS -> false
-            else -> Random.nextBoolean()
-        }
-    }
-
-    val genreList = params.genres.toList().ifEmpty { null }
-    val tagList = params.tags.ifEmpty { null }
-
-    return try {
-        if (poolIsManga) {
-            val results = mangaRepository?.fetchRandomMangaBatch(
-                genres = genreList,
-                tags = tagList,
-                format = params.format,
-                status = params.status,
-                startYear = params.year,
-                endYear = params.year,
-            ).orEmpty()
-                .filter { !it.coverImage?.extraLarge.isNullOrBlank() || !it.coverImage?.large.isNullOrBlank() }
-            if (results.isEmpty()) return RandomMediaResult.NoResults
-            val winner = results.random()
-            val covers = results.shuffled()
-                .map { it.coverImage?.extraLarge ?: it.coverImage?.large ?: "" }
-                .filter { it.isNotBlank() }
-            RandomMediaResult.Success(RandomMediaPick.Manga(winner), covers)
-        } else {
-            // Map to the screen-level ExploreAnime (which carries `cover`) the
-            // same way the advanced-search path does.
-            val results = repository.fetchRandomAnimeBatch(
-                genres = genreList,
-                tags = tagList,
-                format = params.format,
-                status = params.status,
-                startYear = params.year,
-                endYear = params.year,
-                isAdult = false,
-            ).map { mapExploreMedia(it) }
-                .filter { it.cover.isNotBlank() }
-            if (results.isEmpty()) return RandomMediaResult.NoResults
-            val winner = results.random()
-            val covers = results.shuffled().map { it.cover }
-            RandomMediaResult.Success(RandomMediaPick.Anime(winner), covers)
-        }
-    } catch (e: Exception) {
-        android.util.Log.w("RandomAnime", "Fetch failed: ${e.message}", e)
-        RandomMediaResult.Error(e.message ?: "Unknown error")
-    }
-}
-
-// In-memory timestamp of the last random media fetch (for rate limiting)
-private val _lastRandomAnimeCall = kotlinx.coroutines.flow.MutableStateFlow(0L)
-
-val MainViewModel.lastRandomAnimeCall: kotlinx.coroutines.flow.StateFlow<Long>
-    get() = _lastRandomAnimeCall
 
 suspend fun MainViewModel.getAllTags(force: Boolean = false): List<MediaTag> {
     // Never cache an empty result: a transient network/rate-limit failure used to

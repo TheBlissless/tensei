@@ -64,7 +64,6 @@ import com.blissless.tensei.viewmodel.mangaExploreSections
 import com.blissless.tensei.viewmodel.mangaPaused
 import com.blissless.tensei.viewmodel.mangaPlanningToRead
 import com.blissless.tensei.viewmodel.removeAnimeFromList
-import com.blissless.tensei.viewmodel.RandomAnimeParams
 import com.blissless.tensei.viewmodel.searchAnimeAdvanced
 import com.blissless.tensei.viewmodel.searchMangaAdvanced
 import kotlinx.coroutines.Job
@@ -72,13 +71,49 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import java.util.Locale
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 // Trending section sizing: both feeds fetch the same page size so the anime
 // and manga sections stay symmetric, and every returned entry (30) is shown
 // in the discovery rails and the "see all" list screens.
 private const val TRENDING_LIST_COUNT = 30
+
+private val RANDOM_MANGA_FORMATS = listOf("MANGA", "NOVEL", "ONE_SHOT", "DOUJINSHI")
+private val RANDOM_SEARCH_STATUSES = listOf("FINISHED", "RELEASING")
+
+/** AniList names manga's chapter-count sort `CHAPTERS`; anime uses `EPISODES`. */
+private fun mangaSortFor(animeSort: String): String =
+    if (animeSort.startsWith("EPISODES")) animeSort.replace("EPISODES", "CHAPTERS") else animeSort
+
+/**
+ * Draw 2–3 random advanced-search filters and leave the query blank. Used by the
+ * shuffle action: it applies ordinary search filters and runs the normal search
+ * instead of opening a separate recommender screen or making extra API calls.
+ */
+private fun randomSearchFilters(searchType: String): SearchFilters {
+    val options = mutableListOf("genre", "status", "year", "sort")
+    val formatChoices = when (searchType) {
+        "anime" -> ALL_FORMATS
+        "manga" -> RANDOM_MANGA_FORMATS
+        // Formats are media-type specific, so don't pin a single format in "both" mode.
+        else -> emptyList()
+    }
+    if (formatChoices.isNotEmpty()) options.add("format")
+    val picked = options.shuffled().take(2 + Random.nextInt(2))
+    val thisYear = Calendar.getInstance().get(Calendar.YEAR)
+    val hasRandomSort = "sort" in picked
+    return SearchFilters(
+        genres = if ("genre" in picked) setOf(ALL_GENRES.random()) else emptySet(),
+        format = if ("format" in picked) formatChoices.random() else null,
+        status = if ("status" in picked) RANDOM_SEARCH_STATUSES.random() else null,
+        seasonYear = if ("year" in picked) (thisYear - Random.nextInt(0, 20)).toString() else "",
+        sort = if (hasRandomSort) ALL_SORT_OPTIONS.random().key else "POPULARITY",
+        sortDirection = if (hasRandomSort) SortDirection.entries.random() else SortDirection.DESC,
+    )
+}
 
 
 @OptIn(UnstableApi::class)
@@ -136,8 +171,6 @@ fun SearchScreen(
     var allTags by remember { mutableStateOf<List<MediaTag>>(emptyList()) }
     var tagsLoading by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf(SearchSheet.NONE) }
-    var showRandomRecommender by remember { mutableStateOf(false) }
-    var randomRecommenderParams by remember { mutableStateOf(RandomAnimeParams()) }
     // Which trending "see all" list overlay is open: "anime", "manga" or null.
     var showTrendingList by remember { mutableStateOf<String?>(null) }
 
@@ -180,10 +213,10 @@ fun SearchScreen(
         }
     }
 
-    // Hide the bottom navbar while a full-screen overlay (recommender or a
-    // trending list) is open, the same way the explore screens do.
-    LaunchedEffect(showTrendingList, showRandomRecommender) {
-        viewModel.setHideNavbar(showTrendingList != null || showRandomRecommender)
+    // Hide the bottom navbar while a full-screen trending list is open, the
+    // same way the explore screens do.
+    LaunchedEffect(showTrendingList) {
+        viewModel.setHideNavbar(showTrendingList != null)
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -523,7 +556,8 @@ fun SearchScreen(
                             genres = genreList ?: emptyList(),
                             format = filters.format,
                             status = filters.status,
-                            sort = effectiveMangaSort,
+                            seasonYear = seasonYearVal,
+                            sort = mangaSortFor(effectiveMangaSort),
                             page = 1,
                             perPage = 30
                         )
@@ -573,7 +607,8 @@ fun SearchScreen(
                         genres = genreList ?: emptyList(),
                         format = filters.format,
                         status = filters.status,
-                        sort = effectiveMangaSort,
+                        seasonYear = seasonYearVal,
+                        sort = mangaSortFor(effectiveMangaSort),
                         page = 1,
                         perPage = 30
                     )
@@ -650,7 +685,8 @@ fun SearchScreen(
                     genres = genreList ?: emptyList(),
                     format = filters.format,
                     status = filters.status,
-                    sort = effectiveMangaSort,
+                    seasonYear = seasonYearVal,
+                    sort = mangaSortFor(effectiveMangaSort),
                     page = nextPage,
                     perPage = 30
                 )
@@ -740,18 +776,10 @@ fun SearchScreen(
                 onCancel = { closeAndCommit() },
                 onVoiceSearch = { startVoiceSearch() },
                 onRandomize = {
-                    // Open the full-screen Random Recommender, pre-populated with the
-                    // active search filters. Its media pool starts on the search's
-                    // current type; the recommender itself also offers manga and both.
-                    randomRecommenderParams = RandomAnimeParams(
-                        mediaType = searchType,
-                        genres = filters.genres,
-                        tags = filters.tags,
-                        format = filters.format,
-                        status = filters.status,
-                        year = filters.seasonYear.toIntOrNull(),
-                    )
-                    showRandomRecommender = true
+                    // Pick a few random advanced-search options. The filter-change
+                    // effect then runs the normal search with them — no separate
+                    // recommender screen.
+                    filters = randomSearchFilters(searchType)
                 },
                 onSearchAction = {
                     if (filters.query.isNotBlank()) commitRecent(filters.query)
@@ -1112,29 +1140,6 @@ fun SearchScreen(
             onDismiss = { activeSheet = SearchSheet.NONE }
         )
         SearchSheet.NONE -> Unit
-    }
-
-    // ── Random Recommender (full screen) ──────────────────────────────
-    if (showRandomRecommender) {
-        RandomRecommenderScreen(
-            viewModel = viewModel,
-            isOled = isOled,
-            currentParams = randomRecommenderParams,
-            onParamsChange = { randomRecommenderParams = it },
-            onDismiss = { showRandomRecommender = false },
-            onOpenAnime = { anime ->
-                showRandomRecommender = false
-                keyboardController?.hide()
-                selectedAnime = anime
-                firstAnime = anime
-                showDetailDialog = true
-            },
-            onOpenManga = { manga ->
-                showRandomRecommender = false
-                onMangaClick(manga)
-            },
-            allTags = allTags,
-        )
     }
 
     // ── Trending list overlays (the same list screen the explore tabs use) ──

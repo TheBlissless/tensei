@@ -27,7 +27,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 /**
  * Handles all API calls and data fetching.
@@ -40,15 +39,6 @@ internal const val MAX_AIRING_PAGES = 20
 /** Entries per schedule page. Must match `perPage` in the query of [fetchAiringSchedule]. */
 internal const val AIRING_SCHEDULE_PAGE_SIZE = 50
 internal const val ANIME_SCHEDULE_TIMEOUT_MS = 15000
-
-/**
- * Upper bound for the random-id draws of [fetchRandomAnimeBatch]. AniList ids are
- * dense but not gap-free; drawing past the current maximum only wastes ids, drawing
- * below it misses media. A ceiling slightly above the newest ids (they grow past
- * any fixed value eventually) misses at most the newest few entries, which is
- * acceptable for a recommender and keeps the draw a single cheap uniform sample.
- */
-internal const val RANDOM_ANIME_ID_CEILING = 230_000
 
 internal val animeScheduleClient: OkHttpClient by lazy {
     eu.kanade.tachiyomi.network.NetworkHelper.getInstance().newClientBuilder()
@@ -676,95 +666,6 @@ class AnimeRepository(
             return searchAnimeMalRankingFallback(page, perPage)
         }
         return parsed
-    }
-
-    /**
-     * Uniform random sample of the anime catalogue for the random recommender.
-     *
-     * AniList has no server-side random, and a plain Page browse always comes back
-     * in id order, so any single page (or any sort) only ever covers the slice of
-     * media that ordering favors — POPULARITY_DESC, the old default, kept the pick
-     * inside the ~50 most popular shows. Instead we draw [idCount] uniform random
-     * ids from the full id range and ask AniList for the ones that exist, with the
-     * user's filters applied server-side. No sort: the match order is irrelevant
-     * because the caller picks uniformly from the returned list.
-     *
-     * The year filter uses startDate bounds (year through year+1) rather than
-     * seasonYear, so every release year on record (back to 1917) is selectable;
-     * seasonYear is null for pre-seasonal entries and would drop them.
-     */
-    suspend fun fetchRandomAnimeBatch(
-        genres: List<String>? = null,
-        tags: List<String>? = null,
-        format: String? = null,
-        status: String? = null,
-        startYear: Int? = null,
-        endYear: Int? = null,
-        isAdult: Boolean? = false,
-        idCount: Int = 400
-    ): List<ExploreMedia> {
-        val varDeclarations = mutableListOf(
-            $$"$idIn: [Int]", $$"$page: Int", $$"$perPage: Int"
-        )
-        val varValues = mutableMapOf<String, Any?>(
-            "idIn" to List(idCount) { Random.nextInt(1, RANDOM_ANIME_ID_CEILING) },
-            "page" to 1,
-            "perPage" to idCount
-        )
-        val mediaArgs = mutableListOf("type: ANIME", $$"id_in: $idIn")
-
-        fun addFilter(varName: String, varType: String, argName: String, value: Any?) {
-            if (value != null) {
-                varDeclarations.add($$"$$$varName: $$varType")
-                mediaArgs.add($$"$$argName: $$$varName")
-                varValues[varName] = value
-            }
-        }
-
-        addFilter("genre_in", "[String]", "genre_in", genres)
-        addFilter("tag_in", "[String]", "tag_in", tags)
-        addFilter("format", "MediaFormat", "format", format)
-        addFilter("status", "MediaStatus", "status", status)
-        // Bounds are strictly greater/lesser FuzzyDateInts: the lower bound must
-        // sit on Dec 31 of (year-1) so Jan 1 releases are included, and the upper
-        // on Jan 1 of (year+1) so the year ends there.
-        addFilter("startDate_greater", "FuzzyDateInt", "startDate_greater", startYear?.let { (it - 1) * 10_000 + 1231 })
-        addFilter("startDate_lesser", "FuzzyDateInt", "startDate_lesser", endYear?.let { (it + 1) * 10_000 + 101 })
-        addFilter("isAdult", "Boolean", "isAdult", isAdult)
-
-        val query = $$"""
-            query ($${varDeclarations.joinToString(", ")}) {
-                Page(page: $page, perPage: $perPage) {
-                    media($${mediaArgs.joinToString("\n                        ")}) {
-                        id
-                        idMal
-                        title { romaji english }
-                        coverImage { extraLarge }
-                        bannerImage
-                        episodes
-                        nextAiringEpisode { episode airingAt }
-                        status
-                        averageScore
-                        genres
-                        seasonYear
-                        startDate { year }
-                        isAdult
-                        format
-                    }
-                }
-            }
-        """.trimIndent()
-
-        val response = publicGraphqlRequest(query, varValues)
-        return response?.let {
-            try {
-                val data = json.decodeFromString<ExploreResponse>(it)
-                data.data.Page.media
-            } catch (e: Exception) {
-                Log.e("RandomAnime", "Random batch parse error: ${e.message}")
-                emptyList()
-            }
-        } ?: emptyList()
     }
 
     /**

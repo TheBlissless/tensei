@@ -8,8 +8,7 @@
     <string name="search_voice_prompt">Say what you want to search for</string>
     <string name="search_voice_unavailable">Voice search isn\'t available on this device</string>
     <string name="search_voice_permission_needed">Microphone permission is needed for voice search</string>
-    <string name="search_random">Random</string>
-    <string name="search_random_unavailable">No results available to randomize yet</string>
+    <string name="search_random">Random filters</string>
     <string name="search_query_hint">Search anime...</string>
     <string name="search_query_hint_anime">Search anime...</string>
     <string name="search_query_hint_manga">Search manga...</string>
@@ -55,7 +54,7 @@
     <string name="search_sort_updated">Recently Updated</string>
     <string name="search_sort_release_date">Release Date</string>
     <string name="search_sort_favorites">Favorites</string>
-    <string name="search_sort_episode_count">Episode Count</string>
+    <string name="search_sort_episode_count">Episode/Chapter Count</string>
     <string name="search_sort_title">Title</string>
     <string name="search_cancel">Cancel</string>
     <string name="search_recent">Recent</string>
@@ -68,23 +67,4 @@
     <string name="search_sort_descending">Descending</string>
     <string name="search_retry">Retry</string>
     <string name="search_tags_unavailable">Tags could not be loaded</string>
-
-    <!-- Random Recommender -->
-    <string name="random_recommender_title">Random Recommender</string>
-    <string name="random_recommender_tagline">Pick your filters and spin for a surprise</string>
-    <string name="random_recommender_clear">Clear filters</string>
-    <string name="random_recommender_spin">SPIN</string>
-    <string name="random_recommender_spinning">Spinning…</string>
-    <string name="random_recommender_spin_again">Spin Again</string>
-    <string name="random_recommender_add_to_list">Add to My List</string>
-    <string name="random_recommender_added_anime">Added to your anime list</string>
-    <string name="random_recommender_added_manga">Added to your manga list</string>
-    <string name="random_recommender_added_short">Added</string>
-    <string name="random_recommender_done">Done</string>
-    <string name="random_recommender_dismiss">Back to filters</string>
-    <string name="random_recommender_rate_limited">Please wait a moment before spinning again</string>
-    <string name="random_recommender_no_results">Nothing found matching your filters. Try broadening them.</string>
-    <string name="random_recommender_error">Error: %1$s</string>
-    <string name="random_recommender_result_popular">Popular Pick</string>
-    <string name="random_recommender_result_random">Random Pick</string>
 </resources>

@@ -21,6 +21,7 @@ suspend fun MangaRepository.searchMangaMalFiltered(
     genres: List<String>,
     format: String?,
     status: String?,
+    seasonYear: Int? = null,
     page: Int = 1,
     perPage: Int = 30
 ): List<MangaExploreMedia> = withContext(Dispatchers.IO) {
@@ -41,7 +42,7 @@ suspend fun MangaRepository.searchMangaMalFiltered(
             } else {
                 Endpoints.Mal.rankingMangaUrl(malMangaRankingType(format, status), limit, offset, fields)
             }
-            val batch = fetchMalMangaNodes(url) { node -> node.matchesSearchFilters(format, status, genres) }
+            val batch = fetchMalMangaNodes(url) { node -> node.matchesSearchFilters(format, status, genres, seasonYear) }
             if (batch.isEmpty()) break
             collected.addAll(batch)
             offset += limit
@@ -82,10 +83,12 @@ fun MangaRepository.malMangaRankingType(format: String?, status: String?): Strin
 fun MalMangaNode.matchesSearchFilters(
     format: String?,
     status: String?,
-    genres: List<String>
+    genres: List<String>,
+    seasonYear: Int? = null
 ): Boolean {
     if (format != null && malMangaFormat()?.equals(format, ignoreCase = true) != true) return false
     if (status != null && malMangaStatus() != status) return false
+    if (seasonYear != null && start_date?.take(4)?.toIntOrNull() != seasonYear) return false
     if (genres.isNotEmpty()) {
         val own = this.genres?.mapNotNull { it.name } ?: emptyList()
         if (genres.any { w -> own.none { it.equals(w, ignoreCase = true) } }) return false

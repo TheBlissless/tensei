@@ -179,7 +179,7 @@ fun MainViewModel.retryMangaExploreFromMalFallback() {
 suspend fun MainViewModel.fetchSeasonalTopManga(force: Boolean = false) {
     if (!force && _seasonalTopManga.value.isNotEmpty()) return
     val seasonal = try {
-        mangaRepository?.fetchSeasonalTopManga() ?: emptyList()
+        mangaRepository?.fetchSeasonalTopManga(force = force) ?: emptyList()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

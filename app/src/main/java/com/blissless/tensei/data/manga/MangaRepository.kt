@@ -37,7 +37,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 class MangaRepository(
     /**
@@ -71,12 +70,6 @@ class MangaRepository(
 
         /** Seasonal carousel: final carousel size. */
         internal const val SEASONAL_CAROUSEL_SIZE = 10
-
-        /**
-         * Upper bound for the random-id draws of [fetchRandomMangaBatch]; see the
-         * matching constant on the anime side for why a fixed ceiling is fine.
-         */
-        internal const val RANDOM_MANGA_ID_CEILING = 230_000
 
         /**
          * AniList's MediaFormat has no MANHWA/MANHUA/DOUJIN values (those are regional
@@ -162,7 +155,7 @@ class MangaRepository(
      * cutting the list down to 10. Returns an empty list on any network/parse failure —
      * the carousel is then simply hidden while the rest of the explore screen renders.
      */
-    suspend fun fetchSeasonalTopManga(): List<MangaExploreMedia> {
+    suspend fun fetchSeasonalTopManga(force: Boolean = false): List<MangaExploreMedia> {
         val query = """
             query (${'$'}perPage: Int, ${'$'}startMin: FuzzyDateInt, ${'$'}startMax: FuzzyDateInt) {
                 Page(perPage: ${'$'}perPage) {
@@ -200,7 +193,7 @@ class MangaRepository(
             "startMin" to startMin,
             "startMax" to startMax
         )
-        val raw = executeQuery(query, vars) ?: return emptyList()
+        val raw = executeQuery(query, vars, useCache = !force) ?: return emptyList()
         if (raw.contains("\"errors\"")) {
             android.util.Log.w(TAG, "fetchSeasonalTopManga: GraphQL errors in response")
             return emptyList()
@@ -686,10 +679,13 @@ class MangaRepository(
         perPage: Int = 30
     ): List<MangaExploreMedia> {
         val (resolvedFormat, countryOfOrigin) = Companion.resolveMangaFormatFilter(format)
+        // Manga rarely has AniList's `seasonYear` set (it's mainly a seasonal anime field),
+        // so filter by exclusive startDate bounds instead. That includes every manga whose
+        // start date falls in the chosen year, seasonal or not.
         val query = """
-            query (${'$'}search: String, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}seasonYear: Int, ${'$'}countryOfOrigin: CountryCode, ${'$'}sort: [MediaSort], ${'$'}page: Int, ${'$'}perPage: Int) {
+            query (${'$'}search: String, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}startDateGreater: FuzzyDateInt, ${'$'}startDateLesser: FuzzyDateInt, ${'$'}countryOfOrigin: CountryCode, ${'$'}sort: [MediaSort], ${'$'}page: Int, ${'$'}perPage: Int) {
                 Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                    media(search: ${'$'}search, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, seasonYear: ${'$'}seasonYear, countryOfOrigin: ${'$'}countryOfOrigin, sort: ${'$'}sort, type: MANGA, isAdult: false) {
+                    media(search: ${'$'}search, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, startDate_greater: ${'$'}startDateGreater, startDate_lesser: ${'$'}startDateLesser, countryOfOrigin: ${'$'}countryOfOrigin, sort: ${'$'}sort, type: MANGA, isAdult: false) {
                         id idMal title { romaji english }
                         coverImage { extraLarge large } bannerImage chapters volumes status averageScore genres
                         seasonYear startDate { year month day } isAdult format
@@ -708,7 +704,10 @@ class MangaRepository(
         if (!resolvedFormat.isNullOrBlank()) vars["format"] = resolvedFormat
         if (!countryOfOrigin.isNullOrBlank()) vars["countryOfOrigin"] = countryOfOrigin
         if (!status.isNullOrBlank()) vars["status"] = status
-        if (seasonYear != null) vars["seasonYear"] = seasonYear
+        if (seasonYear != null) {
+            vars["startDateGreater"] = (seasonYear - 1) * 10_000 + 1231
+            vars["startDateLesser"] = (seasonYear + 1) * 10_000 + 101
+        }
         val raw = executeQuery(query, vars)
         val results = raw?.let { body ->
             try {
@@ -722,66 +721,14 @@ class MangaRepository(
         // returned node's metadata. Blank queries (default "discover" browse) fall back
         // to the MAL top-manga ranking.
         if (results.isEmpty()) {
-            if (!search.isNullOrBlank() || genres.isNotEmpty() || !format.isNullOrBlank() || !status.isNullOrBlank()) {
+            if (!search.isNullOrBlank() || genres.isNotEmpty() || !format.isNullOrBlank() || !status.isNullOrBlank() || seasonYear != null) {
                 android.util.Log.w(TAG, "AniList manga search failed/empty — using MAL filtered fallback for '$search'")
-                return searchMangaMalFiltered(search, genres, format, status, page, perPage)
+                return searchMangaMalFiltered(search, genres, format, status, seasonYear, page, perPage)
             }
             android.util.Log.w(TAG, "AniList manga browse failed/empty — using MAL ranking fallback")
             return searchMangaMalRankingFallback(page, perPage)
         }
         return results
-    }
-
-    /**
-     * Uniform random sample of the manga catalogue for the random recommender —
-     * manga twin of the anime repository's fetchRandomAnimeBatch. Draws random
-     * ids from the full id range and asks AniList for the ones that exist, with
-     * the user's filters applied server-side and no sort (order is irrelevant:
-     * the caller picks uniformly from whatever comes back). The year filter uses
-     * startDate bounds so every release year on record (manga goes back to 1923)
-     * is selectable; seasonYear would silently drop pre-seasonal entries.
-     */
-    suspend fun fetchRandomMangaBatch(
-        genres: List<String>? = null,
-        tags: List<String>? = null,
-        format: String? = null,
-        status: String? = null,
-        startYear: Int? = null,
-        endYear: Int? = null,
-        idCount: Int = 400
-    ): List<MangaExploreMedia> {
-        val (resolvedFormat, countryOfOrigin) = Companion.resolveMangaFormatFilter(format)
-        val query = """
-            query (${'$'}idIn: [Int], ${'$'}page: Int, ${'$'}perPage: Int, ${'$'}genres: [String], ${'$'}tags: [String], ${'$'}format: MediaFormat, ${'$'}status: MediaStatus, ${'$'}countryOfOrigin: CountryCode, ${'$'}startDateGreater: FuzzyDateInt, ${'$'}startDateLesser: FuzzyDateInt) {
-                Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                    media(id_in: ${'$'}idIn, genre_in: ${'$'}genres, tag_in: ${'$'}tags, format: ${'$'}format, status: ${'$'}status, countryOfOrigin: ${'$'}countryOfOrigin, startDate_greater: ${'$'}startDateGreater, startDate_lesser: ${'$'}startDateLesser, type: MANGA, isAdult: false) {
-                        id idMal title { romaji english }
-                        coverImage { extraLarge large } bannerImage chapters volumes status averageScore genres
-                        seasonYear startDate { year month day } isAdult format
-                    }
-                }
-            }
-        """.trimIndent()
-        val vars = mutableMapOf<String, Any?>(
-            "idIn" to List(idCount) { Random.nextInt(1, RANDOM_MANGA_ID_CEILING) },
-            "page" to 1,
-            "perPage" to idCount
-        )
-        if (!genres.isNullOrEmpty()) vars["genres"] = genres
-        if (!tags.isNullOrEmpty()) vars["tags"] = tags
-        if (!resolvedFormat.isNullOrBlank()) vars["format"] = resolvedFormat
-        if (!countryOfOrigin.isNullOrBlank()) vars["countryOfOrigin"] = countryOfOrigin
-        if (!status.isNullOrBlank()) vars["status"] = status
-        // Bounds are strictly greater/lesser FuzzyDateInts: Dec 31 of (year-1)
-        // includes Jan 1 releases; Jan 1 of (year+1) ends the year there.
-        if (startYear != null) vars["startDateGreater"] = (startYear - 1) * 10_000 + 1231
-        if (endYear != null) vars["startDateLesser"] = (endYear + 1) * 10_000 + 101
-        val raw = executeQuery(query, vars, useCache = false) ?: return emptyList()
-        return try {
-            json.decodeFromString<MangaExploreResponse>(raw).data.Page.media
-        } catch (e: Exception) {
-            ErrorHandler.ignore(TAG, "random manga batch parse failed", e); emptyList()
-        }
     }
 
     /**
